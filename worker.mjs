@@ -95,9 +95,8 @@ async function check(db) {
 }
 
 async function googleEventsForPeriod(db,start,end) {
-  if (!await setting(db,'tokens')) return [];
   const token=await access(db),events=[];
-  const query=new URLSearchParams({timeMin:instant(start),timeMax:instant(end),singleEvents:'true',fields:'nextPageToken,items(id,status,summary,start,end,transparency,extendedProperties)'});
+  const query=new URLSearchParams({timeMin:instant(start),timeMax:instant(end),singleEvents:'true',timeZone:'Europe/Berlin',fields:'nextPageToken,items(id,status,summary,description,location,start,end,transparency,extendedProperties)'});
   do {
     const result=await eventAPI(token,'?'+query);
     events.push(...(result.items || []));
@@ -107,10 +106,35 @@ async function googleEventsForPeriod(db,start,end) {
   return events;
 }
 
+function calendarText(value) {
+  return String(value || '').normalize('NFKC').toLowerCase()
+    .replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ')
+    .replace(/[\u2010-\u2015\u2212]/g,'-').replace(/\s+/g,' ').trim();
+}
+
+function escapePattern(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+}
+
+function calendarVehiclePattern(name) {
+  const fullName=calendarText(name);
+  const number=fullName.match(/(?:^|\s)(\d+(?:\s*[/-]\s*\d+){1,2})$/);
+  const aliases=[escapePattern(fullName)];
+  if (number) {
+    const parts=number[1].split(/\s*[/-]\s*/).map(part=>'0*'+String(Number(part)));
+    aliases.push(parts.join('\\s*[/\\-]\\s*'));
+  }
+  return new RegExp('(?<![\\p{L}\\d/])(?:'+aliases.join('|')+')(?![\\p{L}\\d/]|-\\d)','iu');
+}
+
 function matchingGoogleEvent(events,row) {
-  const escaped=row.vehicle.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  const callsign=new RegExp('(?:^|[^\\p{L}\\d/])'+escaped+'(?:$|[^\\p{L}\\d/])','iu');
-  return events.find(e=>e.id!==row.eventKey && e.status!=='cancelled' && e.transparency!=='transparent' && (e.extendedProperties?.private?.vehicleId===row.vehicleId || e.extendedProperties?.private?.vehicle===row.vehicle || callsign.test(e.summary||'')));
+  const namePattern=calendarVehiclePattern(row.vehicle);
+  return events.find(event=>{
+    if ((row.eventKey && event.id===row.eventKey) || event.status==='cancelled' || event.transparency==='transparent') return false;
+    const details=event.extendedProperties?.private;
+    if (details?.vehicleId===row.vehicleId && row.vehicleId) return true;
+    return [details?.vehicle,event.summary,event.description,event.location].some(field=>field && namePattern.test(calendarText(field)));
+  });
 }
 
 async function checkGoogleCollision(db,row) {

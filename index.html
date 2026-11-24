@@ -304,29 +304,34 @@ function refreshHold() {
     if (session!==editSession || revision!==session.revision) return;
     const result=await call('/api/edit-hold',valid && input.vehicleId?input:{token:session.token,release:true});
     if (session!==editSession || revision!==session.revision || !valid) return;
+    const reasons=new Map((result.blocked || []).map(row=>[row.vehicle,row.reason]));
     if (!$('suggestions').hidden) {
-      $('vehicleSuggestions').textContent='Verfügbarkeit wird geprüft …';
       const items=await call('/api/vehicle-suggestions',input);
       if (session!==editSession || revision!==session.revision) return;
+      for (const item of items) if (item.reason) reasons.set(item.id,item.reason);
       showSuggestions(items,input);
-      if (!input.vehicleId) {
-        $('conflicts').textContent='Wähle für die Freigabe ein verfügbares Fahrzeug.';
-        $('conflicts').classList.remove('collision');
-        return;
-      }
     }
-    const reasons=new Map(result.blocked.map(row=>[row.vehicle,row.reason]));
     for (const option of form.vehicleId.options) {
-      const vehicle=vehicles.find(v=>v.id===option.value);
       const reason=reasons.get(option.value);
-      option.textContent=(vehicle?.name || option.dataset.name)+(reason?' · Geblockt ('+reason+')':option.value===input.vehicleId && result.held?' · In Bearbeitung':'');
+      option.disabled=Boolean(reason);
+      option.textContent=option.dataset.name+(reason?' · Geblockt ('+reason+')':option.value===input.vehicleId && result.held?' · In Bearbeitung':'');
     }
+    if (!input.vehicleId) {
+      $('conflicts').textContent='Wähle für die Freigabe ein verfügbares Fahrzeug.';
+      $('conflicts').classList.remove('collision');
+      return;
+    }
+    const held=result.held && !reasons.has(input.vehicleId);
     const details=result.blocked.filter(item=>item.vehicle===input.vehicleId).map(item=>item.detail);
-    const message=result.held?'Für diese Bearbeitung geblockt.':'Freigabe gesperrt.\n'+(details.join('\n') || 'Fahrzeug nicht verfügbar.');
+    const message=held?'Für diese Bearbeitung geblockt.':'Freigabe gesperrt.\n'+(details.join('\n') || reasons.get(input.vehicleId) || 'Fahrzeug nicht verfügbar.');
     $('conflicts').textContent=message;
-    $('conflicts').classList.toggle('collision',!result.held);
-    $('approve').disabled=!result.held;
-  }).catch(error=>{if (editSession===session && revision===session.revision) dialogError(error.message)});
+    $('conflicts').classList.toggle('collision',!held);
+    $('approve').disabled=!held;
+  }).catch(error=>{if (editSession===session && revision===session.revision) {
+    $('conflicts').textContent='Verfügbarkeit konnte nicht geprüft werden.';
+    if (!$('suggestions').hidden) $('vehicleSuggestions').textContent='';
+    dialogError(error.message);
+  }});
 }
 function showSuggestions(items,input) {
   const list=$('vehicleSuggestions');
