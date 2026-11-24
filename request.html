@@ -24,6 +24,10 @@
     <form id="requestForm">
       <label>Verantwortliche Person <input name="name" autocomplete="name" maxlength="100" required></label>
       <label>Grund <textarea name="purpose" rows="2" maxlength="150" required></textarea></label>
+      <label id="notificationField" hidden>E-Mail für Rückmeldungen (freiwillig)
+        <input type="email" name="notifyEmail" autocomplete="email" maxlength="254">
+        <small>Du erhältst eine Eingangsbestätigung und die Entscheidungen zu deinen Fahrzeugterminen. Den persönlichen Bearbeitungslink bekommst du nach dem Absenden.</small>
+      </label>
       <div id="slots"></div>
       <button type="button" id="add" class="secondary" disabled>Weiteren Termin hinzufügen</button>
       <p id="bookingRange"></p><p>Alle Zeiten gelten für Würzburg. Du bekommst für jedes Fahrzeug und jeden Termin eine eigene Entscheidung.</p>
@@ -80,6 +84,8 @@
         const [response,dates]=await Promise.all([fetch('/api/vehicles'),fetch('/api/request-window')]);
         if (!response.ok || !dates.ok) throw Error();
         windowDates=await dates.json();
+        $('notificationField').hidden=!windowDates.mailEnabled;
+        form.elements.notifyEmail.disabled=!windowDates.mailEnabled;
         $('bookingRange').textContent='Möglicher Terminbeginn: '+dateTime(windowDates.first)+' bis einschließlich '+dateTime(windowDates.last)+'.';
         vehicles=await response.json();
         if (vehicles.length) {
@@ -201,7 +207,7 @@
       $('submit').disabled=true;
       try {
         const response=await fetch('/api/requests',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},
-          body:JSON.stringify({name:form.elements.name.value,purpose:form.elements.purpose.value,slots:schedule,requestKey})});
+          body:JSON.stringify({name:form.elements.name.value,purpose:form.elements.purpose.value,notifyEmail:windowDates.mailEnabled?form.elements.notifyEmail.value.trim():'',slots:schedule,requestKey})});
         const result=await response.json();
         if (!response.ok) throw Error(result.error);
         history.replaceState(null,'',result.editPath || result.statusPath);

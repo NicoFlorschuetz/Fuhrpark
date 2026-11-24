@@ -54,13 +54,13 @@ async function google(url, options={}) {
 function exchange(params) {
   return google('https://oauth2.googleapis.com/token',{method:'POST',body:new URLSearchParams(params)});
 }
-async function access(db) {
-  const tokens=await setting(db,'tokens');
+async function access(db,tokenKey='tokens') {
+  const tokens=await setting(db,tokenKey);
   if (!tokens) throw Error('Bitte zuerst Google verbinden.');
   if (tokens.expiresAt>Date.now()+60000) return tokens.access_token;
   const client=await setting(db,'client');
   const fresh=await exchange({...client,grant_type:'refresh_token',refresh_token:tokens.refresh_token});
-  await put(db,'tokens',{...tokens,...fresh,expiresAt:Date.now()+fresh.expires_in*1000});
+  await put(db,tokenKey,{...tokens,...fresh,expiresAt:Date.now()+fresh.expires_in*1000});
   return fresh.access_token;
 }
 function eventAPI(token,path='',method='GET',data) {
@@ -350,6 +350,8 @@ async function deleteRequest(db,id,version) {
 async function submitRequest(db,input) {
   const slots=input.slots ?? [{start:input.start,end:input.end,vehicleIds:[input.vehicleId]}];
   if (!Array.isArray(slots) || !slots.length) throw Error('Bitte einen Termin hinzufügen.');
+  const notifyEmail=input.notifyEmail ? recipientAddress(input.notifyEmail) : '';
+  if (notifyEmail && !await setting(db,'mailTokens')) throw Error('E-Mail-Versand ist noch nicht eingerichtet. Bitte ohne E-Mail-Adresse absenden.');
   const clientKey=input.requestKey ?? random();
   if (typeof clientKey!=='string' || !/^[a-f0-9]{32}$/.test(clientKey)) throw Error('Bitte die Seite neu laden.');
   const token=await digest(JSON.stringify([clientKey,input.name,input.purpose,slots]));
@@ -372,7 +374,7 @@ async function submitRequest(db,input) {
       const name=fleetNames.get(vehicleId);
       if (!name) throw Error('Ein ausgewähltes Fahrzeug ist nicht mehr verfügbar. Bitte lade die Seite neu.');
       const details=bookingDetails({id:vehicleId,name},{name:input.name,purpose:input.purpose,start:slot.start,end:slot.end});
-      rows.push({...details,id:random(),eventKey:random(),requestGroup:group,reference,status:'Offen',syncState:'none'});
+      rows.push({...details,id:random(),eventKey:random(),requestGroup:group,reference,...(notifyEmail?{notifyEmail,notifyStatusToken:token}:{}),status:'Offen',syncState:'none'});
     }
   }
   const [result]=await db.batch([db.prepare(`WITH pending AS (SELECT value AS row FROM json_each(?))
@@ -404,7 +406,7 @@ async function requestStatus(db,authorization) {
 }
 
 
-export default {async fetch(request,env) {
+export default {async fetch(request,env,ctx) {
   const url=new URL(request.url), path=url.pathname, db=env.DB;
   const user=request.headers.get('oai-authenticated-user-id');
   const email = request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();
@@ -412,12 +414,17 @@ export default {async fetch(request,env) {
   const admin = Boolean(user && email && adminEmail && email === adminEmail);
   const submit = request.method === 'POST' && path === '/api/requests';
   const redirect=url.origin+'/oauth/callback';
+  const flush=async()=>{
+    const task=dispatchMail(db,env,url.origin).catch(()=>{});
+    if (ctx?.waitUntil) ctx.waitUntil(task);
+    else await task;
+  };
   try {
     if (request.method==='GET') {
       const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (path==='/' || path==='/status') return html(publicPage);
       if (path==='/api/status') return await requestStatus(db,request.headers.get('X-Request-Status'));
-      if (path==='/api/request-window') return json(bookingWindow());
+      if (path==='/api/request-window') return json({...bookingWindow(),mailEnabled:!!await setting(db,'mailTokens')});
       if (path==='/api/vehicles') return json(await fleet(db));
       if (path==='/verwaltung' || path==='/verwaltung/') {
         if (!user) return new Response(null,{status:302,headers:{...headers,Location:'/signin-with-chatgpt?return_to=%2Fverwaltung'}});
@@ -429,18 +436,24 @@ export default {async fetch(request,env) {
     if (!admin && !submit && !revise) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
     const state=async()=>{
       const {results}=await db.prepare('SELECT data,version FROM requests ORDER BY rowid DESC').all();
-      return json({vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
+      return json({mail:await mailState(db),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
-    if (request.method==='GET' && path==='/api/bootstrap') return await state();
+    if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
     if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month')));
     if (request.method==='GET' && path==='/oauth/callback') {
       const session=await db.prepare('DELETE FROM oauth_states WHERE id=? AND owner=? AND expires>? RETURNING verifier').bind(url.searchParams.get('state')||'',user,Date.now()).first();
       if (!session || !url.searchParams.get('code')) throw Error('Google-Anmeldung abgelaufen oder abgebrochen.');
       const client=await setting(db,'client');
       const tokens=await exchange({...client,code:url.searchParams.get('code'),grant_type:'authorization_code',redirect_uri:redirect,code_verifier:session.verifier});
-      if (!tokens.refresh_token || !tokens.access_token || !(tokens.scope||scope).split(' ').includes(scope)) throw Error('Google hat den dauerhaften Kalenderzugriff nicht erteilt.');
-      await put(db,'tokens',{...tokens,expiresAt:Date.now()+tokens.expires_in*1000});
-      await check(db);
+      const mailGrant=(url.searchParams.get('state')||'').startsWith('mail-');
+      const requiredScope=mailGrant?gmailScope:scope;
+      if (!tokens.refresh_token || !tokens.access_token || !(tokens.scope||'').split(' ').includes(requiredScope)) throw Error('Google hat die angeforderte Berechtigung nicht dauerhaft erteilt.');
+      if (mailGrant) {
+        const profile=await google('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+tokens.access_token}});
+        if (profile.email_verified!==true || profile.email?.toLowerCase()!==calendar) throw Error('Bitte den Mailversand mit '+calendar+' verbinden.');
+      }
+      await put(db,mailGrant?'mailTokens':'tokens',{...tokens,expiresAt:Date.now()+tokens.expires_in*1000});
+      if (!mailGrant) await check(db);
       return new Response(null,{status:303,headers:{...headers,Location:'/verwaltung#settings'}});
     }
     if (request.method!=='POST') return json({error:'Nicht gefunden.'},404);
@@ -448,7 +461,12 @@ export default {async fetch(request,env) {
     const raw=await request.text();
     if (raw.length>100000) return json({error:'Datei zu groß.'},413);
     const input=JSON.parse(raw);
-    if (revise) return await propose(db,await grantFor(db,request.headers.get('X-Request-Status')),input);
+    if (revise) {const response=await propose(db,await grantFor(db,request.headers.get('X-Request-Status')),input);if(response.ok) await flush();return response}
+    if (path==='/api/mail/retry') {
+      await db.prepare('UPDATE mail_queue SET ready=0 WHERE last_error IS NOT NULL AND ready>unixepoch() AND attempts>0').run();
+      await dispatchMail(db,env,url.origin);
+      return await state();
+    }
     if (path==='/api/requests/delete') {
       await deleteRequest(db,input.id,input.version);
       return await state();
@@ -460,21 +478,22 @@ export default {async fetch(request,env) {
       if (!result.meta.changes) throw Error('Anfrage nicht gefunden.');
       return json({path:'/status#edit.'+key});
     }
-    if(path==='/api/calendar/reconcile') return json(await reconcileDeletedEvents(db,input.cursor));
+    if(path==='/api/calendar/reconcile') {const result=await reconcileDeletedEvents(db,input.cursor);if (result.changed) await flush();return json(result)}
     if(path==='/api/edit-hold') return json(await editHold(db,input));
     if(path==='/api/config') {
       const client=input.web;
       if (!client?.client_id?.endsWith('.apps.googleusercontent.com') || !client.client_secret || !client.redirect_uris?.includes(redirect)) throw Error('Bitte einen Google-Webclient mit dieser Weiterleitungs-URI importieren: '+redirect);
       if (await setting(db,'tokens')) throw Error('Es besteht bereits eine Google-Verbindung.');
       await put(db,'client',{client_id:client.client_id,client_secret:client.client_secret});
-    } else if(path==='/api/connect') {
+    } else if(path==='/api/connect' || path==='/api/mail/connect') {
+      const mailGrant=path==='/api/mail/connect';
       const client=await setting(db,'client');
       if(!client) throw Error('Bitte zuerst den Google-Webclient importieren.');
-      const id=random(), verifier=random()+random();
+      const id=(mailGrant?'mail-':'')+random(), verifier=random()+random();
       const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(verifier)));
       const challenge=btoa(String.fromCharCode(...hash)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
       await db.batch([db.prepare('DELETE FROM oauth_states WHERE expires<=?').bind(Date.now()),db.prepare('INSERT INTO oauth_states VALUES(?,?,?,?)').bind(id,user,verifier,Date.now()+600000)]);
-      return json({url:'https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({client_id:client.client_id,redirect_uri:redirect,response_type:'code',scope,access_type:'offline',prompt:'consent',state:id,code_challenge:challenge,code_challenge_method:'S256',login_hint:calendar})});
+      return json({url:'https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({client_id:client.client_id,redirect_uri:redirect,response_type:'code',scope:mailGrant?'openid email '+gmailScope:scope,access_type:'offline',prompt:'consent',state:id,code_challenge:challenge,code_challenge_method:'S256',login_hint:calendar})});
     } else if(path==='/api/calendar/check') {
       await check(db);
     } else if(path==='/api/vehicles') {
@@ -483,9 +502,12 @@ export default {async fetch(request,env) {
       if (typeof input.id !== 'string' || !input.id || input.id.length>100) throw Error('Ungültiges Fahrzeug.');
       await db.prepare('DELETE FROM vehicles WHERE id=?').bind(input.id).run();
     } else if(submit) {
-      return await submitRequest(db,input);
+      const receipt=await submitRequest(db,input);
+      await flush();
+      return receipt;
     } else if(/^\/api\/requests\/[a-f0-9]{32}$/.test(path)) {
       await update(db,path.split('/').pop(),input);
+      await flush();
     } else return json({error:'Nicht gefunden.'},404);
     return await state();
   } catch(error) {
