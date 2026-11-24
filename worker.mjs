@@ -136,8 +136,9 @@ async function update(db,id,input) {
 export default {async fetch(request,env) {
   const url=new URL(request.url), path=url.pathname, db=env.DB;
   const user=request.headers.get('oai-authenticated-user-id');
-  const email = request.headers.get('oai-authenticated-user-email') || '';
-  const admin = Boolean(user) && email.toLowerCase() === calendar;
+  const email = request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();
+  const adminEmail = env.FUHRPARK_ADMIN_EMAIL?.trim().toLowerCase();
+  const admin = Boolean(user && email && adminEmail && email === adminEmail);
   const submit = request.method === 'POST' && path === '/api/requests';
   const redirect=url.origin+'/oauth/callback';
   try {
