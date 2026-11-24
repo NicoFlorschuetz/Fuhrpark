@@ -1,6 +1,10 @@
 import {mkdir, readFile, writeFile, copyFile} from 'node:fs/promises';
-const html = await readFile('index.html', 'utf8');
-const publicHtml = await readFile('request.html', 'utf8');
+const theme = await readFile('theme.css','utf8');
+async function readPage(name) {
+  return (await readFile(name,'utf8')).replace('/* shared-theme */',()=>theme);
+}
+const html = await readPage('index.html');
+const publicHtml = await readPage('request.html');
 const fleet = await readFile('fleet.mjs', 'utf8');
 const worker = await readFile('worker.mjs', 'utf8');
 await mkdir('dist/server', {recursive:true});

@@ -1,15 +1,51 @@
-<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fuhrpark · Johanniter Würzburg</title><style>
-:root{font:15px system-ui;color:#182c36;background:#f3f5f7}*{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer;border:0;border-radius:8px;padding:11px 17px;background:#e50032;color:white;font-weight:650}button:disabled{cursor:wait;opacity:.55}button.secondary{background:#edf1f4;color:#243b49}aside{position:fixed;width:245px;background:#fff;height:100vh;padding:32px 24px;border-right:1px solid #e2e7eb}.brand{font-size:24px;font-weight:800;color:#df0032}.cross{display:inline-block;background:#e50032;color:white;padding:1px 9px;margin-right:7px}small{color:#70818b}.sub{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:#7c8991;margin:36px 0 13px}nav button{width:100%;text-align:left;background:white;color:#536873;margin-bottom:8px}nav button.active{background:#fff0f3;color:#d50030}.sidebottom{position:absolute;bottom:30px;font-size:12px;max-width:190px;line-height:1.7}main{margin-left:245px;padding:30px 42px;max-width:1600px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e0e6eb;padding-bottom:25px}.avatar{background:#243d4a;color:white;padding:12px;border-radius:50%;font-size:12px}h1{font-size:32px;letter-spacing:-1px;margin:32px 0 8px}p{color:#6a7d88;line-height:1.6}.row{display:flex;justify-content:space-between;align-items:center;gap:14px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin:28px 0}.card{background:white;border:1px solid #e3e9ee;border-radius:13px;padding:23px}.stat strong{display:block;font-size:32px;margin:8px 0}.stat small{font-size:12px}.pill{display:inline-block;padding:5px 10px;border-radius:20px;font-size:12px;font-weight:650;background:#fff1d9;color:#946300}.pill.ok{background:#e5f5ec;color:#21744b}.pill.no{background:#fde9ed;color:#b63046}.toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:22px 0}input,select,textarea{border:1px solid #d9e1e7;border-radius:7px;padding:11px;background:white;color:#243b49;width:100%}input:focus,select:focus,textarea:focus{outline:2px solid #e5003233;border-color:#e50032}table{width:100%;border-collapse:collapse;text-align:left}th{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#7b8b95;background:#f8fafb}td,th{padding:17px 12px;border-bottom:1px solid #edf1f4}td{font-size:14px}td small{display:block;margin-top:5px}.tablewrap{overflow:auto}.link{background:none;color:#c9002b;padding:5px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}label{display:block;font-size:13px;font-weight:600}label input,label select,label textarea{margin-top:8px}label.full{grid-column:1/-1}.notice{padding:14px 17px;border-radius:8px;background:#f1f5f8;color:#58707e;font-size:13px;line-height:1.6;margin:20px 0}.hidden{display:none!important}dialog{border:0;border-radius:15px;padding:30px;width:650px;max-width:95vw;max-height:90vh;overflow:auto;box-shadow:0 20px 100px #182c3644}dialog::backdrop{background:#11232e77}h2{margin-top:0}#toast{position:fixed;bottom:25px;right:25px;background:#203e4d;color:white;padding:18px 24px;border-radius:10px;z-index:9}.calendar{display:grid;gap:12px}.event{border-left:4px solid #e50032;background:#f8fafb;padding:18px;border-radius:6px}.muted{color:#7c8b94;font-size:13px}.foot{font-size:12px;color:#85939c;margin-top:25px}@media(max-width:900px){aside{position:static;width:auto;height:auto;padding:18px}nav{display:flex;margin-top:15px}nav button{width:auto}.sub,.sidebottom{display:none}main{margin:0;padding:20px}.stats{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}label.full{grid-column:auto}h1{font-size:26px}}
-</style><aside><div class="brand"><span class="cross">✚</span>Johanniter</div><small>Regionalverband Unterfranken</small><div class="sub">Fuhrparkverwaltung</div><nav><button data-page="dashboard" class="active">▦ &nbsp; Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="settings">⚙ &nbsp; Kalender & Infos</button></nav><a href="/">Zum Anfrageformular</a><div class="sidebottom"><b>Würzburg</b><br>Gemeinsam im Einsatz.<br><span class="pill">Fuhrparkportal</span></div></aside><main><header><span>Fuhrpark <span style="color:#a1adb5"> / Würzburg</span></span><div class="row"><small>Verwaltung</small></div></header><section id="dashboard"><div class="row"><div><h1>Alles bereit für den nächsten Einsatz.</h1><p>Fahrzeuganfragen prüfen und den Fuhrpark im Blick behalten.</p></div></div><div class="stats" id="stats"></div><div class="card"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2><small>Von der Anfrage bis zur Freigabe.</small></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div><div class="notice">So funktioniert’s: Anfrage stellen → im Dashboard prüfen → freigeben → automatisch mit Google abgleichen (nach Verbindung). Überschneidungen werden bei der Freigabe geprüft.</div></section><section id="calendar" class="hidden">
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fuhrpark · Verwaltung</title><style>/* shared-theme */
+aside{position:fixed;inset:0 auto 0 0;background:#12333c;color:white;width:13.5rem;padding:2rem 1rem;display:flex;flex-direction:column;gap:2rem}
+aside .brand{padding:0 .7rem}
+aside nav{display:grid;gap:.4rem}
+nav button{text-align:left;background:transparent;color:#e6eeee}
+nav button.active{background:#28535b;box-shadow:inset 3px 0 #84d4c9}
+aside a{color:white;padding:.7rem;margin-top:auto}
+main{margin-left:13.5rem;padding:clamp(1rem,3vw,3rem);max-width:105rem}
+main>header{color:var(--muted);font-size:.9rem;font-weight:650;margin-bottom:.65rem}
+.row,.toolbar{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}.row{justify-content:space-between}.toolbar{margin:1rem 0}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.85rem;margin:1rem 0 1.5rem}
+.stat{display:grid;gap:.5rem;text-align:left;color:var(--ink);align-content:start}
+.stat:hover{border-color:var(--accent);background:#f7fbfa}
+.stat strong{font-size:2rem;line-height:1.15}.stat .description{font-size:.875rem;font-weight:400;color:var(--muted)}
+.card h2{margin-top:0}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}
+th{font-size:.85rem;background:#edf4f4;color:#3b5761}th,td{padding:.8rem;border-bottom:1px solid var(--line)}td small{display:block}
+.link{background:transparent;color:var(--accent);padding:.45rem .55rem;text-decoration:underline;text-underline-offset:.18rem}
+button[data-delete]{color:#9e3940}
+.pill{display:inline-block;padding:.25rem .65rem;border-radius:2rem;background:#faeac7;color:#725514;font-weight:650;font-size:.85rem}.ok{background:#daf2e5;color:#245b40}.no{background:#f5e4e3;color:#7e3632}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.full{grid-column:1/-1}
+label{display:grid;gap:.3rem;font-size:.94rem;font-weight:600}
+.notice,.event{padding:1rem;border-radius:.6rem;background:var(--wash);margin:1rem 0}.event{border-inline-start:4px solid var(--accent)}.event p{margin:.3rem 0}
+dialog{border:1px solid var(--line);border-radius:1rem;width:min(42rem,95vw);max-height:90dvh;padding:1.6rem;color:var(--ink)}
+dialog::backdrop{background:#0b293a88}
+#toast{position:fixed;bottom:1rem;right:1rem;max-width:90vw;background:#15333d;color:white;border-radius:.6rem;padding:1rem;z-index:20}
+#search{flex:1;min-width:10rem}
+.month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:.7rem;overflow:hidden}
+.weekday,.blank,.date-cell{background:white}.blank{background:#f3f7f7}
+.weekday{text-align:center;font-size:.8rem;font-weight:700;padding:.5rem}
+.date-cell{position:relative;min-width:0;min-height:5.7rem;text-align:left;align-self:stretch;display:flex;flex-direction:column;align-items:stretch;gap:.2rem;border:0;border-radius:0;padding:.4rem;color:var(--ink);font-weight:500}
+.date-cell[aria-pressed=true]{background:#e2f2ef;box-shadow:inset 0 0 0 2px var(--accent)}
+.date-cell:focus-visible{outline-offset:-3px}
+.date-cell.today .num{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.chip{padding:.08rem .28rem;border-radius:.2rem;font-size:.75rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#124f50;background:#d4ede7}
+.chip.google{background:#e7eafa;color:#404b7e}.num{font-weight:700}.daycount{display:none}
+#dayTitle{margin:1.5rem 0 .5rem}
+@media(max-width:1050px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){aside{position:static;width:100%;padding:1rem;gap:.7rem;display:grid;grid-template-columns:1fr auto;align-items:center}aside a{grid-column:2;grid-row:1;margin:0;padding:0;font-size:.9rem}aside nav{grid-row:2;grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.2rem}aside nav button{padding:.45rem;font-size:.9rem}main{margin:0}.grid{grid-template-columns:1fr}.date-cell{min-height:3.2rem}.chip,.more{display:none}.daycount{display:block;font-size:.75rem;color:var(--accent)}.weekday{padding:.3rem}.toolbar button{padding:.45rem .6rem}}
+</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><section id="dashboard"><div class="row"><div><h1>Übersicht</h1></div></div><div class="stats" id="stats"></div><div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></section><section id="calendar" class="hidden">
   <h1>Kalenderübersicht</h1>
   <div class="card">
     <div class="toolbar">
-      <button id="prevMonth" class="secondary" type="button">Vorheriger Monat</button>
+      <button id="prevMonth" class="secondary" type="button">Zurück</button>
       <label>Monat <input id="calendarMonth" type="month" placeholder="JJJJ-MM" aria-describedby="calendarStatus"></label>
-      <button id="nextMonth" class="secondary" type="button">Nächster Monat</button>
+      <button id="nextMonth" class="secondary" type="button">Weiter</button><button class="secondary" id="today" type="button">Heute</button>
     </div>
     <p id="calendarStatus" role="status"></p>
-    <div class="calendar" id="events"></div>
+    <div class="month-grid" id="monthGrid" aria-label="Monatsübersicht"></div><h2 id="dayTitle"></h2><div class="calendar" id="events"></div>
   </div>
 </section>
 <section id="fleet" class="hidden">
@@ -35,13 +71,24 @@
       <tbody id="vehicleRows"></tbody>
     </table></div>
   </div>
-</section><section id="settings" class="hidden"><h1>Kalender & Informationen</h1><p>Der nächste Schritt zum gemeinsamen Fuhrparkportal.</p><div class="card" style="max-width:850px"><h2>Google Kalender</h2><span class="pill" id="googleState">Verbindung wird geprüft …</span><p id="connectionDetail" role="status">Der Verbindungsstatus wird geladen.</p><p id="configState">Zielkalender: juh.fuhrpark@gmail.com</p><p>Nach der Verbindung werden freigegebene Anfragen automatisch in Google eingetragen. Änderungen aktualisieren den Termin; Stornierungen entfernen den von dieser Anwendung erstellten Termin. Bei Fehlern bleibt der Kalenderabgleich sichtbar ausstehend. Erneutes Speichern wiederholt den Abgleich.</p><label>Google OAuth-Client importieren (JSON, Typ Webanwendung)<input type="file" accept="application/json,.json" onchange="importClient(this)"></label><button id="connectGoogle" style="margin-top:15px" onclick="connectGoogle()" disabled>Mit Google verbinden</button> <button id="checkGoogle" class="secondary" onclick="checkGoogle()" disabled>Verbindung prüfen</button><div class="notice">Die Verwaltung erfordert die Anmeldung mit dem Fuhrparkkonto.</div><details><summary>Google einmalig einrichten</summary><ol><li>In <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Google Cloud</a> ein Projekt für die Fuhrparkverwaltung erstellen und die Google Calendar API aktivieren.</li><li>Google Auth Platform konfigurieren; bei externem Testbetrieb juh.fuhrpark@gmail.com als Testnutzer hinzufügen.</li><li>OAuth-Client vom Typ Webanwendung erstellen. Autorisierte Weiterleitungs-URI: <code>https://fuhrpark-wuerzburg.nifl01.chatgpt.site/oauth/callback</code>.</li><li>Client-JSON herunterladen und oben importieren. Danach „Mit Google verbinden“ wählen.</li></ol><p>OAuth im Testmodus kann eine erneute Autorisierung erfordern. Für dauerhaften Betrieb muss die Google-Konfiguration entsprechend abgeschlossen werden.</p></details></div></section><div class="foot">Johanniter · Fuhrpark Würzburg &nbsp; / &nbsp; Fuhrparkverwaltung</div></main><dialog id="detail"><div class="row"><h2>Anfrage bearbeiten</h2><button class="secondary" onclick="document.getElementById('detail').close()">✕</button></div><form id="editform"><div class="grid" id="editfields"></div><div class="notice" id="conflicts"></div><div class="row" style="margin-top:20px;flex-wrap:wrap"><button type="submit" class="secondary">Änderungen speichern</button><button type="button" onclick="decide('Storniert')" class="secondary">Stornieren</button><button type="button" onclick="decide('Abgelehnt')" class="secondary">Ablehnen</button><button type="button" onclick="decide('Freigegeben')">Freigeben</button></div></form><div id="calendarActions" class="hidden"><hr style="border:0;border-top:1px solid #eee;margin:25px 0"><p><span id="syncDetail"></span></p><button onclick="google()">Manueller Kalenderexport ↗</button> <button class="secondary" onclick="ics()">.ics herunterladen</button></div></dialog><div id="toast" class="hidden" role="status"></div><script>
-let vehicles=[], data=[];let connection=null;let current=null;const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function toast(s){$('toast').textContent=s;$('toast').classList.remove('hidden');setTimeout(()=>$('toast').classList.add('hidden'),4500)}function show(p){for(const id of ['dashboard','calendar','fleet','settings'])$(id).classList.toggle('hidden',id!==p);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));if(p==='calendar')loadCalendar()}document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.page));function vehicleKey(row){return row.vehicleId||row.vehicle}
+</section><section id="settings" class="hidden"><h1>Kalender & Informationen</h1><p>Verbindung zum Google-Kalender verwalten.</p><div class="card" style="max-width:850px"><h2>Google Kalender</h2><span class="pill" id="googleState">Verbindung wird geprüft …</span><p id="connectionDetail" role="status">Der Verbindungsstatus wird geladen.</p><p id="configState">Zielkalender: juh.fuhrpark@gmail.com</p><p>Nach der Verbindung werden freigegebene Anfragen automatisch in Google eingetragen. Änderungen aktualisieren den Termin; Stornierungen entfernen den von dieser Anwendung erstellten Termin. Bei Fehlern bleibt der Kalenderabgleich sichtbar ausstehend. Erneutes Speichern wiederholt den Abgleich.</p><label>Google OAuth-Client importieren (JSON, Typ Webanwendung)<input type="file" accept="application/json,.json" onchange="importClient(this)"></label><button id="connectGoogle" style="margin-top:15px" onclick="connectGoogle()" disabled>Mit Google verbinden</button> <button id="checkGoogle" class="secondary" onclick="checkGoogle()" disabled>Verbindung prüfen</button><div class="notice">Die Verwaltung erfordert die Anmeldung mit dem Fuhrparkkonto.</div><details><summary>Google einmalig einrichten</summary><ol><li>In <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Google Cloud</a> ein Projekt für die Fuhrparkverwaltung erstellen und die Google Calendar API aktivieren.</li><li>Google Auth Platform konfigurieren; bei externem Testbetrieb juh.fuhrpark@gmail.com als Testnutzer hinzufügen.</li><li>OAuth-Client vom Typ Webanwendung erstellen. Autorisierte Weiterleitungs-URI: <code>https://fuhrpark-wuerzburg.nifl01.chatgpt.site/oauth/callback</code>.</li><li>Client-JSON herunterladen und oben importieren. Danach „Mit Google verbinden“ wählen.</li></ol><p>OAuth im Testmodus kann eine erneute Autorisierung erfordern. Für dauerhaften Betrieb muss die Google-Konfiguration entsprechend abgeschlossen werden.</p></details></div></section></main><dialog id="detail"><div class="row"><h2>Anfrage bearbeiten</h2><button class="secondary" onclick="document.getElementById('detail').close()">✕</button></div><form id="editform"><div class="grid" id="editfields"></div><div class="notice" id="conflicts"></div><div class="row" style="margin-top:20px;flex-wrap:wrap"><button type="submit" class="secondary">Änderungen speichern</button><button type="button" onclick="decide('Storniert')" class="secondary">Stornieren</button><button type="button" onclick="decide('Abgelehnt')" class="secondary">Ablehnen</button><button type="button" onclick="decide('Freigegeben')">Freigeben</button></div></form><div id="calendarActions" class="hidden"><hr style="border:0;border-top:1px solid #eee;margin:25px 0"><p><span id="syncDetail"></span></p><button onclick="google()">Manueller Kalenderexport ↗</button> <button class="secondary" onclick="ics()">.ics herunterladen</button></div></dialog><div id="toast" class="hidden" role="status"></div><script>
+let vehicles=[], data=[];let connection=null;let current=null;const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function toast(s){$('toast').textContent=s;$('toast').classList.remove('hidden');setTimeout(()=>$('toast').classList.add('hidden'),4500)}function show(p){for(const id of ['dashboard','calendar','fleet','settings'])$(id).classList.toggle('hidden',id!==p);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));if(p==='calendar')loadCalendar()}document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.page));$('stats').addEventListener('click', event => {
+  const button = event.target.closest('[data-view]');
+  if (!button) return;
+  const view = button.dataset.view;
+  if (view==='fleet' || view==='settings') {show(view);return}
+  $('search').value='';
+  $('filter').value=view;
+  render();
+  $('filter').focus({preventScroll:true});
+  $('requestList').scrollIntoView({block:'start'});
+});
+function vehicleKey(row){return row.vehicleId||row.vehicle}
 function fields(where,r){
   const selected=vehicleKey(r);
   const choices=vehicles.some(v=>v.id===selected)?vehicles:[...vehicles,{id:selected,name:r.vehicle}];
   $(where).innerHTML=`<label>Fahrzeug<select name="vehicleId">${choices.map(v=>`<option value="${esc(v.id)}" ${v.id===selected?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label><label>Anlass<input name="purpose" required maxlength="150" placeholder="z. B. Sanitätsdienst" value="${esc(r.purpose||'')}"></label><label>Beginn<input name="start" type="datetime-local" required value="${esc(r.start)}"></label><label>Ende<input name="end" type="datetime-local" required value="${esc(r.end)}"></label><label>Name<input name="name" required maxlength="100" value="${esc(r.name||'')}"></label><label class="full">Einsatzort<input name="location" maxlength="200" value="${esc(r.location||'')}"></label><label class="full">Hinweise<textarea name="notes" rows="3" maxlength="2000">${esc(r.notes||'')}</textarea></label><label class="full">Interner Vermerk / Ablehnungsgrund<textarea name="admin" rows="2">${esc(r.admin||'')}</textarea></label>`}
-const fmt=s=>new Date(s).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});function overlaps(r){return data.filter(x=>x.id!==r.id&&x.status==='Freigegeben'&&vehicleKey(x)===vehicleKey(r)&&r.start<x.end&&r.end>x.start)}function read(form){if(!form.reportValidity())return null;let r=Object.fromEntries(new FormData(form));if(r.end<=r.start){toast('Das Ende muss nach dem Beginn liegen.');return null}return r}function render(){let open=data.filter(r=>r.status==='Offen').length,approved=data.filter(r=>r.status==='Freigegeben').length;$('stats').innerHTML=[['Offene Anfragen',open,'Warten auf deine Prüfung'],['Freigegeben',approved,'Bestätigte Reservierungen'],['Fahrzeuge',vehicles.length,'Hinterlegte Fahrzeuge'],['Kalenderanbindung',connection?.calendarCheck?.status==='ok'?'Geprüft':connection?.calendarCheck?.status==='error'?'Prüfen':connection?.connected?'Autorisiert':connection?.configured?'Anmelden':'Einrichten',connection?.calendarCheck?.status==='ok'?'Letzte Zugriffsprüfung erfolgreich':connection?.calendarCheck?.status==='error'?'Zugriff fehlgeschlagen':connection?.connected?'Zugriff noch ungeprüft':'Google-Verbindung ausstehend']].map(a=>`<div class="card stat"><small>${a[0]}</small><strong style="${typeof a[1]==='string'?'font-size:24px;margin:14px 0':''}">${a[1]}</strong><small>${a[2]}</small></div>`).join('');let q=$('search').value.toLowerCase(),status=$('filter').value;let rows=data.filter(r=>(!status||r.status===status)&&[r.vehicle,r.purpose,r.name,r.reference||''].join(' ').toLowerCase().includes(q));$('count').textContent=open+' offen';$('requests').innerHTML=rows.map(r=>`<tr><td><b>${esc(r.vehicle)}</b><small>${esc(r.purpose)}</small>${r.reference ? '<small>Anfrage '+esc(r.reference)+'</small>' : ''}</td><td>${fmt(r.start)}<small>bis ${fmt(r.end)}</small></td><td>${esc(r.name)}<small>${esc(r.location)}</small></td><td><span class="pill ${r.status==='Freigegeben'?'ok':['Abgelehnt','Storniert'].includes(r.status)?'no':''}">${r.status}</span>${r.syncState==='pending'?'<small style="color:#b63046">Kalenderabgleich ausstehend</small>':r.syncState==='synced'?'<small>Mit Google synchronisiert</small>':''}${overlaps(r).length&&r.status!=='Abgelehnt'?'<small style="color:#b63046">Belegungskonflikt</small>':''}</td><td><button class="link" data-id="${esc(r.id)}">Prüfen →</button></td></tr>`).join('')||'<tr><td colspan="5">Keine Anfragen gefunden.</td></tr>';$('requests').querySelectorAll('button').forEach(b=>b.onclick=()=>edit(b.dataset.id));}function edit(id){current=id;let r=data.find(x=>x.id===id);fields('editfields',r);$('conflicts').textContent=overlaps(r).length?'Achtung: Für dieses Fahrzeug besteht eine Überschneidung mit einer freigegebenen Reservierung.':'Keine Überschneidung mit freigegebenen Reservierungen. Zeiten: Europe/Berlin.';$('calendarActions').classList.toggle('hidden',r.status!=='Freigegeben');$('syncDetail').textContent=r.syncState==='synced'?'Mit Google synchronisiert.':r.syncState==='pending'?'Kalenderabgleich ausstehend: '+(r.syncError||'Bitte erneut speichern.'):'Noch kein Google-Abgleich. Demo-Export optional.';$('detail').showModal()}let backend=false, csrf='', busy=false;
+const fmt=s=>new Date(s).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});function overlaps(r){return data.filter(x=>x.id!==r.id&&x.status==='Freigegeben'&&vehicleKey(x)===vehicleKey(r)&&r.start<x.end&&r.end>x.start)}function read(form){if(!form.reportValidity())return null;let r=Object.fromEntries(new FormData(form));if(r.end<=r.start){toast('Das Ende muss nach dem Beginn liegen.');return null}return r}function render(){let open=data.filter(r=>r.status==='Offen').length,approved=data.filter(r=>r.status==='Freigegeben').length;$('stats').innerHTML=[['Offene Anfragen',open,'Warten auf deine Prüfung'],['Freigegeben',approved,'Bestätigte Reservierungen'],['Fahrzeuge',vehicles.length,'Hinterlegte Fahrzeuge'],['Kalenderanbindung',connection?.calendarCheck?.status==='ok'?'Geprüft':connection?.calendarCheck?.status==='error'?'Prüfen':connection?.connected?'Autorisiert':connection?.configured?'Anmelden':'Einrichten',connection?.calendarCheck?.status==='ok'?'Letzte Zugriffsprüfung erfolgreich':connection?.calendarCheck?.status==='error'?'Zugriff fehlgeschlagen':connection?.connected?'Zugriff noch ungeprüft':'Google-Verbindung ausstehend']].map(([label,value,description],index)=>`<button type="button" class="card stat" data-view="${['Offen','Freigegeben','fleet','settings'][index]}"><span>${label}</span><strong>${value}</strong><span class="description">${description}</span></button>`).join('');let q=$('search').value.toLowerCase(),status=$('filter').value;let rows=data.filter(r=>(!status||r.status===status)&&[r.vehicle,r.purpose,r.name,r.reference||''].join(' ').toLowerCase().includes(q));$('count').textContent=open+' offen';$('requests').innerHTML=rows.map(r=>`<tr><td><b>${esc(r.vehicle)}</b><small>${esc(r.purpose)}</small>${r.reference ? '<small>Anfrage '+esc(r.reference)+'</small>' : ''}</td><td>${fmt(r.start)}<small>bis ${fmt(r.end)}</small></td><td>${esc(r.name)}<small>${esc(r.location)}</small></td><td><span class="pill ${r.status==='Freigegeben'?'ok':['Abgelehnt','Storniert'].includes(r.status)?'no':''}">${r.status}</span>${r.syncState==='pending'?'<small style="color:#b63046">Kalenderabgleich ausstehend</small>':r.syncState==='synced'?'<small>Mit Google synchronisiert</small>':''}${overlaps(r).length&&r.status!=='Abgelehnt'?'<small style="color:#b63046">Belegungskonflikt</small>':''}</td><td><button class="link" data-id="${esc(r.id)}">Prüfen →</button></td></tr>`).join('')||'<tr><td colspan="5">Keine Anfragen gefunden.</td></tr>';$('requests').querySelectorAll('button').forEach(b=>b.onclick=()=>edit(b.dataset.id));}function edit(id){current=id;let r=data.find(x=>x.id===id);fields('editfields',r);$('conflicts').textContent=overlaps(r).length?'Achtung: Für dieses Fahrzeug besteht eine Überschneidung mit einer freigegebenen Reservierung.':'Keine Überschneidung mit freigegebenen Reservierungen. Zeiten: Europe/Berlin.';$('calendarActions').classList.toggle('hidden',r.status!=='Freigegeben');$('syncDetail').textContent=r.syncState==='synced'?'Mit Google synchronisiert.':r.syncState==='pending'?'Kalenderabgleich ausstehend: '+(r.syncError||'Bitte erneut speichern.'):'Noch kein Google-Abgleich. Demo-Export optional.';$('detail').showModal()}let backend=false, csrf='', busy=false;
 async function call(path,body){const res=await fetch(path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body===undefined?undefined:JSON.stringify(body)});const result=await res.json();if(!res.ok)throw Error(result.error||'Serverfehler');return result}
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;render();renderFleet();
@@ -77,7 +124,7 @@ async function checkGoogle(){
 }
 async function connectGoogle(){if(!requireBackend())return;try{location.href=(await call('/api/connect',{})).url}catch(e){toast(e.message)}}
 async function importClient(input){if(!requireBackend())return;try{if(!input.files[0])return;applyState(await call('/api/config',JSON.parse(await input.files[0].text())));toast('OAuth-Konfiguration gespeichert. Jetzt Google verbinden.')}catch(e){toast(e.message)}finally{input.value=''}}
-function eventData(){return data.find(x=>x.id===current)}function utc(s){return new Date(s).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'')}function google(){let r=eventData(),p=new URLSearchParams({action:'TEMPLATE',text:r.vehicle+' · '+r.purpose,dates:utc(r.start)+'/'+utc(r.end),ctz:'Europe/Berlin',location:r.location,details:'Anfrage von '+r.name+'\n'+r.notes});window.open('https://calendar.google.com/calendar/render?'+p,'_blank','noopener,noreferrer')}function ics(){let r=eventData(),clean=s=>String(s).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');let contents=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Fuhrpark Prototyp//DE','BEGIN:VEVENT','UID:'+r.id+'@fuhrpark-demo.local','DTSTAMP:'+utc(new Date().toISOString()),'DTSTART:'+utc(r.start),'DTEND:'+utc(r.end),'SUMMARY:'+clean(r.vehicle+' · '+r.purpose),'LOCATION:'+clean(r.location),'DESCRIPTION:'+clean('Anfrage von '+r.name+'\n'+r.notes),'END:VEVENT','END:VCALENDAR'].join('\r\n');let a=document.createElement('a'),url=URL.createObjectURL(new Blob([contents],{type:'text/calendar;charset=utf-8'}));a.href=url;a.download='Fahrzeugreservierung.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}let editingVehicle;
+function eventData(){return data.find(x=>x.id===current)}function utc(s){return new Date(s).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'')}function google(){let r=eventData(),p=new URLSearchParams({action:'TEMPLATE',text:r.vehicle+' · '+r.purpose,dates:utc(r.start)+'/'+utc(r.end),ctz:'Europe/Berlin',location:r.location,details:'Anfrage von '+r.name+'\n'+r.notes});window.open('https://calendar.google.com/calendar/render?'+p,'_blank','noopener,noreferrer')}function ics(){let r=eventData(),clean=s=>String(s).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');let contents=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Fuhrpark//DE','BEGIN:VEVENT','UID:'+r.id+'@fuhrpark-demo.local','DTSTAMP:'+utc(new Date().toISOString()),'DTSTART:'+utc(r.start),'DTEND:'+utc(r.end),'SUMMARY:'+clean(r.vehicle+' · '+r.purpose),'LOCATION:'+clean(r.location),'DESCRIPTION:'+clean('Anfrage von '+r.name+'\n'+r.notes),'END:VEVENT','END:VCALENDAR'].join('\r\n');let a=document.createElement('a'),url=URL.createObjectURL(new Blob([contents],{type:'text/calendar;charset=utf-8'}));a.href=url;a.download='Fahrzeugreservierung.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}let editingVehicle;
 const vehicleForm = $('vehicleForm');
 
 function renderFleet() {
@@ -168,27 +215,88 @@ function calendarRange(start,end) {
   return calendarTime(start)+' – '+calendarTime(end);
 }
 
+const berlinClock=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const dayLabel=new Intl.DateTimeFormat('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+let selectedDay='';
+let monthEntries=[];
+
+function localStamp(value) {
+  if (value.length===10) return value+'T00:00:00';
+  if (value.length===16) return value+':00';
+  return berlinClock.format(new Date(value)).replace(' ','T');
+}
+function todayKey() {return berlinClock.format(new Date()).slice(0,10)}
+function nextDay(date) {return new Date(Date.parse(date+'T00:00:00Z')+86400000).toISOString().slice(0,10)}
+function onDay(day) {
+  const begin=day+'T00:00:00',end=nextDay(day)+'T00:00:00';
+  return monthEntries.filter(event=>event.localStart<end && event.localEnd>begin);
+}
+function drawMonth() {
+  const month=calendarMonth.value;
+  const first=new Date(month+'-01T00:00:00Z');
+  if (!Number.isFinite(+first)) return;
+  const offset=(first.getUTCDay()+6)%7;
+  const last=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();
+  const today=todayKey();
+  if (!selectedDay.startsWith(month+'-')) selectedDay=today.startsWith(month+'-')?today:month+'-01';
+  const cells=['Mo','Di','Mi','Do','Fr','Sa','So'].map(day=>'<div class="weekday">'+day+'</div>');
+  const blanks=count=>Array(count).fill('<div class="blank" aria-hidden="true"></div>');
+  cells.push(...blanks(offset));
+  for (let n=1;n<=last;n++) {
+    const date=month+'-'+String(n).padStart(2,'0'), entries=onDay(date);
+    const label=dayLabel.format(new Date(date+'T00:00:00Z'))+', '+entries.length+' Termine';
+    const previews=entries.slice(0,2).map(event=>{
+      const time=event.start.length>10 && event.localStart.startsWith(date)?event.localStart.slice(11,16)+' ':'';
+      return `<span class="chip ${event.source==='Google Kalender'?'google':''}">${time}${esc(event.title)}</span>`;
+    }).join('');
+    cells.push(`<button type="button" class="date-cell ${date===today?'today':''}" data-date="${date}" aria-label="${label}" aria-pressed="${date===selectedDay}">
+      <span class="num">${n}</span>${previews}${entries.length>2?`<small class="more">+${entries.length-2} weitere</small>`:''}
+      ${entries.length?`<span class="daycount">${entries.length}×</span>`:''}</button>`);
+  }
+  cells.push(...blanks((7-(offset+last)%7)%7));
+  $('monthGrid').innerHTML=cells.join('');
+  $('dayTitle').textContent=dayLabel.format(new Date(selectedDay+'T00:00:00Z'));
+  const entries=onDay(selectedDay);
+  $('events').innerHTML=entries.map(event=>`<article class="event">
+    <small>${esc(event.source)}</small><br><b>${esc(event.title)}</b>
+    <p>${esc(calendarRange(event.start,event.end))}</p>
+    ${event.location?`<small>${esc(event.location)}</small>`:''}
+    </article>`).join('') || '<p>Keine Termine an diesem Tag.</p>';
+}
+$('monthGrid').addEventListener('click',event=>{
+  const button=event.target.closest('button[data-date]');
+  if (!button) return;
+  selectedDay=button.dataset.date;
+  drawMonth();
+  $('monthGrid').querySelector('[data-date="'+selectedDay+'"]').focus({preventScroll:true});
+});
+$('today').onclick=()=>{
+  selectedDay=todayKey();
+  calendarMonth.value=selectedDay.slice(0,7);
+  loadCalendar();
+};
+
 async function loadCalendar() {
   const load = ++calendarLoad;
+  monthEntries=[];
+  $('monthGrid').replaceChildren();
+  $('dayTitle').textContent='';
   $('events').replaceChildren();
   $('calendarStatus').textContent = 'Kalender wird geladen …';
   try {
     const result = await call('/api/calendar?month='+encodeURIComponent(calendarMonth.value));
     if (load !== calendarLoad) return;
-    const entries = [
+    monthEntries = [
       ...result.reservations.map(row => ({
         ...row,
         ...(row.google || {}),
         source: row.google ? 'Freigegeben · Google Kalender' : 'Freigegeben · Fuhrpark'
       })),
       ...result.events.map(event => ({...event,source:'Google Kalender'}))
-    ].sort((a,b) => a.start.localeCompare(b.start));
+    ].map(event=>({...event,localStart:localStamp(event.start),localEnd:localStamp(event.end)}))
+      .sort((a,b)=>a.localStart.localeCompare(b.localStart));
     $('calendarStatus').textContent = result.googleError ? 'Google Kalender: '+result.googleError : '';
-    $('events').innerHTML = entries.map(event => `<article class="event">
-      <small>${esc(event.source)}</small><br><b>${esc(event.title)}</b>
-      <p>${esc(calendarRange(event.start,event.end))}</p>
-      ${event.location ? `<small>${esc(event.location)}</small>` : ''}
-    </article>`).join('') || '<p>Keine Termine in diesem Monat.</p>';
+    drawMonth();
   } catch (error) {
     if (load === calendarLoad) $('calendarStatus').textContent = error.message;
   }

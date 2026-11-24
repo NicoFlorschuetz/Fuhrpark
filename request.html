@@ -3,38 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fahrzeug anfragen | Fuhrpark Würzburg</title>
-  <style>
-    * { box-sizing: border-box }
-    body { margin: 0; background: #f3f5f7; color: #182c36; font: 1rem system-ui, sans-serif }
-    main { max-width: 46rem; margin: 3rem auto; padding: 0 1rem }
-    header { color: #a80029; font-weight: 700 }
-    h1 { margin: .45rem 0 1.5rem; font-size: clamp(1.7rem, 5vw, 2.4rem) }
-    form, .card { background: white; border: 1px solid #dfe6ea; border-radius: .9rem; padding: clamp(1rem, 4vw, 2rem) }
-    label { display: grid; gap: .45rem; font-weight: 650; min-width: 0; margin-bottom: 1rem }
-    input, select, textarea, button { font: inherit }
-    input, select, textarea { width: 100%; min-width: 0; border: 1px solid #aebcc6; border-radius: .45rem; padding: .65rem; background: white; color: inherit }
-    textarea { resize: vertical }
-    .period { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: 0 1rem }
-    button { border: 0; border-radius: .5rem; background: #bf0030; color: white; padding: .7rem 1rem; font-weight: 700; cursor: pointer }
-    button:disabled { opacity: .6; cursor: default }
-    #status { margin: 0 0 1rem }
-    #status:empty { display: none }
-    #status[data-error] { color: #a30029 }
-    fieldset { border:1px solid #d5dfe5; border-radius:.5rem; padding:1rem; margin:0 0 1rem; min-width:0 }
-    legend { font-weight:700; padding:0 .3rem }
-    .choices { display:flex; flex-wrap:wrap; gap:.5rem 1rem; margin:.6rem 0 }
-    .choices label { display:flex; align-items:center; gap:.5rem; font-weight:500; margin:0 }
-    .choices input { width:1.1rem; height:1.1rem; accent-color:#bf0030 }
-    .secondary { background:#eaf0f3; color:#182c36 }
-    .receipt-item { border-top:1px solid #d5dfe5; padding:.8rem 0 }
-    .receipt-item p { margin:.35rem 0 }
-    a { color:#9e0028 }
+  <title>Fahrzeug anfragen | Fuhrpark</title>
+  <style>/* shared-theme */
+    main{width:min(100%,46rem);margin:auto;padding:clamp(1rem,4vw,3rem) 1rem}
+    header{border-bottom:1px solid var(--line);padding-bottom:1rem;margin-bottom:2rem;color:var(--strong)}
+    label{display:grid;gap:.35rem;margin-bottom:1rem;font-weight:600}
+    textarea{resize:vertical}fieldset{margin:1rem 0;border:1px solid var(--line);border-radius:.7rem;padding:1rem;min-width:0}
+    legend{color:var(--accent);padding:0 .4rem;font-weight:750}
+    .period{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:0 .75rem}
+    .choices{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}.choices label{margin:0;display:flex;align-items:center;gap:.4rem;padding:.4rem .65rem;border:1px solid var(--line);border-radius:.45rem;font-weight:500}
+    .choices label:has(:checked){background:#e0f0ed;border-color:var(--accent)}input[type=checkbox]{accent-color:var(--accent)}
+    #status:empty{display:none}.receipt-item{border-top:1px solid var(--line);padding:.85rem 0}.receipt-item p{margin:.25rem 0}
+    #copy{margin:.4rem}
   </style>
 </head>
 <body>
   <main>
-    <header>Fuhrpark Würzburg</header>
+    <header class="brand">Fuhrpark</header>
     <h1>Fahrzeug anfragen</h1>
     <form id="requestForm">
       <label>Verantwortliche Person <input name="name" autocomplete="name" maxlength="100" required></label>
@@ -133,7 +118,7 @@
       form.hidden=true;
       $('receipt').hidden=false;
       document.querySelector('h1').textContent='Status deiner Fahrzeuganfrage';
-      document.title='Anfragestatus | Fuhrpark Würzburg';
+      document.title='Anfragestatus | Fuhrpark';
       statusToken=location.hash.slice(1);
       $('statusLink').href=location.href;
       $('confirmation').textContent=submitted?'Deine Anfrage ist eingegangen.':'';
