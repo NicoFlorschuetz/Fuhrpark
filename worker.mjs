@@ -1,7 +1,6 @@
 const calendar = 'juh.fuhrpark@gmail.com';
 const scope = 'https://www.googleapis.com/auth/calendar.events';
 const eventsURL = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calendar) + '/events';
-const vehicles = ['AK Wü 41/71/70','AK Wü 41/72/1','AK Wü 41/19/1'];
 const berlin = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const encoder = new TextEncoder();
 const random = () => crypto.randomUUID().replaceAll('-','');
@@ -17,14 +16,15 @@ function instant(local) {
   throw Error('Diese Ortszeit gibt es in Würzburg nicht.');
 }
 
-function booking(input) {
-  const data = {};
-  for (const [key,limit] of Object.entries({vehicle:100,purpose:150,name:100,email:200,location:200,start:16,end:16,notes:2000,admin:2000})) {
+async function booking(db,input,existing) {
+  const vehicle = await vehicleFor(db,input.vehicleId,existing);
+  const data = {vehicleId:vehicle.id,vehicle:vehicle.name};
+  for (const [key,limit] of Object.entries({purpose:150,name:100,email:200,location:200,start:16,end:16,notes:2000,admin:2000})) {
     const val = input[key] ?? '';
     if (typeof val !== 'string' || val.length>limit) throw Error('Ungültiges Feld: '+key);
     data[key]=val.trim();
   }
-  if (!vehicles.includes(data.vehicle) || !data.purpose || !data.name || !data.email.includes('@')) throw Error('Bitte alle Pflichtfelder ausfüllen.');
+  if (!data.purpose || !data.name || (data.email && !data.email.includes('@'))) throw Error('Bitte alle Pflichtfelder ausfüllen.');
   if (instant(data.end)<=instant(data.start)) throw Error('Das Ende muss nach dem Beginn liegen.');
   return data;
 }
@@ -88,15 +88,15 @@ async function sync(db,row) {
   }
   const start=instant(row.start), end=instant(row.end);
   const query=new URLSearchParams({timeMin:start,timeMax:end,singleEvents:'true',fields:'nextPageToken,items(id,status,summary,transparency,extendedProperties)'});
-  const escaped=row.vehicle.replaceAll('/','\\/');
+  const escaped=row.vehicle.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   const callsign=new RegExp('(?:^|[^\\p{L}\\d/])'+escaped+'(?:$|[^\\p{L}\\d/])','u');
   while (true) {
     const result=await eventAPI(token,'?'+query);
-    if ((result.items||[]).some(e=>e.id!==id && e.status!=='cancelled' && e.transparency!=='transparent' && (e.extendedProperties?.private?.vehicle===row.vehicle || callsign.test(e.summary||'')))) throw Error('Dieses Fahrzeug ist im Google Kalender bereits belegt.');
+    if ((result.items||[]).some(e=>e.id!==id && e.status!=='cancelled' && e.transparency!=='transparent' && (e.extendedProperties?.private?.vehicleId===row.vehicleId || e.extendedProperties?.private?.vehicle===row.vehicle || callsign.test(e.summary||'')))) throw Error('Dieses Fahrzeug ist im Google Kalender bereits belegt.');
     if (!result.nextPageToken) break;
     query.set('pageToken',result.nextPageToken);
   }
-  const event={summary:row.vehicle+' · '+row.purpose,description:'Anfrage von '+row.name+'\n'+row.notes,location:row.location,start:{dateTime:start,timeZone:'Europe/Berlin'},end:{dateTime:end,timeZone:'Europe/Berlin'},extendedProperties:{private:{vehicle:row.vehicle,fuhrparkRequest:row.id}}};
+  const event={summary:row.vehicle+' · '+row.purpose,description:'Anfrage von '+row.name+'\n'+row.notes,location:row.location,start:{dateTime:start,timeZone:'Europe/Berlin'},end:{dateTime:end,timeZone:'Europe/Berlin'},extendedProperties:{private:{vehicle:row.vehicle,vehicleId:row.vehicleId,fuhrparkRequest:row.id}}};
   let saved;
   try { saved=await eventAPI(token,'/'+id,'PATCH',event); }
   catch(error) {
@@ -117,13 +117,13 @@ async function update(db,id,input) {
   if (!previous || previous.version!==input.version) throw Error('Die Anfrage hat sich geändert. Bitte Seite neu laden.');
   const old=JSON.parse(previous.data);
   if ((old.lockUntil||0)>Date.now()) throw Error('Der Kalenderabgleich läuft noch.');
-  const row={...old,...booking(input),status:input.status};
+  const row={...old,...await booking(db,input,old),status:input.status};
   if (!['Offen','Freigegeben','Storniert','Abgelehnt'].includes(row.status)) throw Error('Unbekannter Status.');
   const needed=row.status==='Freigegeben'||old.syncState==='pending'||Boolean(old.googleEventId);
   if (needed) {row.syncState='pending';row.lockUntil=Date.now()+180000;}
   // Reserve and check overlaps in the same atomic database statement.
-  const sql="UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=? AND (? != 'Freigegeben' OR NOT EXISTS (SELECT 1 FROM requests r WHERE r.id != ? AND (json_extract(r.data,'$.status')='Freigegeben' OR json_extract(r.data,'$.syncState')='pending') AND json_extract(r.data,'$.vehicle')=? AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?))";
-  const saved=await db.prepare(sql).bind(JSON.stringify(row),id,previous.version,row.status,id,row.vehicle,row.end,row.start).run();
+  const sql="UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=? AND (? != 'Freigegeben' OR NOT EXISTS (SELECT 1 FROM requests r WHERE r.id != ? AND (json_extract(r.data,'$.status')='Freigegeben' OR json_extract(r.data,'$.syncState')='pending') AND coalesce(json_extract(r.data,'$.vehicleId'),json_extract(r.data,'$.vehicle'))=? AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?))";
+  const saved=await db.prepare(sql).bind(JSON.stringify(row),id,previous.version,row.status,id,row.vehicleId,row.end,row.start).run();
   if (!saved.meta.changes) throw Error('Fahrzeug bereits belegt oder Anfrage inzwischen geändert.');
   if (needed) {
     try {await sync(db,row);row.syncError='';}
@@ -142,14 +142,23 @@ export default {async fetch(request,env) {
   const submit = request.method === 'POST' && path === '/api/requests';
   const redirect=url.origin+'/oauth/callback';
   try {
-    if (request.method==='GET' && path==='/') return new Response(page,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+    if (request.method==='GET') {
+      const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+      if (path==='/') return html(publicPage);
+      if (path==='/api/vehicles') return json(await fleet(db));
+      if (path==='/verwaltung' || path==='/verwaltung/') {
+        if (!user) return new Response(null,{status:302,headers:{...headers,Location:'/signin-with-chatgpt?return_to=%2Fverwaltung'}});
+        if (!admin) return new Response('Dieses ChatGPT-Konto ist für die Fuhrparkverwaltung nicht freigeschaltet.',{status:403,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
+        return html(page);
+      }
+    }
+    if (!admin && !submit) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
     const state=async()=>{
-      if (!admin) return json({admin:false,requests:[],csrf:'same-origin'});
       const {results}=await db.prepare('SELECT data,version FROM requests ORDER BY rowid DESC').all();
-      return json({admin:true,requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
+      return json({vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') return await state();
-    if (!admin && !submit) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
+    if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month')));
     if (request.method==='GET' && path==='/oauth/callback') {
       const session=await db.prepare('DELETE FROM oauth_states WHERE id=? AND owner=? AND expires>? RETURNING verifier').bind(url.searchParams.get('state')||'',user,Date.now()).first();
       if (!session || !url.searchParams.get('code')) throw Error('Google-Anmeldung abgelaufen oder abgebrochen.');
@@ -158,7 +167,7 @@ export default {async fetch(request,env) {
       if (!tokens.refresh_token || !tokens.access_token || !(tokens.scope||scope).split(' ').includes(scope)) throw Error('Google hat den dauerhaften Kalenderzugriff nicht erteilt.');
       await put(db,'tokens',{...tokens,expiresAt:Date.now()+tokens.expires_in*1000});
       await check(db);
-      return new Response(null,{status:303,headers:{...headers,Location:'/#settings'}});
+      return new Response(null,{status:303,headers:{...headers,Location:'/verwaltung#settings'}});
     }
     if (request.method!=='POST') return json({error:'Nicht gefunden.'},404);
     if (request.headers.get('Origin')!==url.origin || request.headers.get('X-CSRF-Token')!=='same-origin') return json({error:'Seite bitte neu laden.'},403);
@@ -180,14 +189,19 @@ export default {async fetch(request,env) {
       return json({url:'https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({client_id:client.client_id,redirect_uri:redirect,response_type:'code',scope,access_type:'offline',prompt:'consent',state:id,code_challenge:challenge,code_challenge_method:'S256',login_hint:calendar})});
     } else if(path==='/api/calendar/check') {
       await check(db);
-    } else if(path==='/api/requests') {
-      const row={...booking(input),admin:'',id:random(),eventKey:random(),status:'Offen',syncState:'none'};
+    } else if(path==='/api/vehicles') {
+      await saveVehicle(db,input);
+    } else if(submit) {
+      const {vehicleId,purpose,name,start,end}=input;
+      const row={...await booking(db,{vehicleId,purpose,name,start,end}),id:random(),eventKey:random(),status:'Offen',syncState:'none'};
       await db.prepare('INSERT INTO requests(id,data) VALUES(?,?)').bind(row.id,JSON.stringify(row)).run();
+      return json({ok:true},201);
     } else if(/^\/api\/requests\/[a-f0-9]{32}$/.test(path)) {
       await update(db,path.split('/').pop(),input);
     } else return json({error:'Nicht gefunden.'},404);
     return await state();
   } catch(error) {
-    return json({error:error.message},400);
+    const message = /D1_ERROR|SQLITE/i.test(error.message) ? 'Die Daten konnten gerade nicht verarbeitet werden.' : error.message;
+    return json({error:message},400);
   }
 }};

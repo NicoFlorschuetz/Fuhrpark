@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fahrzeug anfragen | Fuhrpark Würzburg</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f3f5f7; color: #182c36; font: 1rem system-ui, sans-serif }
+    main { max-width: 46rem; margin: 3rem auto; padding: 0 1rem }
+    header { color: #a80029; font-weight: 700 }
+    h1 { margin: .45rem 0 1.5rem; font-size: clamp(1.7rem, 5vw, 2.4rem) }
+    form { background: white; border: 1px solid #dfe6ea; border-radius: .9rem; padding: clamp(1rem, 4vw, 2rem) }
+    label { display: grid; gap: .45rem; font-weight: 650; min-width: 0; margin-bottom: 1rem }
+    input, select, textarea, button { font: inherit }
+    input, select, textarea { width: 100%; min-width: 0; border: 1px solid #aebcc6; border-radius: .45rem; padding: .65rem; background: white; color: inherit }
+    textarea { resize: vertical }
+    .period { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: 0 1rem }
+    button { border: 0; border-radius: .5rem; background: #bf0030; color: white; padding: .7rem 1rem; font-weight: 700; cursor: pointer }
+    button:disabled { opacity: .6; cursor: default }
+    #status { margin: 0 0 1rem }
+    #status:empty { display: none }
+    #status[data-error] { color: #a30029 }
+  </style>
+</head>
+<body>
+  <main>
+    <header>Fuhrpark Würzburg</header>
+    <h1>Fahrzeug anfragen</h1>
+    <form id="requestForm">
+      <label>Fahrzeug
+        <select name="vehicleId" required><option value="">Fahrzeuge werden geladen …</option></select>
+      </label>
+      <label>Verantwortliche Person
+        <input name="name" autocomplete="name" maxlength="100" required>
+      </label>
+      <div class="period">
+        <label>Von <input name="start" type="datetime-local" required></label>
+        <label>Bis <input name="end" type="datetime-local" required></label>
+      </div>
+      <label>Grund
+        <textarea name="purpose" rows="3" maxlength="150" required></textarea>
+      </label>
+      <p>Zeitangaben gelten für Würzburg. Du erhältst das Fahrzeug nach Freigabe durch die Fuhrparkverwaltung.</p>
+      <p id="status" role="status"></p>
+      <button disabled>Anfrage absenden</button>
+    </form>
+  </main>
+  <script>
+    const form = document.getElementById('requestForm');
+    const select = form.elements.vehicleId;
+    const button = form.querySelector('button');
+    const status = document.getElementById('status');
+
+    function message(text, error = false) {
+      status.textContent = text;
+      status.toggleAttribute('data-error', error);
+    }
+
+    async function loadVehicles() {
+      try {
+        const response = await fetch('/api/vehicles');
+        if (!response.ok) throw Error();
+        const vehicles = await response.json();
+        select.replaceChildren(new Option(vehicles.length ? 'Bitte auswählen' : 'Keine Fahrzeuge hinterlegt', ''));
+        for (const vehicle of vehicles) select.add(new Option(vehicle.name+' · '+vehicle.type, vehicle.id));
+        button.disabled = !vehicles.length;
+      } catch {
+        select.replaceChildren(new Option('Fahrzeuge konnten nicht geladen werden', ''));
+        message('Bitte lade die Seite erneut.', true);
+      }
+    }
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (button.disabled) return;
+      const data = Object.fromEntries(new FormData(form));
+      if (data.end <= data.start) {
+        message('Das Ende muss nach dem Beginn liegen.', true);
+        return;
+      }
+      button.disabled = true;
+      try {
+        const response = await fetch('/api/requests', {
+          method:'POST',
+          headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},
+          body:JSON.stringify(data)
+        });
+        const result = await response.json();
+        if (!response.ok) throw Error(result.error);
+        form.reset();
+        message('Deine Anfrage ist eingegangen und wird geprüft.');
+      } catch (error) {
+        message(error.message || 'Die Anfrage konnte nicht gespeichert werden.', true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    loadVehicles();
+  </script>
+</body>
+</html>
