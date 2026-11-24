@@ -84,7 +84,7 @@ function renderFleet() {
   $('vehicleRows').innerHTML = vehicles.map(vehicle => {
     const inspection = vehicle.inspectionDate?.split('-').reverse().join('.') || 'Offen';
     return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.type)}</td><td>${esc(inspection)}</td>
-      <td><button class="link" data-vehicle-id="${esc(vehicle.id)}">Bearbeiten</button></td></tr>`;
+      <td><button class="link" data-vehicle-id="${esc(vehicle.id)}">Bearbeiten</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
   }).join('') || '<tr><td colspan="4">Keine Fahrzeuge hinterlegt.</td></tr>';
 }
 
@@ -97,10 +97,26 @@ function editVehicle(vehicle) {
   $('cancelVehicleEdit').classList.toggle('hidden', !vehicle);
 }
 
-$('vehicleRows').addEventListener('click', event => {
+$('vehicleRows').addEventListener('click', async event => {
   const button = event.target.closest('button[data-vehicle-id]');
   if (!button) return;
-  editVehicle(vehicles.find(vehicle => vehicle.id === button.dataset.vehicleId));
+  const vehicle = vehicles.find(row => row.id === button.dataset.vehicleId);
+  if (!vehicle) return;
+  if (button.hasAttribute('data-delete')) {
+    if (!confirm('„'+vehicle.name+'“ aus der Fahrzeugauswahl löschen? Bestehende Anfragen und Reservierungen bleiben erhalten.')) return;
+    button.disabled = true;
+    try {
+      applyState(await call('/api/vehicles/delete',{id:vehicle.id}));
+      if (editingVehicle === vehicle.id) editVehicle();
+      toast('Fahrzeug gelöscht.');
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
+  editVehicle(vehicle);
   vehicleForm.elements.name.focus();
 });
 $('cancelVehicleEdit').onclick = () => editVehicle();

@@ -191,10 +191,15 @@ export default {async fetch(request,env) {
       await check(db);
     } else if(path==='/api/vehicles') {
       await saveVehicle(db,input);
+    } else if(path==='/api/vehicles/delete') {
+      if (typeof input.id !== 'string' || !input.id || input.id.length>100) throw Error('Ungültiges Fahrzeug.');
+      await db.prepare('DELETE FROM vehicles WHERE id=?').bind(input.id).run();
     } else if(submit) {
       const {vehicleId,purpose,name,start,end}=input;
       const row={...await booking(db,{vehicleId,purpose,name,start,end}),id:random(),eventKey:random(),status:'Offen',syncState:'none'};
-      await db.prepare('INSERT INTO requests(id,data) VALUES(?,?)').bind(row.id,JSON.stringify(row)).run();
+      const inserted = await db.prepare('INSERT INTO requests(id,data) SELECT ?,? FROM vehicles WHERE id=?')
+        .bind(row.id,JSON.stringify(row),row.vehicleId).run();
+      if (!inserted.meta.changes) throw Error('Dieses Fahrzeug steht nicht mehr zur Auswahl. Bitte lade die Seite neu.');
       return json({ok:true},201);
     } else if(/^\/api\/requests\/[a-f0-9]{32}$/.test(path)) {
       await update(db,path.split('/').pop(),input);
