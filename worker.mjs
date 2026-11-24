@@ -275,7 +275,7 @@ async function update(db,id,input) {
   }
   const requestedType=old.proposal?.requestedType || old.requestedType;
   let details;
-  if (requestedType && !input.vehicleId) {
+  if (requestedType && (!input.vehicleId || input.status==='Offen')) {
     if (input.status==='Freigegeben') throw Error('Bitte vor der Freigabe ein verfügbares Fahrzeug zuteilen.');
     details=bookingDetails({id:'',name:requestedType+' angefragt'},input);
   } else {
