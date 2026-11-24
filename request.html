@@ -21,12 +21,13 @@
   <main>
     <header class="brand">Fuhrpark</header>
     <h1>Fahrzeug anfragen</h1>
+    <p id="intro">Über dieses Portal kannst du Fahrzeuge für einen oder mehrere Termine in Würzburg anfragen und den Stand deiner Anfrage abrufen.</p>
     <form id="requestForm">
       <label>Verantwortliche Person <input name="name" autocomplete="name" maxlength="100" required></label>
       <label>Grund <textarea name="purpose" rows="2" maxlength="150" required></textarea></label>
       <label id="notificationField" hidden>E-Mail für Rückmeldungen (freiwillig)
         <input type="email" name="notifyEmail" autocomplete="email" maxlength="254">
-        <small>Du erhältst eine Eingangsbestätigung und die Entscheidungen zu deinen Fahrzeugterminen. Den persönlichen Bearbeitungslink bekommst du nach dem Absenden.</small>
+        <small>Mit der Angabe deiner Adresse bittest du um eine Eingangsbestätigung und Nachrichten zu den Entscheidungen. Du kannst diese Einwilligung jederzeit über den Datenschutzkontakt widerrufen. Den persönlichen Bearbeitungslink bekommst du nach dem Absenden.</small>
       </label>
       <div id="slots"></div>
       <button type="button" id="add" class="secondary" disabled>Weiteren Termin hinzufügen</button>
@@ -45,6 +46,7 @@
       <button type="button" id="refresh" class="secondary">Status aktualisieren</button>
       <p><a href="/">Neue Anfrage stellen</a></p>
     </section>
+    <footer style="margin-top:2rem;display:flex;flex-wrap:wrap;gap:1rem"><a href="/datenschutz">Datenschutzerklärung</a><a href="/nutzungsbedingungen">Nutzungsbedingungen</a></footer>
   </main>
   <script>
     const $ = id => document.getElementById(id);
@@ -173,6 +175,7 @@
 
     function showReceipt(submitted=false) {
       form.hidden=true;
+      $('intro').hidden=true;
       $('receipt').hidden=false;
       document.querySelector('h1').textContent='Status deiner Fahrzeuganfrage';
       document.title='Anfragestatus | Fuhrpark';

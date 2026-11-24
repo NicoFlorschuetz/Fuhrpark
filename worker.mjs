@@ -422,6 +422,7 @@ export default {async fetch(request,env,ctx) {
   try {
     if (request.method==='GET') {
       const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+      if (Object.hasOwn(legalPages,path)) return html(legalPages[path]);
       if (path==='/' || path==='/status') return html(publicPage);
       if (path==='/api/status') return await requestStatus(db,request.headers.get('X-Request-Status'));
       if (path==='/api/request-window') return json({...bookingWindow(),mailEnabled:!!await setting(db,'mailTokens')});
