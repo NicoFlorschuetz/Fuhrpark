@@ -161,7 +161,7 @@ async function reconcileDeletedEvents(db,cursor='') {
   const limit=12;
   const {results}=await db.prepare(`SELECT id,version,data FROM requests WHERE id>? AND
     json_extract(data,'$.status')='Freigegeben' AND json_extract(data,'$.syncState')='synced'
-    AND json_extract(data,'$.googleEventId') IS NOT NULL ORDER BY id LIMIT ?`).bind(cursor,limit+1).all();
+    AND coalesce(json_extract(data,'$.lockUntil'),0)<=? AND json_extract(data,'$.googleEventId') IS NOT NULL ORDER BY id LIMIT ?`).bind(cursor,Date.now(),limit+1).all();
   if (!results.length || !await setting(db,'tokens')) return {changed:0,next:null};
   const token=await access(db);
   // Confirm calendar access before interpreting a missing event as a deletion.
@@ -225,7 +225,18 @@ async function update(db,id,input) {
   if (!previous || previous.version!==input.version) throw Error('Die Anfrage hat sich geändert. Bitte Seite neu laden.');
   const old=JSON.parse(previous.data);
   if ((old.lockUntil||0)>Date.now()) throw Error('Der Kalenderabgleich läuft noch.');
+  if (input.dismissProposal && old.proposal) {
+    delete old.proposal;
+    old.changeDecision='Änderung abgelehnt';
+    const result=await db.prepare('UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=?').bind(JSON.stringify(old),id,input.version).run();
+    if (!result.meta.changes) throw Error('Anfrage inzwischen geändert.');
+    return;
+  }
   const row={...old,...await booking(db,input,old),status:input.status};
+  if (old.proposal) {
+    delete row.proposal;
+    row.changeDecision='Änderung geprüft';
+  }
   if (!['Offen','Freigegeben','Storniert','Abgelehnt'].includes(row.status)) throw Error('Unbekannter Status.');
   const needed=row.status==='Freigegeben'||old.syncState==='pending'||Boolean(old.googleEventId);
   if (needed) {row.syncState='pending';row.lockUntil=Date.now()+180000;}
@@ -260,6 +271,82 @@ async function digest(text) {
   return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 }
 
+function bookingWindow(now=new Date()) {
+  const first=berlin.format(now).slice(0,10);
+  const [year,month,day]=first.split('-').map(Number);
+  const last=new Date(Date.UTC(year,month+2,1));
+  const monthEnd=new Date(Date.UTC(year,month+3,0)).getUTCDate();
+  last.setUTCDate(Math.min(day,monthEnd));
+  return {first,last:last.toISOString().slice(0,10)};
+}
+function checkWindow(start) {
+  const {first,last}=bookingWindow();
+  const day=String(start).slice(0,10);
+  if (day<first || day>last) throw Error('Der Beginn muss zwischen '+periodLabel(first)+' und '+periodLabel(last)+' liegen.');
+}
+async function grantFor(db,header) {
+  const key=/^Bearer edit\.([a-f0-9]{64})$/.exec(header || '')?.[1];
+  return key && db.prepare('SELECT request_id,group_id FROM request_edit_links WHERE token_hash=?').bind(await digest(key)).first();
+}
+const editableKeys=['vehicleId','name','purpose','start','end'];
+function publicFields(row) {
+  return Object.fromEntries(editableKeys.map(key=>[key,key==='vehicleId'?(row.vehicleId || row.vehicle):row[key]]));
+}
+async function editableStatus(db,grant) {
+  const {results}=await db.prepare("SELECT data,version FROM requests WHERE id=? OR json_extract(data,'$.requestGroup')=? ORDER BY json_extract(data,'$.start')")
+    .bind(grant.request_id,grant.group_id).all();
+  if (!results.length) return json({error:'Diese Anfrage existiert nicht mehr.'},404);
+  return json({window:bookingWindow(),items:results.map(({data,version})=>{
+    const row=JSON.parse(data);
+    return {...publicFields(row),id:row.id,version,vehicle:row.vehicle,status:row.status,reference:row.reference || row.id.slice(0,10).toUpperCase(),
+      proposal:row.proposal || null,changeDecision:row.changeDecision || ''};
+  })});
+}
+async function propose(db,grant,input) {
+  if (!grant) return json({error:'Bearbeitungslink ungültig.'},403);
+  const record=await db.prepare("SELECT data,version FROM requests WHERE id=? AND (id=? OR json_extract(data,'$.requestGroup')=?)")
+    .bind(input.id,grant.request_id,grant.group_id).first();
+  if (!record) return json({error:'Anfrage nicht gefunden.'},404);
+  const old=JSON.parse(record.data);
+  if (input.version!==record.version || old.lockUntil>Date.now()) throw Error('Die Anfrage wurde inzwischen geändert. Bitte den Status aktualisieren.');
+  checkWindow(input.start);
+  const vehicle=await db.prepare('SELECT id,name FROM vehicles WHERE id=? AND workshop=0').bind(input.vehicleId).first();
+  if (!vehicle) throw Error('Dieses Fahrzeug steht nicht zur Verfügung.');
+  const changes=publicFields(bookingDetails(vehicle,publicFields(input)));
+  if (editableKeys.every(key=>changes[key]===(old.proposal || publicFields(old))[key])) throw Error('Es wurden keine Angaben geändert.');
+  old.proposal={...changes,vehicle:vehicle.name};
+  old.revisedAt=new Date().toISOString();
+  delete old.changeDecision;
+  const saved=await db.prepare('UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=?')
+    .bind(JSON.stringify(old),input.id,input.version).run();
+  if (!saved.meta.changes) throw Error('Die Anfrage wurde inzwischen geändert. Bitte erneut öffnen.');
+  return json({ok:true});
+}
+async function deleteRequest(db,id,version) {
+  const entry=await db.prepare('SELECT data,version FROM requests WHERE id=?').bind(id).first();
+  if (!entry) return;
+  if (entry.version!==version) throw Error('Anfrage wurde inzwischen geändert. Bitte neu öffnen.');
+  const row=JSON.parse(entry.data);
+  if (row.lockUntil>Date.now()) throw Error('Kalenderabgleich läuft. Bitte anschließend erneut versuchen.');
+  const locked=await db.prepare("UPDATE requests SET data=json_set(data,'$.lockUntil',?),version=version+1 WHERE id=? AND version=?")
+    .bind(Date.now()+180000,id,version).run();
+  if (!locked.meta.changes) throw Error('Anfrage wurde inzwischen geändert.');
+  try {
+    if (row.googleEventId || (row.syncState==='pending' && await setting(db,'tokens'))) {
+      try {await eventAPI(await access(db),'/'+encodeURIComponent(row.googleEventId || row.eventKey),'DELETE')}
+      catch(error){if (![404,410].includes(error.status)) throw error}
+    }
+    await db.batch([
+      db.prepare('DELETE FROM requests WHERE id=? AND version=?').bind(id,version+1),
+      db.prepare('DELETE FROM edit_holds WHERE request_id=?').bind(id),
+      db.prepare('DELETE FROM request_edit_links WHERE request_id=?').bind(id)
+    ]);
+  } catch(error) {
+    await db.prepare("UPDATE requests SET data=json_remove(data,'$.lockUntil') WHERE id=? AND version=?").bind(id,version+1).run();
+    throw Error('Anfrage konnte nicht gelöscht werden. '+error.message+' Bitte erneut öffnen.');
+  }
+}
+
 async function submitRequest(db,input) {
   const slots=input.slots ?? [{start:input.start,end:input.end,vehicleIds:[input.vehicleId]}];
   if (!Array.isArray(slots) || !slots.length) throw Error('Bitte einen Termin hinzufügen.');
@@ -268,7 +355,8 @@ async function submitRequest(db,input) {
   const token=await digest(JSON.stringify([clientKey,input.name,input.purpose,slots]));
   const group=await digest(token);
   const reference=group.slice(0,10).toUpperCase();
-  const receipt={ok:true,statusPath:'/status#'+token,reference};
+  const editKey=await digest('edit:'+clientKey+':'+token);
+  const receipt={ok:true,statusPath:'/status#'+token,editPath:'/status#edit.'+editKey,reference};
   const exists=()=>db.prepare("SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=? LIMIT 1").bind(group).first();
   if (await exists()) return json(receipt);
   const fleetNames=new Map((await fleet(db)).map(v=>[v.id,v.name]));
@@ -276,6 +364,7 @@ async function submitRequest(db,input) {
   const seen=new Set();
   for (const slot of slots) {
     if (!slot || !Array.isArray(slot.vehicleIds) || !slot.vehicleIds.length) throw Error('Bitte für jeden Termin mindestens ein Fahrzeug auswählen.');
+    checkWindow(slot.start);
     for (const vehicleId of slot.vehicleIds) {
       const key=JSON.stringify([vehicleId,slot.start,slot.end]);
       if (seen.has(key)) throw Error('Ein Fahrzeug ist für denselben Termin mehrfach ausgewählt.');
@@ -286,18 +375,22 @@ async function submitRequest(db,input) {
       rows.push({...details,id:random(),eventKey:random(),requestGroup:group,reference,status:'Offen',syncState:'none'});
     }
   }
-  const result=await db.prepare(`WITH pending AS (SELECT value AS row FROM json_each(?))
+  const [result]=await db.batch([db.prepare(`WITH pending AS (SELECT value AS row FROM json_each(?))
     INSERT INTO requests(id,data)
     SELECT json_extract(row,'$.id'),row FROM pending
     WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE NOT EXISTS
       (SELECT 1 FROM vehicles WHERE workshop=0 AND id=json_extract(p.row,'$.vehicleId')))
     AND NOT EXISTS (SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=?)`)
-    .bind(JSON.stringify(rows),group).run();
+    .bind(JSON.stringify(rows),group),
+    db.prepare("INSERT OR IGNORE INTO request_edit_links(token_hash,group_id) SELECT ?,? WHERE EXISTS (SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=?)").bind(await digest(editKey),group,group)
+  ]);
   if (!result.meta.changes && !await exists()) throw Error('Fahrzeugauswahl hat sich geändert. Bitte lade die Seite neu.');
   return json(receipt,201);
 }
 
 async function requestStatus(db,authorization) {
+  const grant=await grantFor(db,authorization);
+  if (grant) return editableStatus(db,grant);
   const token=/^Bearer ([a-f0-9]{64})$/.exec(authorization || '')?.[1];
   if (token) {
     const {results}=await db.prepare(`SELECT json_extract(data,'$.vehicle') AS vehicle,
@@ -324,6 +417,7 @@ export default {async fetch(request,env) {
       const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (path==='/' || path==='/status') return html(publicPage);
       if (path==='/api/status') return await requestStatus(db,request.headers.get('X-Request-Status'));
+      if (path==='/api/request-window') return json(bookingWindow());
       if (path==='/api/vehicles') return json(await fleet(db));
       if (path==='/verwaltung' || path==='/verwaltung/') {
         if (!user) return new Response(null,{status:302,headers:{...headers,Location:'/signin-with-chatgpt?return_to=%2Fverwaltung'}});
@@ -331,7 +425,8 @@ export default {async fetch(request,env) {
         return html(page);
       }
     }
-    if (!admin && !submit) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
+    const revise=request.method==='POST' && path==='/api/status/revise';
+    if (!admin && !submit && !revise) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
     const state=async()=>{
       const {results}=await db.prepare('SELECT data,version FROM requests ORDER BY rowid DESC').all();
       return json({vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
@@ -353,6 +448,18 @@ export default {async fetch(request,env) {
     const raw=await request.text();
     if (raw.length>100000) return json({error:'Datei zu groß.'},413);
     const input=JSON.parse(raw);
+    if (revise) return await propose(db,await grantFor(db,request.headers.get('X-Request-Status')),input);
+    if (path==='/api/requests/delete') {
+      await deleteRequest(db,input.id,input.version);
+      return await state();
+    }
+    if (path==='/api/requests/edit-link') {
+      const key=random()+random();
+      const result=await db.prepare('INSERT INTO request_edit_links(token_hash,request_id) SELECT ?,id FROM requests WHERE id=?')
+        .bind(await digest(key),input.id).run();
+      if (!result.meta.changes) throw Error('Anfrage nicht gefunden.');
+      return json({path:'/status#edit.'+key});
+    }
     if(path==='/api/calendar/reconcile') return json(await reconcileDeletedEvents(db,input.cursor));
     if(path==='/api/edit-hold') return json(await editHold(db,input));
     if(path==='/api/config') {

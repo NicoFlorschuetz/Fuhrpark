@@ -26,13 +26,13 @@
       <label>Grund <textarea name="purpose" rows="2" maxlength="150" required></textarea></label>
       <div id="slots"></div>
       <button type="button" id="add" class="secondary" disabled>Weiteren Termin hinzufügen</button>
-      <p>Alle Zeiten gelten für Würzburg. Du bekommst für jedes Fahrzeug und jeden Termin eine eigene Entscheidung.</p>
+      <p id="bookingRange"></p><p>Alle Zeiten gelten für Würzburg. Du bekommst für jedes Fahrzeug und jeden Termin eine eigene Entscheidung.</p>
       <p id="status" role="status">Fahrzeuge werden geladen …</p>
       <button id="submit" disabled>Anfrage absenden</button>
     </form>
     <section id="receipt" class="card" hidden>
       <p id="confirmation" role="status"></p>
-      <p>Speichere deinen persönlichen Statuslink. Wer ihn hat, kann die Entscheidungen zu dieser Anfrage sehen.</p>
+      <p id="linkInfo">Speichere deinen persönlichen Statuslink. Wer ihn hat, kann die Entscheidungen zu dieser Anfrage sehen.</p>
       <a id="statusLink">Persönlicher Statuslink</a>
       <button type="button" id="copy" class="secondary">Link kopieren</button>
       <p id="reference"></p>
@@ -48,6 +48,7 @@
     const slots = $('slots');
     let vehicles = [];
     let statusToken = '';
+    let windowDates;
     const requestKey = crypto.randomUUID().replaceAll('-','');
 
     function numberSlots() {
@@ -60,6 +61,8 @@
     function addSlot() {
       const slot=document.createElement('fieldset');
       slot.innerHTML = '<legend></legend><div class="period"><label>Von <input name="start" type="datetime-local" required></label><label>Bis <input name="end" type="datetime-local" required></label></div><strong>Fahrzeuge auswählen</strong><div class="choices"></div><button type="button" class="secondary">Termin entfernen</button>';
+      slot.querySelector('[name=start]').min=windowDates.first+'T00:00';
+      slot.querySelector('[name=start]').max=windowDates.last+'T23:59';
       for (const vehicle of vehicles) {
         const label=document.createElement('label'), checkbox=document.createElement('input');
         checkbox.type='checkbox';
@@ -74,8 +77,10 @@
 
     async function loadVehicles() {
       try {
-        const response=await fetch('/api/vehicles');
-        if (!response.ok) throw Error();
+        const [response,dates]=await Promise.all([fetch('/api/vehicles'),fetch('/api/request-window')]);
+        if (!response.ok || !dates.ok) throw Error();
+        windowDates=await dates.json();
+        $('bookingRange').textContent='Möglicher Terminbeginn: '+dateTime(windowDates.first)+' bis einschließlich '+dateTime(windowDates.last)+'.';
         vehicles=await response.json();
         if (vehicles.length) {
           addSlot();
@@ -87,7 +92,42 @@
 
     function dateTime(value) {
       const [day,time]=value.split('T');
-      return day.split('-').reverse().join('.')+' '+time;
+      return day.split('-').reverse().join('.')+(time?' '+time:'');
+    }
+
+    async function editItem(item,row,windowDates) {
+      const editor=document.createElement('form');
+      editor.innerHTML='<label>Verantwortliche Person<input name="name" maxlength="100" required></label><label>Grund<textarea name="purpose" maxlength="150" required></textarea></label><label>Fahrzeug<select name="vehicleId" required></select></label><div class="period"><label>Von<input type="datetime-local" name="start" required></label><label>Bis<input type="datetime-local" name="end" required></label></div><button>Änderung zur Prüfung senden</button> <button type="button" class="secondary">Abbrechen</button><p role="status"></p>';
+      const message=editor.querySelector('p'),send=editor.querySelector('button');
+      const previous=item.proposal || item;
+      row.replaceChildren(editor);
+      for (const key of ['name','purpose','start','end']) editor.elements[key].value=previous[key];
+      editor.elements.start.min=windowDates.first+'T00:00';
+      editor.elements.start.max=windowDates.last+'T23:59';
+      editor.querySelector('[type=button]').onclick=refresh;
+      send.disabled=true;
+      try {
+        const response=await fetch('/api/vehicles');
+        if (!response.ok) throw Error('Fahrzeuge konnten nicht geladen werden.');
+        const select=editor.elements.vehicleId;
+        select.add(new Option('Bitte auswählen',''));
+        for (const v of await response.json()) select.add(new Option(v.name+' · '+v.type,v.id));
+        select.value=previous.vehicleId;
+        send.disabled=false;
+      } catch(error) {message.textContent=error.message;}
+      editor.onsubmit=async event=>{
+        event.preventDefault();
+        if (send.disabled) return;
+        send.disabled=true;
+        try {
+          const response=await fetch('/api/status/revise',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin','X-Request-Status':'Bearer '+statusToken},
+            body:JSON.stringify({...Object.fromEntries(new FormData(editor)),id:item.id,version:item.version})});
+          const result=await response.json();
+          if (!response.ok) throw Error(result.error);
+          await refresh();
+        } catch(error) {message.textContent=error.message;}
+        finally {send.disabled=false;}
+      };
     }
 
     async function refresh() {
@@ -107,6 +147,17 @@
           period.textContent=dateTime(item.start)+' – '+dateTime(item.end);
           status.textContent=item.status==='Offen'?'Offen · Entscheidung steht aus':item.status;
           row.append(title,period,status);
+          if (item.proposal || item.changeDecision) {
+            const notice=document.createElement('p');
+            notice.textContent=item.proposal?'Änderung wartet auf Prüfung: '+item.proposal.vehicle+' · '+dateTime(item.proposal.start)+' – '+dateTime(item.proposal.end)+' · '+item.proposal.purpose:item.changeDecision;
+            row.append(notice);
+          }
+          if (item.version) {
+            const edit=document.createElement('button');
+            edit.type='button';edit.className='secondary';edit.textContent='Anfrage bearbeiten';
+            edit.onclick=()=>editItem(item,row,result.window);
+            row.append(edit);
+          }
           $('items').append(row);
         }
         $('updateMessage').textContent='Stand '+new Date().toLocaleTimeString('de-DE');
@@ -120,6 +171,10 @@
       document.querySelector('h1').textContent='Status deiner Fahrzeuganfrage';
       document.title='Anfragestatus | Fuhrpark';
       statusToken=location.hash.slice(1);
+      if (statusToken.startsWith('edit.')) {
+        $('linkInfo').textContent='Speichere deinen persönlichen Bearbeitungslink. Wer diesen Link hat, kann den Status sehen und Änderungen einreichen.';
+        $('statusLink').textContent='Persönlicher Bearbeitungslink';
+      }
       $('statusLink').href=location.href;
       $('confirmation').textContent=submitted?'Deine Anfrage ist eingegangen.':'';
       refresh();
@@ -149,7 +204,7 @@
           body:JSON.stringify({name:form.elements.name.value,purpose:form.elements.purpose.value,slots:schedule,requestKey})});
         const result=await response.json();
         if (!response.ok) throw Error(result.error);
-        history.replaceState(null,'',result.statusPath);
+        history.replaceState(null,'',result.editPath || result.statusPath);
         showReceipt(true);
       } catch(error) { $('status').textContent=error.message || 'Anfrage konnte nicht gespeichert werden.'; }
       finally { $('submit').disabled=false; }

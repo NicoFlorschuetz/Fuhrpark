@@ -29,6 +29,13 @@
       "when": 1795526520000,
       "tag": "0003_hold_request",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795526580000,
+      "tag": "0004_request_access",
+      "breakpoints": true
     }
   ]
 }
