@@ -1,8 +1,9 @@
 const vehicleTypes = ['KTW', 'RTW', 'MTW', 'ELW', 'GW', 'Kommandowagen'];
 
 async function fleet(db, includeInspection = false) {
-  const columns = includeInspection ? 'id, name, type, inspection_date AS inspectionDate' : 'id, name, type';
-  const {results} = await db.prepare('SELECT ' + columns + ' FROM vehicles ORDER BY name COLLATE NOCASE').all();
+  const columns = includeInspection ? 'id, name, type, workshop, inspection_date AS inspectionDate' : 'id, name, type';
+  const where = includeInspection ? '' : ' WHERE workshop=0';
+  const {results} = await db.prepare('SELECT ' + columns + ' FROM vehicles' + where + ' ORDER BY name COLLATE NOCASE').all();
   return results;
 }
 
@@ -22,10 +23,11 @@ async function saveVehicle(db, input) {
   if (id !== undefined && (typeof id !== 'string' || !id || id.length > 100)) throw Error('Ungültiges Fahrzeug.');
   const duplicate = await db.prepare('SELECT id FROM vehicles WHERE name=? COLLATE NOCASE AND id!=?').bind(name,id ?? '').first();
   if (duplicate) throw Error('Ein Fahrzeug mit diesem Namen ist bereits hinterlegt.');
-  const values = [name,type,inspectionDate || null,id ?? random()];
+  if (input.workshop !== undefined && !['0','1'].includes(input.workshop)) throw Error('Ungültiger Fahrzeugstatus.');
+  const values = [name,type,inspectionDate || null,input.workshop ?? null,id ?? random()];
   const sql = id === undefined
-    ? 'INSERT INTO vehicles(name,type,inspection_date,id) VALUES(?,?,?,?)'
-    : 'UPDATE vehicles SET name=?,type=?,inspection_date=? WHERE id=?';
+    ? 'INSERT INTO vehicles(name,type,inspection_date,workshop,id) VALUES(?,?,?,coalesce(?,0),?)'
+    : 'UPDATE vehicles SET name=?,type=?,inspection_date=?,workshop=coalesce(?,workshop) WHERE id=?';
   try {
     const result = await db.prepare(sql).bind(...values).run();
     if (!result.meta.changes) throw Error('Fahrzeug wurde nicht gefunden.');
