@@ -22,6 +22,13 @@
       "when": 1795526460000,
       "tag": "0002_availability",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795526520000,
+      "tag": "0003_hold_request",
+      "breakpoints": true
     }
   ]
 }

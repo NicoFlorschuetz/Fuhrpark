@@ -36,7 +36,7 @@ dialog::backdrop{background:#0b293a88}
 #dayTitle{margin:1.5rem 0 .5rem}
 @media(max-width:1050px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){aside{position:static;width:100%;padding:1rem;gap:.7rem;display:grid;grid-template-columns:1fr auto;align-items:center}aside a{grid-column:2;grid-row:1;margin:0;padding:0;font-size:.9rem}aside nav{grid-row:2;grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.2rem}aside nav button{padding:.45rem;font-size:.9rem}main{margin:0}.grid{grid-template-columns:1fr}.date-cell{min-height:3.2rem}.chip,.more{display:none}.daycount{display:block;font-size:.75rem;color:var(--accent)}.weekday{padding:.3rem}.toolbar button{padding:.45rem .6rem}}
-.collision{background:#ffeded;color:#822628;border-inline-start:4px solid #ab3343}</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><section id="dashboard"><div class="row"><div><h1>Übersicht</h1></div></div><div class="stats" id="stats"></div><div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></section><section id="calendar" class="hidden">
+.collision{background:#ffeded;color:#822628;border-inline-start:4px solid #ab3343}#conflicts{white-space:pre-line}</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="dashboard"><div class="row"><div><h1>Übersicht</h1></div></div><div class="stats" id="stats"></div><div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></section><section id="calendar" class="hidden">
   <h1>Kalenderübersicht</h1>
   <div class="card">
     <div class="toolbar">
@@ -89,7 +89,7 @@ function fields(where,r){
   const selected=vehicleKey(r);
   const choices=vehicles.some(v=>v.id===selected)?vehicles:[...vehicles,{id:selected,name:r.vehicle}];
   $(where).innerHTML=`<label>Fahrzeug<select name="vehicleId">${choices.map(v=>`<option data-name="${esc(v.name)}" value="${esc(v.id)}" ${v.id===selected?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label><label>Anlass<input name="purpose" required maxlength="150" placeholder="z. B. Sanitätsdienst" value="${esc(r.purpose||'')}"></label><label>Beginn<input name="start" type="datetime-local" required value="${esc(r.start)}"></label><label>Ende<input name="end" type="datetime-local" required value="${esc(r.end)}"></label><label>Name<input name="name" required maxlength="100" value="${esc(r.name||'')}"></label><label class="full">Einsatzort<input name="location" maxlength="200" value="${esc(r.location||'')}"></label><label class="full">Hinweise<textarea name="notes" rows="3" maxlength="2000">${esc(r.notes||'')}</textarea></label><label class="full">Interner Vermerk / Ablehnungsgrund<textarea name="admin" rows="2">${esc(r.admin||'')}</textarea></label>`}
-const fmt=s=>new Date(s).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});function overlaps(r){return data.filter(x=>x.id!==r.id&&x.status==='Freigegeben'&&vehicleKey(x)===vehicleKey(r)&&r.start<x.end&&r.end>x.start)}function read(form){if(!form.reportValidity())return null;let r=Object.fromEntries(new FormData(form));if(r.end<=r.start){dialogError('Das Ende muss nach dem Beginn liegen.');return null}return r}function render(){let open=data.filter(r=>r.status==='Offen').length,approved=data.filter(r=>r.status==='Freigegeben').length;$('stats').innerHTML=[['Offene Anfragen',open,'Warten auf deine Prüfung'],['Freigegeben',approved,'Bestätigte Reservierungen'],['Fahrzeuge',vehicles.length,'Hinterlegte Fahrzeuge'],['Kalenderanbindung',connection?.calendarCheck?.status==='ok'?'Geprüft':connection?.calendarCheck?.status==='error'?'Prüfen':connection?.connected?'Autorisiert':connection?.configured?'Anmelden':'Einrichten',connection?.calendarCheck?.status==='ok'?'Letzte Zugriffsprüfung erfolgreich':connection?.calendarCheck?.status==='error'?'Zugriff fehlgeschlagen':connection?.connected?'Zugriff noch ungeprüft':'Google-Verbindung ausstehend']].map(([label,value,description],index)=>`<button type="button" class="card stat" data-view="${['Offen','Freigegeben','fleet','settings'][index]}"><span>${label}</span><strong>${value}</strong><span class="description">${description}</span></button>`).join('');let q=$('search').value.toLowerCase(),status=$('filter').value;let rows=data.filter(r=>(!status||r.status===status)&&[r.vehicle,r.purpose,r.name,r.reference||''].join(' ').toLowerCase().includes(q));$('count').textContent=open+' offen';$('requests').innerHTML=rows.map(r=>`<tr><td><b>${esc(r.vehicle)}</b><small>${esc(r.purpose)}</small>${r.reference ? '<small>Anfrage '+esc(r.reference)+'</small>' : ''}</td><td>${fmt(r.start)}<small>bis ${fmt(r.end)}</small></td><td>${esc(r.name)}<small>${esc(r.location)}</small></td><td><span class="pill ${r.status==='Freigegeben'?'ok':['Abgelehnt','Storniert'].includes(r.status)?'no':''}">${r.status}</span>${r.syncState==='pending'?'<small style="color:#b63046">Kalenderabgleich ausstehend</small>':r.syncState==='synced'?'<small>Mit Google synchronisiert</small>':''}${overlaps(r).length&&r.status!=='Abgelehnt'?'<small style="color:#b63046">Belegungskonflikt</small>':''}</td><td><button class="link" data-id="${esc(r.id)}">Prüfen →</button></td></tr>`).join('')||'<tr><td colspan="5">Keine Anfragen gefunden.</td></tr>';$('requests').querySelectorAll('button').forEach(b=>b.onclick=()=>edit(b.dataset.id));}function edit(id){current=id;let r=data.find(x=>x.id===id);fields('editfields',r);$('conflicts').textContent=overlaps(r).length?'Achtung: Für dieses Fahrzeug besteht eine Überschneidung mit einer freigegebenen Reservierung.':'Keine Überschneidung mit freigegebenen Reservierungen. Zeiten: Europe/Berlin.';$('calendarActions').classList.toggle('hidden',r.status!=='Freigegeben');$('syncDetail').textContent=r.syncState==='synced'?'Mit Google synchronisiert.':r.syncState==='pending'?'Kalenderabgleich ausstehend: '+(r.syncError||'Bitte erneut speichern.'):'Noch kein Google-Abgleich. Demo-Export optional.';$('detail').showModal();startHold()}let backend=false, csrf='', busy=false;
+const fmt=s=>new Date(s).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});function overlaps(r){return data.filter(x=>x.id!==r.id&&x.status==='Freigegeben'&&vehicleKey(x)===vehicleKey(r)&&r.start<x.end&&r.end>x.start)}function read(form){if(!form.reportValidity())return null;let r=Object.fromEntries(new FormData(form));if(r.end<=r.start){dialogError('Das Ende muss nach dem Beginn liegen.');return null}return r}function render(){let open=data.filter(r=>r.status==='Offen').length,approved=data.filter(r=>r.status==='Freigegeben').length;$('stats').innerHTML=[['Offene Anfragen',open,'Warten auf deine Prüfung'],['Freigegeben',approved,'Bestätigte Reservierungen'],['Fahrzeuge',vehicles.length,'Hinterlegte Fahrzeuge'],['Kalenderanbindung',connection?.calendarCheck?.status==='ok'?'Geprüft':connection?.calendarCheck?.status==='error'?'Prüfen':connection?.connected?'Autorisiert':connection?.configured?'Anmelden':'Einrichten',connection?.calendarCheck?.status==='ok'?'Letzte Zugriffsprüfung erfolgreich':connection?.calendarCheck?.status==='error'?'Zugriff fehlgeschlagen':connection?.connected?'Zugriff noch ungeprüft':'Google-Verbindung ausstehend']].map(([label,value,description],index)=>`<button type="button" class="card stat" data-view="${['Offen','Freigegeben','fleet','settings'][index]}"><span>${label}</span><strong>${value}</strong><span class="description">${description}</span></button>`).join('');let q=$('search').value.toLowerCase(),status=$('filter').value;let rows=data.filter(r=>(!status||r.status===status)&&[r.vehicle,r.purpose,r.name,r.reference||''].join(' ').toLowerCase().includes(q));$('count').textContent=open+' offen';$('requests').innerHTML=rows.map(r=>`<tr><td><b>${esc(r.vehicle)}</b><small>${esc(r.purpose)}</small>${r.reference ? '<small>Anfrage '+esc(r.reference)+'</small>' : ''}</td><td>${fmt(r.start)}<small>bis ${fmt(r.end)}</small></td><td>${esc(r.name)}<small>${esc(r.location)}</small></td><td><span class="pill ${r.status==='Freigegeben'?'ok':['Abgelehnt','Storniert'].includes(r.status)?'no':''}">${r.status}</span>${r.cancelledInGoogle?'<small>Im Google-Kalender gelöscht</small>':''}${r.syncState==='pending'?'<small style="color:#b63046">Kalenderabgleich ausstehend</small>':r.syncState==='synced'?'<small>Mit Google synchronisiert</small>':''}${overlaps(r).length&&r.status!=='Abgelehnt'?'<small style="color:#b63046">Belegungskonflikt</small>':''}</td><td><button class="link" data-id="${esc(r.id)}">Prüfen →</button></td></tr>`).join('')||'<tr><td colspan="5">Keine Anfragen gefunden.</td></tr>';$('requests').querySelectorAll('button').forEach(b=>b.onclick=()=>edit(b.dataset.id));}function edit(id){current=id;let r=data.find(x=>x.id===id);fields('editfields',r);$('conflicts').textContent=overlaps(r).length?'Achtung: Für dieses Fahrzeug besteht eine Überschneidung mit einer freigegebenen Reservierung.':'Keine Überschneidung mit freigegebenen Reservierungen. Zeiten: Europe/Berlin.';$('calendarActions').classList.toggle('hidden',r.status!=='Freigegeben');$('syncDetail').textContent=r.syncState==='synced'?'Mit Google synchronisiert.':r.syncState==='pending'?'Kalenderabgleich ausstehend: '+(r.syncError||'Bitte erneut speichern.'):'Noch kein Google-Abgleich. Demo-Export optional.';$('detail').showModal();startHold()}let backend=false, csrf='', busy=false;
 async function call(path,body){const res=await fetch(path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body===undefined?undefined:JSON.stringify(body)});const result=await res.json();if(!res.ok)throw Error(result.error||'Serverfehler');return result}
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;render();renderFleet();
@@ -105,7 +105,8 @@ function applyState(state){
 async function boot(){
   try{
     applyState(await call('/api/bootstrap'));backend=true;
-    show(location.hash==='#settings'?'settings':'dashboard')
+    show(location.hash==='#settings'?'settings':'dashboard');
+    await refreshFromGoogle();
   }catch(e){
     $('googleState').textContent='Server nicht erreichbar';
     $('connectionDetail').textContent='Bitte lade die Website erneut.';
@@ -139,14 +140,15 @@ function refreshHold() {
       const reason=reasons.get(option.value);
       option.textContent=(vehicle?.name || option.dataset.name)+(reason?' · Geblockt ('+reason+')':option.value===input.vehicleId && result.held?' · In Bearbeitung':'');
     }
-    const message=result.held?'Für diese Bearbeitung geblockt.':(reasons.get(input.vehicleId) || 'Fahrzeug nicht verfügbar')+' – Freigabe für diesen Zeitraum gesperrt.';
+    const details=result.blocked.filter(item=>item.vehicle===input.vehicleId).map(item=>item.detail);
+    const message=result.held?'Für diese Bearbeitung geblockt.':'Freigabe gesperrt.\n'+(details.join('\n') || 'Fahrzeug nicht verfügbar.');
     $('conflicts').textContent=message;
     $('conflicts').classList.toggle('collision',!result.held);
     $('approve').disabled=!result.held;
   }).catch(error=>{if (editSession===session && revision===session.revision) dialogError(error.message)});
 }
 function startHold() {
-  editSession={token:crypto.randomUUID().replaceAll('-',''),revision:0};
+  editSession={version:data.find(row=>row.id===current).version,token:crypto.randomUUID().replaceAll('-',''),revision:0};
   dialogError('');
   refreshHold();
   holdTimer=setInterval(refreshHold,30000);
@@ -165,7 +167,7 @@ $('editform').addEventListener('input',event=>{
   }
 });
 
-async function update(status){if(busy||!requireBackend())return false;let r=read($('editform'));if(!r)return false;let old=data.find(x=>x.id===current);let next={...r,editToken:editSession?.token,version:old.version,status:status||old.status};busy=true;try{applyState(await call('/api/requests/'+current,next));$('detail').close();let saved=data.find(x=>x.id===current);if(saved.syncState==='pending'){toast('Gespeichert, aber Kalenderabgleich ausstehend: '+saved.syncError)}else{toast('Gespeichert'+(saved.syncState==='synced'?' und mit Google synchronisiert.':'.'))}return true}catch(e){dialogError(e.message);refreshHold();return false}finally{busy=false}}
+async function update(status){if(busy||!requireBackend())return false;let r=read($('editform'));if(!r)return false;let old=data.find(x=>x.id===current);let next={...r,editToken:editSession?.token,version:editSession.version,status:status||old.status};busy=true;try{applyState(await call('/api/requests/'+current,next));$('detail').close();let saved=data.find(x=>x.id===current);if(saved.syncState==='pending'){toast('Gespeichert, aber Kalenderabgleich ausstehend: '+saved.syncError)}else{toast('Gespeichert'+(saved.syncState==='synced'?' und mit Google synchronisiert.':'.'))}return true}catch(e){dialogError(e.message);refreshHold();return false}finally{busy=false}}
 $('editform').onsubmit=e=>{e.preventDefault();update()};async function decide(status){await update(status)}
 async function checkGoogle(){
   if(!requireBackend())return;
@@ -356,6 +358,31 @@ async function loadCalendar() {
   }
 }
 
+let reconcileTask;
+async function refreshFromGoogle() {
+  if (!backend || busy || document.hidden || !connection?.connected) return;
+  if (reconcileTask) return reconcileTask;
+  reconcileTask=(async()=>{
+    let cursor='';
+    try {
+      do {
+        const result=await call('/api/calendar/reconcile',{cursor});
+        cursor=result.next;
+      } while(cursor);
+      const fresh=await call('/api/bootstrap');
+      if (!busy) applyState(fresh);
+      $('reconcileError').hidden=true;
+      if (editSession && !busy) refreshHold();
+    } catch(error) {
+      $('reconcileError').textContent='Google-Abgleich: '+error.message;
+      $('reconcileError').hidden=false;
+    }
+    if (!$('calendar').classList.contains('hidden')) await loadCalendar();
+  })();
+  try {await reconcileTask} finally {reconcileTask=null}
+}
+setInterval(refreshFromGoogle,60000);
+document.addEventListener('visibilitychange',()=>{if (!document.hidden) refreshFromGoogle()});
 calendarMonth.onchange = loadCalendar;
 $('prevMonth').onclick = () => moveMonth(-1);
 $('nextMonth').onclick = () => moveMonth(1);

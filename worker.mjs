@@ -81,12 +81,16 @@ async function check(db) {
 async function checkGoogleCollision(db,row) {
   if (!await setting(db,'tokens')) return;
   const token=await access(db), id=row.eventKey, start=instant(row.start), end=instant(row.end);
-  const query=new URLSearchParams({timeMin:start,timeMax:end,singleEvents:'true',fields:'nextPageToken,items(id,status,summary,transparency,extendedProperties)'});
+  const query=new URLSearchParams({timeMin:start,timeMax:end,singleEvents:'true',fields:'nextPageToken,items(id,status,summary,start,end,transparency,extendedProperties)'});
   const escaped=row.vehicle.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   const callsign=new RegExp('(?:^|[^\\p{L}\\d/])'+escaped+'(?:$|[^\\p{L}\\d/])','u');
   while (true) {
     const result=await eventAPI(token,'?'+query);
-    if ((result.items||[]).some(e=>e.id!==id && e.status!=='cancelled' && e.transparency!=='transparent' && (e.extendedProperties?.private?.vehicleId===row.vehicleId || e.extendedProperties?.private?.vehicle===row.vehicle || callsign.test(e.summary||'')))) throw Error('Dieses Fahrzeug ist im Google Kalender bereits belegt.');
+    const conflict=(result.items||[]).find(e=>e.id!==id && e.status!=='cancelled' && e.transparency!=='transparent' && (e.extendedProperties?.private?.vehicleId===row.vehicleId || e.extendedProperties?.private?.vehicle===row.vehicle || callsign.test(e.summary||'')));
+    if (conflict) {
+      const lastDay=conflict.end?.date;
+      return {vehicle:row.vehicleId,reason:'Google-Kalendertermin',purpose:conflict.summary || 'Ohne Titel',start:conflict.start?.dateTime || conflict.start?.date,end:conflict.end?.dateTime || (lastDay && new Date(Date.parse(lastDay+'T00:00:00Z')-86400000).toISOString().slice(0,10))};
+    }
     if (!result.nextPageToken) break;
     query.set('pageToken',result.nextPageToken);
   }
@@ -124,6 +128,68 @@ async function sync(db,row) {
 const occupied="(json_extract(r.data,'$.status')='Freigegeben' OR json_extract(r.data,'$.syncState')='pending')";
 const reservedVehicle="coalesce(json_extract(r.data,'$.vehicleId'),json_extract(r.data,'$.vehicle'))";
 
+function periodLabel(value) {
+  if (!value) return '';
+  const local=value.length>16 ? berlin.format(new Date(value)).replace(' ','T') : value;
+  const [day,time]=local.split('T');
+  return day.split('-').reverse().join('.')+(time?' '+time:'');
+}
+
+function conflictLabel(item) {
+  const parts=[item.reason];
+  if (item.purpose) parts.push(item.purpose);
+  if (item.start && item.end) parts.push(periodLabel(item.start)+' bis '+periodLabel(item.end));
+  if (item.name) parts.push('Verantwortlich: '+item.name);
+  return parts.join(' · ');
+}
+
+function conflictQuery(db,token,requestId,start,end,now) {
+  return db.prepare(`SELECT h.vehicle,'Andere Anfrage in Bearbeitung' AS reason,
+      json_extract(r.data,'$.purpose') AS purpose,h.start,h.end,json_extract(r.data,'$.name') AS name
+      FROM edit_holds h LEFT JOIN requests r ON r.id=h.request_id
+      WHERE h.token!=? AND h.expires>? AND h.start<? AND h.end>?
+    UNION ALL SELECT ${reservedVehicle},
+      CASE WHEN json_extract(r.data,'$.status')='Freigegeben' THEN 'Freigegebene Reservierung' ELSE 'Kalenderabgleich ausstehend' END,
+      json_extract(r.data,'$.purpose'),json_extract(r.data,'$.start'),json_extract(r.data,'$.end'),json_extract(r.data,'$.name')
+      FROM requests r WHERE r.id!=? AND ${occupied} AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?
+    UNION ALL SELECT id,'Fahrzeug in der Werkstatt',NULL,NULL,NULL,NULL FROM vehicles WHERE workshop=1`)
+    .bind(token,now,end,start,requestId,end,start);
+}
+
+async function reconcileDeletedEvents(db,cursor='') {
+  if (typeof cursor!=='string' || (cursor && !/^[a-f0-9]{32}$/.test(cursor))) throw Error('Ungültige Abgleichposition.');
+  const limit=12;
+  const {results}=await db.prepare(`SELECT id,version,data FROM requests WHERE id>? AND
+    json_extract(data,'$.status')='Freigegeben' AND json_extract(data,'$.syncState')='synced'
+    AND json_extract(data,'$.googleEventId') IS NOT NULL ORDER BY id LIMIT ?`).bind(cursor,limit+1).all();
+  if (!results.length || !await setting(db,'tokens')) return {changed:0,next:null};
+  const token=await access(db);
+  // Confirm calendar access before interpreting a missing event as a deletion.
+  const calendarInfo=await eventAPI(token,'?maxResults=1&fields=accessRole');
+  if (!['owner','writer'].includes(calendarInfo.accessRole)) throw Error('Google-Löschungen können mit dem aktuellen Kalenderzugriff nicht geprüft werden.');
+  let changed=0;
+  for (const entry of results.slice(0,limit)) {
+    const row=JSON.parse(entry.data);
+    try {
+      const event=await eventAPI(token,'/'+encodeURIComponent(row.googleEventId)+'?fields=id,status');
+      if (event.status!=='cancelled') continue;
+    } catch(error) {
+      if (error.status!==404 && error.status!==410) throw error;
+    }
+    row.status='Storniert';
+    row.syncState='none';
+    row.cancelledInGoogle=true;
+    row.eventKey=random();
+    delete row.googleEventId;
+    delete row.googleUrl;
+    delete row.syncError;
+    const saved=await db.prepare('UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=?')
+      .bind(JSON.stringify(row),entry.id,entry.version).run();
+    changed+=saved.meta.changes;
+  }
+  return {changed,next:results.length>limit?results[limit-1].id:null};
+}
+
 async function editHold(db,input) {
   const {token,requestId,vehicleId,start,end}=input;
   if (!/^[a-f0-9]{32}$/.test(token)) throw Error('Ungültige Bearbeitung.');
@@ -135,19 +201,23 @@ async function editHold(db,input) {
   const now=Date.now();
   const results=await db.batch([
     db.prepare('DELETE FROM edit_holds WHERE token=? OR expires<=?').bind(token,now),
-    db.prepare(`INSERT INTO edit_holds(token,vehicle,start,end,expires) SELECT ?,?,?,?,?
+    db.prepare(`INSERT INTO edit_holds(token,vehicle,start,end,expires,request_id) SELECT ?,?,?,?,?,?
       WHERE EXISTS(SELECT 1 FROM requests WHERE id=?)
       AND EXISTS(SELECT 1 FROM vehicles WHERE id=? AND workshop=0)
       AND NOT EXISTS(SELECT 1 FROM edit_holds WHERE vehicle=? AND expires>? AND start<? AND end>?)
       AND NOT EXISTS(SELECT 1 FROM requests r WHERE r.id!=? AND ${occupied} AND ${reservedVehicle}=?
         AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?)`)
-      .bind(token,vehicleId,start,end,now+90000,requestId,vehicleId,vehicleId,now,end,start,requestId,vehicleId,end,start),
-    db.prepare(`SELECT vehicle,'In Bearbeitung' AS reason FROM edit_holds WHERE token!=? AND expires>? AND start<? AND end>?
-      UNION SELECT ${reservedVehicle},'Belegungskollision' FROM requests r WHERE r.id!=? AND ${occupied}
-      AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?
-      UNION SELECT id,'Werkstatt' FROM vehicles WHERE workshop=1`).bind(token,now,end,start,requestId,end,start)
+      .bind(token,vehicleId,start,end,now+90000,requestId,requestId,vehicleId,vehicleId,now,end,start,requestId,vehicleId,end,start),
+    conflictQuery(db,token,requestId,start,end,now)
   ]);
-  return {held:Boolean(results[1].meta.changes),blocked:results[2].results};
+  const blocked=results[2].results;
+  if (results[1].meta.changes) {
+    const request=await db.prepare('SELECT data FROM requests WHERE id=?').bind(requestId).first();
+    const vehicle=await vehicleFor(db,vehicleId,JSON.parse(request.data));
+    const conflict=await checkGoogleCollision(db,{vehicle:vehicle.name,vehicleId,start,end,eventKey:JSON.parse(request.data).eventKey});
+    if (conflict) blocked.push(conflict);
+  }
+  return {held:Boolean(results[1].meta.changes) && !blocked.some(item=>item.vehicle===vehicleId),blocked:blocked.map(item=>({...item,detail:conflictLabel(item)}))};
 }
 
 async function update(db,id,input) {
@@ -160,7 +230,11 @@ async function update(db,id,input) {
   const needed=row.status==='Freigegeben'||old.syncState==='pending'||Boolean(old.googleEventId);
   if (needed) {row.syncState='pending';row.lockUntil=Date.now()+180000;}
   // Reserve and check overlaps in the same atomic database statement.
-  if (row.status==='Freigegeben') await checkGoogleCollision(db,row);
+  if (row.status==='Freigegeben') {
+    const conflict=await checkGoogleCollision(db,row);
+    if (conflict) throw Error(conflictLabel(conflict));
+    delete row.cancelledInGoogle;
+  }
   const sql=`UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=? AND
     (? != 'Freigegeben' OR (
       EXISTS (SELECT 1 FROM vehicles WHERE id=? AND workshop=0)
@@ -168,7 +242,11 @@ async function update(db,id,input) {
       AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.id!=? AND ${occupied} AND ${reservedVehicle}=?
         AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?)))`;
   const saved=await db.prepare(sql).bind(JSON.stringify(row),id,previous.version,row.status,row.vehicleId,row.vehicleId,input.editToken || '',Date.now(),row.end,row.start,id,row.vehicleId,row.end,row.start).run();
-  if (!saved.meta.changes) throw Error('Freigabe oder Änderung nicht möglich. Das Fahrzeug ist geblockt, in der Werkstatt oder die Anfrage wurde inzwischen geändert.');
+  if (!saved.meta.changes) {
+    const {results}=await conflictQuery(db,input.editToken || '',id,row.start,row.end,Date.now()).all();
+    const details=results.filter(item=>item.vehicle===row.vehicleId).map(conflictLabel);
+    throw Error(details.join(' · ') || 'Anfrage oder Fahrzeug inzwischen geändert. Bitte die Übersicht neu laden.');
+  }
   if (needed) {
     try {await sync(db,row);row.syncError='';}
     catch(error) {row.syncError=error.message;}
@@ -275,6 +353,7 @@ export default {async fetch(request,env) {
     const raw=await request.text();
     if (raw.length>100000) return json({error:'Datei zu groß.'},413);
     const input=JSON.parse(raw);
+    if(path==='/api/calendar/reconcile') return json(await reconcileDeletedEvents(db,input.cursor));
     if(path==='/api/edit-hold') return json(await editHold(db,input));
     if(path==='/api/config') {
       const client=input.web;
