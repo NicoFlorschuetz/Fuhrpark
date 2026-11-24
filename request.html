@@ -14,6 +14,8 @@
     .choices{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}.choices label{margin:0;display:flex;align-items:center;gap:.4rem;padding:.4rem .65rem;border:1px solid var(--line);border-radius:.45rem;font-weight:500}
     .choices label:has(:checked){background:#e0f0ed;border-color:var(--accent)}input[type=checkbox]{accent-color:var(--accent)}
     #status:empty{display:none}.receipt-item{border-top:1px solid var(--line);padding:.85rem 0}.receipt-item p{margin:.25rem 0}
+    #notificationField{background:var(--wash);border-radius:.65rem;padding:1rem;margin:1rem 0}
+    #notificationField label{margin:0 0 .4rem}#notifyEmail{width:100%}#notificationHelp{font-size:.92rem;margin:.55rem 0 0}
     #copy{margin:.4rem}
   </style>
 </head>
@@ -25,10 +27,11 @@
     <form id="requestForm">
       <label>Verantwortliche Person <input name="name" autocomplete="name" maxlength="100" required></label>
       <label>Grund <textarea name="purpose" rows="2" maxlength="150" required></textarea></label>
-      <label id="notificationField" hidden>E-Mail für Rückmeldungen (freiwillig)
-        <input type="email" name="notifyEmail" autocomplete="email" maxlength="254">
-        <small>Mit der Angabe deiner Adresse bittest du um eine Eingangsbestätigung und Nachrichten zu den Entscheidungen. Du kannst diese Einwilligung jederzeit über den Datenschutzkontakt widerrufen. Den persönlichen Bearbeitungslink bekommst du nach dem Absenden.</small>
-      </label>
+      <div id="notificationField">
+        <label for="notifyEmail">E-Mail-Adresse für Rückmeldungen (freiwillig)</label>
+        <input id="notifyEmail" type="email" name="notifyEmail" autocomplete="email" maxlength="254" aria-describedby="notificationHelp" {{emailDisabled}}>
+        <p id="notificationHelp">{{emailHelp}}</p>
+      </div>
       <div id="slots"></div>
       <button type="button" id="add" class="secondary" disabled>Weiteren Termin hinzufügen</button>
       <p id="bookingRange"></p><p>Alle Zeiten gelten für Würzburg. Du bekommst für jedes Fahrzeug und jeden Termin eine eigene Entscheidung.</p>
@@ -86,8 +89,7 @@
         const [response,dates]=await Promise.all([fetch('/api/vehicles'),fetch('/api/request-window')]);
         if (!response.ok || !dates.ok) throw Error();
         windowDates=await dates.json();
-        $('notificationField').hidden=!windowDates.mailEnabled;
-        form.elements.notifyEmail.disabled=!windowDates.mailEnabled;
+
         $('bookingRange').textContent='Möglicher Terminbeginn: '+dateTime(windowDates.first)+' bis einschließlich '+dateTime(windowDates.last)+'.';
         vehicles=await response.json();
         if (vehicles.length) {
@@ -210,7 +212,7 @@
       $('submit').disabled=true;
       try {
         const response=await fetch('/api/requests',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},
-          body:JSON.stringify({name:form.elements.name.value,purpose:form.elements.purpose.value,notifyEmail:windowDates.mailEnabled?form.elements.notifyEmail.value.trim():'',slots:schedule,requestKey})});
+          body:JSON.stringify({name:form.elements.name.value,purpose:form.elements.purpose.value,notifyEmail:form.elements.notifyEmail.disabled?'':form.elements.notifyEmail.value.trim(),slots:schedule,requestKey})});
         const result=await response.json();
         if (!response.ok) throw Error(result.error);
         history.replaceState(null,'',result.editPath || result.statusPath);

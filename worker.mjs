@@ -439,7 +439,13 @@ export default {async fetch(request,env,ctx) {
     if (request.method==='GET') {
       const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (Object.hasOwn(legalPages,path)) return html(legalPages[path]);
-      if (path==='/' || path==='/status') return html(publicPage);
+      if (path==='/' || path==='/status') {
+        const mailEnabled=await db.prepare("SELECT 1 FROM settings WHERE name='mailTokens'").first();
+        const help=mailEnabled
+          ? 'Wenn du deine Adresse angibst, erhältst du die Eingangsbestätigung und die Entscheidung per E-Mail. Deinen persönlichen Bearbeitungslink bekommst du auch ohne E-Mail-Adresse. Deine Einwilligung kannst du über den Datenschutzkontakt widerrufen.'
+          : 'E-Mail-Benachrichtigungen sind zurzeit deaktiviert. Nach dem Absenden erhältst du deinen persönlichen Bearbeitungslink.';
+        return html(publicPage.replace('{{emailDisabled}}',mailEnabled?'':'disabled').replace('{{emailHelp}}',help));
+      }
       if (path==='/api/status') return await requestStatus(db,request.headers.get('X-Request-Status'));
       if (path==='/api/request-window') return json({...bookingWindow(),mailEnabled:!!await setting(db,'mailTokens')});
       if (path==='/api/vehicles') return json(await fleet(db));
@@ -488,7 +494,7 @@ export default {async fetch(request,env,ctx) {
         if (!updated.meta.changes) throw Error('Der Google-Client wurde inzwischen gewechselt.');
         if (!mailGrant) await check(db);
       }
-      return new Response(null,{status:303,headers:{...headers,Location:'/verwaltung#settings'}});
+      return new Response(null,{status:303,headers:{...headers,Location:mailGrant && !migrationId?'/verwaltung#mail':'/verwaltung#settings'}});
     }
     if (request.method!=='POST') return json({error:'Nicht gefunden.'},404);
     if (request.headers.get('Origin')!==url.origin || request.headers.get('X-CSRF-Token')!=='same-origin') return json({error:'Seite bitte neu laden.'},403);
