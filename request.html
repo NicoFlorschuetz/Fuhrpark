@@ -10,7 +10,7 @@
     main { max-width: 46rem; margin: 3rem auto; padding: 0 1rem }
     header { color: #a80029; font-weight: 700 }
     h1 { margin: .45rem 0 1.5rem; font-size: clamp(1.7rem, 5vw, 2.4rem) }
-    form { background: white; border: 1px solid #dfe6ea; border-radius: .9rem; padding: clamp(1rem, 4vw, 2rem) }
+    form, .card { background: white; border: 1px solid #dfe6ea; border-radius: .9rem; padding: clamp(1rem, 4vw, 2rem) }
     label { display: grid; gap: .45rem; font-weight: 650; min-width: 0; margin-bottom: 1rem }
     input, select, textarea, button { font: inherit }
     input, select, textarea { width: 100%; min-width: 0; border: 1px solid #aebcc6; border-radius: .45rem; padding: .65rem; background: white; color: inherit }
@@ -21,6 +21,15 @@
     #status { margin: 0 0 1rem }
     #status:empty { display: none }
     #status[data-error] { color: #a30029 }
+    fieldset { border:1px solid #d5dfe5; border-radius:.5rem; padding:1rem; margin:0 0 1rem; min-width:0 }
+    legend { font-weight:700; padding:0 .3rem }
+    .choices { display:flex; flex-wrap:wrap; gap:.5rem 1rem; margin:.6rem 0 }
+    .choices label { display:flex; align-items:center; gap:.5rem; font-weight:500; margin:0 }
+    .choices input { width:1.1rem; height:1.1rem; accent-color:#bf0030 }
+    .secondary { background:#eaf0f3; color:#182c36 }
+    .receipt-item { border-top:1px solid #d5dfe5; padding:.8rem 0 }
+    .receipt-item p { margin:.35rem 0 }
+    a { color:#9e0028 }
   </style>
 </head>
 <body>
@@ -28,76 +37,140 @@
     <header>Fuhrpark Würzburg</header>
     <h1>Fahrzeug anfragen</h1>
     <form id="requestForm">
-      <label>Fahrzeug
-        <select name="vehicleId" required><option value="">Fahrzeuge werden geladen …</option></select>
-      </label>
-      <label>Verantwortliche Person
-        <input name="name" autocomplete="name" maxlength="100" required>
-      </label>
-      <div class="period">
-        <label>Von <input name="start" type="datetime-local" required></label>
-        <label>Bis <input name="end" type="datetime-local" required></label>
-      </div>
-      <label>Grund
-        <textarea name="purpose" rows="3" maxlength="150" required></textarea>
-      </label>
-      <p>Zeitangaben gelten für Würzburg. Du erhältst das Fahrzeug nach Freigabe durch die Fuhrparkverwaltung.</p>
-      <p id="status" role="status"></p>
-      <button disabled>Anfrage absenden</button>
+      <label>Verantwortliche Person <input name="name" autocomplete="name" maxlength="100" required></label>
+      <label>Grund <textarea name="purpose" rows="2" maxlength="150" required></textarea></label>
+      <div id="slots"></div>
+      <button type="button" id="add" class="secondary" disabled>Weiteren Termin hinzufügen</button>
+      <p>Alle Zeiten gelten für Würzburg. Du bekommst für jedes Fahrzeug und jeden Termin eine eigene Entscheidung.</p>
+      <p id="status" role="status">Fahrzeuge werden geladen …</p>
+      <button id="submit" disabled>Anfrage absenden</button>
     </form>
+    <section id="receipt" class="card" hidden>
+      <p id="confirmation" role="status"></p>
+      <p>Speichere deinen persönlichen Statuslink. Wer ihn hat, kann die Entscheidungen zu dieser Anfrage sehen.</p>
+      <a id="statusLink">Persönlicher Statuslink</a>
+      <button type="button" id="copy" class="secondary">Link kopieren</button>
+      <p id="reference"></p>
+      <div id="items"></div>
+      <p id="updateMessage" role="status"></p>
+      <button type="button" id="refresh" class="secondary">Status aktualisieren</button>
+      <p><a href="/">Neue Anfrage stellen</a></p>
+    </section>
   </main>
   <script>
-    const form = document.getElementById('requestForm');
-    const select = form.elements.vehicleId;
-    const button = form.querySelector('button');
-    const status = document.getElementById('status');
+    const $ = id => document.getElementById(id);
+    const form = $('requestForm');
+    const slots = $('slots');
+    let vehicles = [];
+    let statusToken = '';
+    const requestKey = crypto.randomUUID().replaceAll('-','');
 
-    function message(text, error = false) {
-      status.textContent = text;
-      status.toggleAttribute('data-error', error);
+    function numberSlots() {
+      [...slots.children].forEach((slot,index)=>{
+        slot.querySelector('legend').textContent='Termin '+(index+1);
+        slot.querySelector('button').hidden=slots.children.length===1;
+      });
+    }
+
+    function addSlot() {
+      const slot=document.createElement('fieldset');
+      slot.innerHTML = '<legend></legend><div class="period"><label>Von <input name="start" type="datetime-local" required></label><label>Bis <input name="end" type="datetime-local" required></label></div><strong>Fahrzeuge auswählen</strong><div class="choices"></div><button type="button" class="secondary">Termin entfernen</button>';
+      for (const vehicle of vehicles) {
+        const label=document.createElement('label'), checkbox=document.createElement('input');
+        checkbox.type='checkbox';
+        checkbox.value=vehicle.id;
+        label.append(checkbox,vehicle.name+' · '+vehicle.type);
+        slot.querySelector('.choices').append(label);
+      }
+      slot.querySelector('button').onclick=()=>{slot.remove();numberSlots()};
+      slots.append(slot);
+      numberSlots();
     }
 
     async function loadVehicles() {
       try {
-        const response = await fetch('/api/vehicles');
+        const response=await fetch('/api/vehicles');
         if (!response.ok) throw Error();
-        const vehicles = await response.json();
-        select.replaceChildren(new Option(vehicles.length ? 'Bitte auswählen' : 'Keine Fahrzeuge hinterlegt', ''));
-        for (const vehicle of vehicles) select.add(new Option(vehicle.name+' · '+vehicle.type, vehicle.id));
-        button.disabled = !vehicles.length;
-      } catch {
-        select.replaceChildren(new Option('Fahrzeuge konnten nicht geladen werden', ''));
-        message('Bitte lade die Seite erneut.', true);
-      }
+        vehicles=await response.json();
+        if (vehicles.length) {
+          addSlot();
+          $('submit').disabled=$('add').disabled=false;
+          $('status').textContent='';
+        } else $('status').textContent='Zurzeit sind keine Fahrzeuge hinterlegt.';
+      } catch { $('status').textContent='Fahrzeuge konnten nicht geladen werden. Bitte lade die Seite erneut.'; }
     }
 
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (button.disabled) return;
-      const data = Object.fromEntries(new FormData(form));
-      if (data.end <= data.start) {
-        message('Das Ende muss nach dem Beginn liegen.', true);
-        return;
-      }
-      button.disabled = true;
-      try {
-        const response = await fetch('/api/requests', {
-          method:'POST',
-          headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},
-          body:JSON.stringify(data)
-        });
-        const result = await response.json();
-        if (!response.ok) throw Error(result.error);
-        form.reset();
-        message('Deine Anfrage ist eingegangen und wird geprüft.');
-      } catch (error) {
-        message(error.message || 'Die Anfrage konnte nicht gespeichert werden.', true);
-      } finally {
-        button.disabled = false;
-      }
-    });
+    function dateTime(value) {
+      const [day,time]=value.split('T');
+      return day.split('-').reverse().join('.')+' '+time;
+    }
 
-    loadVehicles();
+    async function refresh() {
+      if ($('refresh').disabled) return;
+      $('refresh').disabled=true;
+      try {
+        const response=await fetch('/api/status',{headers:{'X-Request-Status':'Bearer '+statusToken},cache:'no-store'});
+        const result=await response.json();
+        if (!response.ok) throw Error(result.error);
+        $('reference').textContent='Anfragenummer '+result.items[0].reference;
+        $('items').replaceChildren();
+        for (const item of result.items) {
+          const row=document.createElement('article'), title=document.createElement('strong');
+          const period=document.createElement('p'), status=document.createElement('p');
+          row.className='receipt-item';
+          title.textContent=item.vehicle;
+          period.textContent=dateTime(item.start)+' – '+dateTime(item.end);
+          status.textContent=item.status==='Offen'?'Offen · Entscheidung steht aus':item.status;
+          row.append(title,period,status);
+          $('items').append(row);
+        }
+        $('updateMessage').textContent='Stand '+new Date().toLocaleTimeString('de-DE');
+      } catch(error) { $('updateMessage').textContent=error.message || 'Status konnte nicht geladen werden.'; }
+      finally { $('refresh').disabled=false; }
+    }
+
+    function showReceipt(submitted=false) {
+      form.hidden=true;
+      $('receipt').hidden=false;
+      document.querySelector('h1').textContent='Status deiner Fahrzeuganfrage';
+      document.title='Anfragestatus | Fuhrpark Würzburg';
+      statusToken=location.hash.slice(1);
+      $('statusLink').href=location.href;
+      $('confirmation').textContent=submitted?'Deine Anfrage ist eingegangen.':'';
+      refresh();
+    }
+    $('add').onclick=addSlot;
+    $('refresh').onclick=refresh;
+    $('copy').onclick=async()=>{
+      try { await navigator.clipboard.writeText(location.href); $('updateMessage').textContent='Statuslink kopiert.'; }
+      catch { $('updateMessage').textContent='Kopiere den Statuslink aus der Adressleiste.'; }
+    };
+    form.addEventListener('submit', async event=>{
+      event.preventDefault();
+      if ($('submit').disabled) return;
+      const schedule=[];
+      for (const slot of slots.children) {
+        const start=slot.querySelector('[name=start]').value, end=slot.querySelector('[name=end]').value;
+        const vehicleIds=[...slot.querySelectorAll('input:checked')].map(input=>input.value);
+        if (!vehicleIds.length || end<=start) {
+          $('status').textContent=slot.querySelector('legend').textContent+': '+(!vehicleIds.length?'Bitte mindestens ein Fahrzeug auswählen.':'Das Ende muss nach dem Beginn liegen.');
+          return;
+        }
+        schedule.push({start,end,vehicleIds});
+      }
+      $('submit').disabled=true;
+      try {
+        const response=await fetch('/api/requests',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},
+          body:JSON.stringify({name:form.elements.name.value,purpose:form.elements.purpose.value,slots:schedule,requestKey})});
+        const result=await response.json();
+        if (!response.ok) throw Error(result.error);
+        history.replaceState(null,'',result.statusPath);
+        showReceipt(true);
+      } catch(error) { $('status').textContent=error.message || 'Anfrage konnte nicht gespeichert werden.'; }
+      finally { $('submit').disabled=false; }
+    });
+    if (location.pathname==='/status') showReceipt();
+    else loadVehicles();
   </script>
 </body>
 </html>

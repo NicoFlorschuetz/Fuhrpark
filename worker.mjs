@@ -18,13 +18,17 @@ function instant(local) {
 
 async function booking(db,input,existing) {
   const vehicle = await vehicleFor(db,input.vehicleId,existing);
+  return bookingDetails(vehicle,input);
+}
+
+function bookingDetails(vehicle,input) {
   const data = {vehicleId:vehicle.id,vehicle:vehicle.name};
-  for (const [key,limit] of Object.entries({purpose:150,name:100,email:200,location:200,start:16,end:16,notes:2000,admin:2000})) {
+  for (const [key,limit] of Object.entries({purpose:150,name:100,location:200,start:16,end:16,notes:2000,admin:2000})) {
     const val = input[key] ?? '';
     if (typeof val !== 'string' || val.length>limit) throw Error('Ungültiges Feld: '+key);
     data[key]=val.trim();
   }
-  if (!data.purpose || !data.name || (data.email && !data.email.includes('@'))) throw Error('Bitte alle Pflichtfelder ausfüllen.');
+  if (!data.purpose || !data.name) throw Error('Bitte alle Pflichtfelder ausfüllen.');
   if (instant(data.end)<=instant(data.start)) throw Error('Das Ende muss nach dem Beginn liegen.');
   return data;
 }
@@ -133,6 +137,62 @@ async function update(db,id,input) {
   }
 }
 
+async function digest(text) {
+  const bytes=await crypto.subtle.digest('SHA-256',encoder.encode(text));
+  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+async function submitRequest(db,input) {
+  const slots=input.slots ?? [{start:input.start,end:input.end,vehicleIds:[input.vehicleId]}];
+  if (!Array.isArray(slots) || !slots.length) throw Error('Bitte einen Termin hinzufügen.');
+  const clientKey=input.requestKey ?? random();
+  if (typeof clientKey!=='string' || !/^[a-f0-9]{32}$/.test(clientKey)) throw Error('Bitte die Seite neu laden.');
+  const token=await digest(JSON.stringify([clientKey,input.name,input.purpose,slots]));
+  const group=await digest(token);
+  const reference=group.slice(0,10).toUpperCase();
+  const receipt={ok:true,statusPath:'/status#'+token,reference};
+  const exists=()=>db.prepare("SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=? LIMIT 1").bind(group).first();
+  if (await exists()) return json(receipt);
+  const fleetNames=new Map((await fleet(db)).map(v=>[v.id,v.name]));
+  const rows=[];
+  const seen=new Set();
+  for (const slot of slots) {
+    if (!slot || !Array.isArray(slot.vehicleIds) || !slot.vehicleIds.length) throw Error('Bitte für jeden Termin mindestens ein Fahrzeug auswählen.');
+    for (const vehicleId of slot.vehicleIds) {
+      const key=JSON.stringify([vehicleId,slot.start,slot.end]);
+      if (seen.has(key)) throw Error('Ein Fahrzeug ist für denselben Termin mehrfach ausgewählt.');
+      seen.add(key);
+      const name=fleetNames.get(vehicleId);
+      if (!name) throw Error('Ein ausgewähltes Fahrzeug ist nicht mehr verfügbar. Bitte lade die Seite neu.');
+      const details=bookingDetails({id:vehicleId,name},{name:input.name,purpose:input.purpose,start:slot.start,end:slot.end});
+      rows.push({...details,id:random(),eventKey:random(),requestGroup:group,reference,status:'Offen',syncState:'none'});
+    }
+  }
+  const result=await db.prepare(`WITH pending AS (SELECT value AS row FROM json_each(?))
+    INSERT INTO requests(id,data)
+    SELECT json_extract(row,'$.id'),row FROM pending
+    WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE NOT EXISTS
+      (SELECT 1 FROM vehicles WHERE id=json_extract(p.row,'$.vehicleId')))
+    AND NOT EXISTS (SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=?)`)
+    .bind(JSON.stringify(rows),group).run();
+  if (!result.meta.changes && !await exists()) throw Error('Fahrzeugauswahl hat sich geändert. Bitte lade die Seite neu.');
+  return json(receipt,201);
+}
+
+async function requestStatus(db,authorization) {
+  const token=/^Bearer ([a-f0-9]{64})$/.exec(authorization || '')?.[1];
+  if (token) {
+    const {results}=await db.prepare(`SELECT json_extract(data,'$.vehicle') AS vehicle,
+      json_extract(data,'$.start') AS start,json_extract(data,'$.end') AS end,
+      json_extract(data,'$.status') AS status,json_extract(data,'$.reference') AS reference
+      FROM requests WHERE json_extract(data,'$.requestGroup')=? ORDER BY start,end,vehicle`)
+      .bind(await digest(token)).all();
+    if (results.length) return json({items:results});
+  }
+  return json({error:'Zu diesem Link wurde keine Anfrage gefunden.'},404);
+}
+
+
 export default {async fetch(request,env) {
   const url=new URL(request.url), path=url.pathname, db=env.DB;
   const user=request.headers.get('oai-authenticated-user-id');
@@ -144,7 +204,8 @@ export default {async fetch(request,env) {
   try {
     if (request.method==='GET') {
       const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
-      if (path==='/') return html(publicPage);
+      if (path==='/' || path==='/status') return html(publicPage);
+      if (path==='/api/status') return await requestStatus(db,request.headers.get('X-Request-Status'));
       if (path==='/api/vehicles') return json(await fleet(db));
       if (path==='/verwaltung' || path==='/verwaltung/') {
         if (!user) return new Response(null,{status:302,headers:{...headers,Location:'/signin-with-chatgpt?return_to=%2Fverwaltung'}});
@@ -195,12 +256,7 @@ export default {async fetch(request,env) {
       if (typeof input.id !== 'string' || !input.id || input.id.length>100) throw Error('Ungültiges Fahrzeug.');
       await db.prepare('DELETE FROM vehicles WHERE id=?').bind(input.id).run();
     } else if(submit) {
-      const {vehicleId,purpose,name,start,end}=input;
-      const row={...await booking(db,{vehicleId,purpose,name,start,end}),id:random(),eventKey:random(),status:'Offen',syncState:'none'};
-      const inserted = await db.prepare('INSERT INTO requests(id,data) SELECT ?,? FROM vehicles WHERE id=?')
-        .bind(row.id,JSON.stringify(row),row.vehicleId).run();
-      if (!inserted.meta.changes) throw Error('Dieses Fahrzeug steht nicht mehr zur Auswahl. Bitte lade die Seite neu.');
-      return json({ok:true},201);
+      return await submitRequest(db,input);
     } else if(/^\/api\/requests\/[a-f0-9]{32}$/.test(path)) {
       await update(db,path.split('/').pop(),input);
     } else return json({error:'Nicht gefunden.'},404);
