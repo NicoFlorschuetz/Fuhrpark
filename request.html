@@ -16,7 +16,26 @@
     #status:empty{display:none}.receipt-item{border-top:1px solid var(--line);padding:.85rem 0}.receipt-item p{margin:.25rem 0}
     #notificationField{background:var(--wash);border-radius:.65rem;padding:1rem;margin:1rem 0}
     #notificationField label{margin:0 0 .4rem}#notifyEmail{width:100%}#notificationHelp{font-size:.92rem;margin:.55rem 0 0}
+    .choices label{justify-content:space-between;gap:.7rem}.choices select{font:inherit;min-width:4rem;padding:.4rem;border:1px solid var(--line);border-radius:.4rem;background:white}
     #copy{margin:.4rem}
+    .wizard-only{display:none}
+    .guided .wizard-only{display:block}
+    .guided:not([data-step="details"]) #details,.guided:not([data-step="review"]) #review,
+    .guided:not([data-step="review"]) #submit,.guided[data-step="review"] #next,
+    .guided:not([data-step="dates"]) #add,.guided:not([data-step="dates"]) #timeNotes,
+    .guided:not([data-step="vehicles"]) .vehicleFields,.guided:not([data-step="dates"]) .period,
+    .guided:not([data-step="vehicles"]):not([data-step="dates"]) #slots,
+    .guided #slots fieldset:not(.active-slot),.guided #slots legend,.guided .vehicleFields>strong{display:none}
+    .guided #slots fieldset{padding:0;border:0;margin:.8rem 0}
+    .guided .choices{display:grid}.guided .choices label{min-height:3rem;padding:.65rem .8rem;gap:.7rem}
+    .guided .period{grid-template-columns:1fr}.guided .period input{width:100%}
+    .guided button{min-height:44px}
+    #guideTitle{font-size:1.45rem;margin:.6rem 0 .3rem}#guideContext{margin:.25rem 0 1rem}
+    #guideProgress{display:block;width:100%;height:.4rem;accent-color:var(--accent);margin:.4rem 0 1rem}
+    .guided .guideNav{display:flex;gap:.5rem;justify-content:space-between;align-items:center;margin-top:1rem}
+    .guided #next,.guided #submit{margin-left:auto}
+    #review article{border-bottom:1px solid var(--line);padding:.65rem 0}#review h3,#review p{margin:.4rem 0}
+    #review p{white-space:pre-line;overflow-wrap:anywhere}#review button{margin:.25rem .25rem .25rem 0}
   </style>
 </head>
 <body>
@@ -25,6 +44,11 @@
     <h1>Fahrzeug anfragen</h1>
     <p id="intro">Über dieses Portal kannst du Fahrzeuge für einen oder mehrere Termine in Würzburg anfragen und den Stand deiner Anfrage abrufen.</p>
     <form id="requestForm">
+      <div class="wizard-only">
+        <small id="guideCount"></small><progress id="guideProgress" max="4" value="1" aria-label="Fortschritt"></progress>
+        <h2 id="guideTitle" tabindex="-1"></h2><p id="guideContext"></p>
+      </div>
+      <div id="details">
       <label>Verantwortliche Person <input name="name" autocomplete="name" maxlength="100" required></label>
       <label>Grund <textarea name="purpose" rows="2" maxlength="150" required></textarea></label>
       <div id="notificationField" {{emailHidden}}>
@@ -32,11 +56,17 @@
         <input id="notifyEmail" type="email" name="notifyEmail" autocomplete="email" maxlength="254" aria-describedby="notificationHelp" {{emailDisabled}}>
         <p id="notificationHelp">{{emailHelp}}</p>
       </div>
+      </div>
       <div id="slots"></div>
       <button type="button" id="add" class="secondary" disabled>Weiteren Termin hinzufügen</button>
-      <p id="bookingRange"></p><p>Alle Zeiten gelten für Würzburg. Du bekommst für jedes Fahrzeug und jeden Termin eine eigene Entscheidung.</p>
+      <div id="timeNotes"><p id="bookingRange"></p><p>Alle Zeiten gelten für Würzburg. Du bekommst für jedes Fahrzeug und jeden Termin eine eigene Entscheidung.</p></div>
+      <div id="review" class="wizard-only"></div>
       <p id="status" role="status">Fahrzeuge werden geladen …</p>
-      <button id="submit" disabled>Anfrage absenden</button>
+      <div class="guideNav">
+        <button type="button" class="wizard-only secondary" id="back">Zurück</button>
+        <button type="button" class="wizard-only" id="next" disabled>Weiter</button>
+        <button type="submit" id="submit" disabled>Anfrage absenden</button>
+      </div>
     </form>
     <section id="receipt" class="card" hidden>
       <p id="confirmation" role="status"></p>
@@ -55,7 +85,7 @@
     const $ = id => document.getElementById(id);
     const form = $('requestForm');
     const slots = $('slots');
-    let vehicles = [];
+    let types = [];
     let statusToken = '';
     let windowDates;
     const requestKey = crypto.randomUUID().replaceAll('-','');
@@ -67,34 +97,42 @@
       });
     }
 
-    function addSlot() {
+    function addSlot(copyFrom) {
       const slot=document.createElement('fieldset');
-      slot.innerHTML = '<legend></legend><div class="period"><label>Von <input name="start" type="datetime-local" required></label><label>Bis <input name="end" type="datetime-local" required></label></div><strong>Fahrzeuge auswählen</strong><div class="choices"></div><button type="button" class="secondary">Termin entfernen</button>';
+      slot.innerHTML = '<legend></legend><div class="period"><label>Von <input name="start" type="datetime-local" required></label><label>Bis <input name="end" type="datetime-local" required></label></div><div class="vehicleFields"><strong>Fahrzeugtyp und Anzahl</strong><div class="choices"></div></div><button type="button" class="secondary">Termin entfernen</button>';
       slot.querySelector('[name=start]').min=windowDates.first+'T00:00';
       slot.querySelector('[name=start]').max=windowDates.last+'T23:59';
-      for (const vehicle of vehicles) {
-        const label=document.createElement('label'), checkbox=document.createElement('input');
-        checkbox.type='checkbox';
-        checkbox.value=vehicle.id;
-        label.append(checkbox,vehicle.name+' · '+vehicle.type);
+      for (const type of types) {
+        const label=document.createElement('label'),count=document.createElement('select');
+        count.dataset.type=type;
+        count.setAttribute('aria-label','Anzahl '+type);
+        for (let n=0;n<=20;n++) count.add(new Option(String(n),String(n)));
+        count.value=String(copyFrom?.get(type) || 0);
+        label.append(type,count);
         slot.querySelector('.choices').append(label);
       }
-      slot.querySelector('button').onclick=()=>{slot.remove();numberSlots()};
+      slot.querySelector('button').onclick=()=>{
+        slot.remove();
+        numberSlots();
+        activeSlot=Math.min(activeSlot,slots.children.length-1);
+        if (mobile.matches) goTo('vehicles');
+      };
       slots.append(slot);
       numberSlots();
     }
 
     async function loadVehicles() {
       try {
-        const [response,dates]=await Promise.all([fetch('/api/vehicles'),fetch('/api/request-window')]);
+        const [response,dates]=await Promise.all([fetch('/api/vehicle-types'),fetch('/api/request-window')]);
         if (!response.ok || !dates.ok) throw Error();
         windowDates=await dates.json();
 
         $('bookingRange').textContent='Möglicher Terminbeginn: '+dateTime(windowDates.first)+' bis einschließlich '+dateTime(windowDates.last)+'.';
-        vehicles=await response.json();
-        if (vehicles.length) {
+        types=await response.json();
+        if (types.length) {
           addSlot();
-          $('submit').disabled=$('add').disabled=false;
+          $('next').disabled=$('submit').disabled=$('add').disabled=false;
+          updateGuide();
           $('status').textContent='';
         } else $('status').textContent='Zurzeit sind keine Fahrzeuge verfügbar.';
       } catch { $('status').textContent='Fahrzeuge konnten nicht geladen werden. Bitte lade die Seite erneut.'; }
@@ -117,12 +155,20 @@
       editor.querySelector('[type=button]').onclick=refresh;
       send.disabled=true;
       try {
-        const response=await fetch('/api/vehicles');
+        const response=await fetch(item.requestedType?'/api/vehicle-types':'/api/vehicles');
         if (!response.ok) throw Error('Fahrzeuge konnten nicht geladen werden.');
         const select=editor.elements.vehicleId;
         select.add(new Option('Bitte auswählen',''));
-        for (const v of await response.json()) select.add(new Option(v.name+' · '+v.type,v.id));
-        select.value=previous.vehicleId;
+        const options=await response.json();
+        if (item.requestedType) {
+          select.name='requestedType';
+          select.parentElement.firstChild.textContent='Fahrzeugtyp';
+          for (const type of new Set([...options,item.requestedType])) select.add(new Option(type,type));
+          select.value=previous.requestedType || item.requestedType;
+        } else {
+          for (const v of options) select.add(new Option(v.name+' · '+v.type,v.id));
+          select.value=previous.vehicleId;
+        }
         send.disabled=false;
       } catch(error) {message.textContent=error.message;}
       editor.onsubmit=async event=>{
@@ -190,7 +236,112 @@
       $('confirmation').textContent=submitted?'Deine Anfrage ist eingegangen.':'';
       refresh();
     }
-    $('add').onclick=addSlot;
+    const mobile=matchMedia('(max-width: 760px)');
+    const steps=['vehicles','dates','details','review'];
+    const titles=['Welchen Fahrzeugtyp brauchst du?','Zeitraum festlegen','Angaben zur Anfrage','Anfrage prüfen'];
+    let step='vehicles',activeSlot=0;
+
+    function demands(slot) {
+      return [...slot.querySelectorAll('select[data-type]')].filter(select=>Number(select.value)>0)
+        .map(select=>({type:select.dataset.type,count:Number(select.value)}));
+    }
+    function demandLabel(slot) {
+      return demands(slot).map(item=>item.count+' × '+item.type).join(', ');
+    }
+    function goTo(target,index=activeSlot) {
+      step=target;
+      activeSlot=index;
+      $('status').textContent='';
+      updateGuide();
+      $('guideTitle').focus();
+    }
+    function updateGuide() {
+      form.classList.toggle('guided',mobile.matches);
+      form.noValidate=mobile.matches;
+      if (!mobile.matches) return;
+      const pos=steps.indexOf(step);
+      form.dataset.step=step;
+      $('guideCount').textContent='Schritt '+(pos+1)+' von 4';
+      $('guideProgress').value=pos+1;
+      $('guideTitle').textContent=titles[pos];
+      const current=slots.children[activeSlot];
+      const slotLabel='Termin '+(activeSlot+1);
+      $('guideContext').textContent=step==='vehicles'?slotLabel+' · Gib die Anzahl je benötigtem Typ an. Die Verwaltung teilt die Fahrzeuge zu.':
+        step==='dates'?slotLabel+' · '+(current?demandLabel(current):''):
+        step==='details'?'Diese Angaben gelten für alle Termine.':'Prüfe deine Termine und Angaben vor dem Absenden.';
+      $('back').hidden=step==='vehicles' && activeSlot===0;
+      $('next').textContent=step==='details'?'Zur Übersicht':'Weiter';
+      [...slots.children].forEach((slot,i)=>slot.classList.toggle('active-slot',i===activeSlot));
+      if (step==='review') renderReview();
+    }
+    function validateSlot(index,part) {
+      const slot=slots.children[index];
+      if (!demands(slot).length) {
+        goTo('vehicles',index);
+        $('status').textContent='Bitte für mindestens einen Fahrzeugtyp eine Anzahl wählen.';
+        slot.querySelector('select[data-type]')?.focus();
+        return false;
+      }
+      if (part==='vehicles') return true;
+      const start=slot.querySelector('[name=start]'),end=slot.querySelector('[name=end]');
+      for (const field of [start,end]) {
+        if (!field.checkValidity()) {
+          goTo('dates',index);field.reportValidity();return false;
+        }
+      }
+      if (end.value<=start.value) {
+        goTo('dates',index);$('status').textContent='Das Ende muss nach dem Beginn liegen.';end.focus();return false;
+      }
+      return true;
+    }
+    function validateDetails() {
+      for (const field of $('details').querySelectorAll('input,textarea')) {
+        if (!field.checkValidity() || (field.required && !field.value.trim())) {
+          goTo('details');
+          if (!field.reportValidity()) return false;
+          $('status').textContent='Bitte fülle die Pflichtfelder aus.';field.focus();return false;
+        }
+      }
+      return true;
+    }
+    function advance() {
+      if ($('next').disabled) return;
+      if (step==='vehicles' && validateSlot(activeSlot,'vehicles')) goTo('dates');
+      else if (step==='dates' && [...slots.children].every((_,i)=>validateSlot(i))) goTo('details');
+      else if (step==='details' && validateDetails()) goTo('review');
+    }
+    function renderReview() {
+      const review=$('review');
+      review.replaceChildren();
+      function section(title,lines,edit) {
+        const article=document.createElement('article'),heading=document.createElement('h3'),summary=document.createElement('p'),button=document.createElement('button');
+        heading.textContent=title;summary.textContent=lines.join('\n');
+        button.type='button';button.className='secondary';button.textContent='Bearbeiten';
+        button.setAttribute('aria-label',title+' bearbeiten');button.onclick=edit;
+        article.append(heading,summary,button);review.append(article);
+      }
+      [...slots.children].forEach((slot,i)=>{
+        section('Termin '+(i+1),[demandLabel(slot),dateTime(slot.querySelector('[name=start]').value)+' bis '+dateTime(slot.querySelector('[name=end]').value)],()=>goTo('vehicles',i));
+      });
+      const email=form.elements.notifyEmail;
+      section('Deine Angaben',[form.elements.name.value,form.elements.purpose.value,...(email.value && !email.disabled?[email.value]:[])],()=>goTo('details'));
+    }
+    $('back').onclick=()=>{
+      if (step==='vehicles' && activeSlot>0) goTo('dates',activeSlot-1);
+      else goTo(steps[Math.max(0,steps.indexOf(step)-1)]);
+    };
+    $('next').onclick=advance;
+    $('add').onclick=()=>{
+      if (!mobile.matches) {addSlot();return}
+      if (!validateSlot(activeSlot)) return;
+      addSlot(new Map(demands(slots.children[activeSlot]).map(item=>[item.type,item.count])));
+      goTo('vehicles',slots.children.length-1);
+    };
+    mobile.addEventListener('change',()=>{
+      if (mobile.matches) {activeSlot=0;step='vehicles'}
+      updateGuide();
+    });
+    updateGuide();
     $('refresh').onclick=refresh;
     $('copy').onclick=async()=>{
       try { await navigator.clipboard.writeText(location.href); $('updateMessage').textContent='Statuslink kopiert.'; }
@@ -199,15 +350,19 @@
     form.addEventListener('submit', async event=>{
       event.preventDefault();
       if ($('submit').disabled) return;
+      if (mobile.matches) {
+        if (step!=='review') {advance();return}
+        if (![...slots.children].every((_,i)=>validateSlot(i)) || !validateDetails()) return;
+      }
       const schedule=[];
       for (const slot of slots.children) {
         const start=slot.querySelector('[name=start]').value, end=slot.querySelector('[name=end]').value;
-        const vehicleIds=[...slot.querySelectorAll('input:checked')].map(input=>input.value);
-        if (!vehicleIds.length || end<=start) {
-          $('status').textContent=slot.querySelector('legend').textContent+': '+(!vehicleIds.length?'Bitte mindestens ein Fahrzeug auswählen.':'Das Ende muss nach dem Beginn liegen.');
+        const requested=demands(slot);
+        if (!requested.length || end<=start) {
+          $('status').textContent=slot.querySelector('legend').textContent+': '+(!requested.length?'Bitte für mindestens einen Fahrzeugtyp eine Anzahl wählen.':'Das Ende muss nach dem Beginn liegen.');
           return;
         }
-        schedule.push({start,end,vehicleIds});
+        schedule.push({start,end,demands:requested});
       }
       $('submit').disabled=true;
       try {
