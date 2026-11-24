@@ -60,17 +60,33 @@ async function access(db,tokenKey='tokens') {
   if (tokens.expiresAt>Date.now()+60000) return tokens.access_token;
   const client=await setting(db,'client');
   const fresh=await exchange({...client,grant_type:'refresh_token',refresh_token:tokens.refresh_token});
-  await put(db,tokenKey,{...tokens,...fresh,expiresAt:Date.now()+fresh.expires_in*1000});
+  const updated=await db.prepare('UPDATE settings SET value=? WHERE name=? AND value=?')
+    .bind(JSON.stringify({...tokens,...fresh,expiresAt:Date.now()+fresh.expires_in*1000}),tokenKey,JSON.stringify(tokens)).run();
+  if (!updated.meta.changes) return access(db,tokenKey);
   return fresh.access_token;
 }
 function eventAPI(token,path='',method='GET',data) {
   return google(eventsURL+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:data && JSON.stringify(data)});
 }
+async function verifyCalendar(token) {
+  const response=await eventAPI(token,'?maxResults=1&fields=accessRole');
+  if (!['owner','writer','writerWithoutPrivateAccess'].includes(response.accessRole)) throw Error('Das verbundene Konto hat kein Schreibrecht im Zielkalender.');
+}
+async function activateMigration(db,id) {
+  const ready=`name='oauthMigration' AND json_extract(value,'$.id')=?
+    AND json_type(value,'$.tokens')='object' AND json_type(value,'$.mailTokens')='object'`;
+  const changes=['client','tokens','mailTokens'].map(key=>db.prepare(`INSERT INTO settings(name,value)
+    SELECT ?, json_extract(value,?) FROM settings WHERE ${ready}
+    ON CONFLICT(name) DO UPDATE SET value=excluded.value`).bind(key,'$.'+key,id));
+  changes.push(db.prepare(`DELETE FROM oauth_states WHERE EXISTS(SELECT 1 FROM settings WHERE ${ready})`).bind(id));
+  changes.push(db.prepare(`DELETE FROM settings WHERE ${ready}`).bind(id));
+  const results=await db.batch(changes);
+  if (!results.at(-1).meta.changes) throw Error('Bitte die Einstellungen neu laden und beide Google-Freigaben abschließen.');
+}
 async function check(db) {
   let result;
   try {
-    const response=await eventAPI(await access(db),'?maxResults=1&fields=accessRole');
-    if (!['owner','writer','writerWithoutPrivateAccess'].includes(response.accessRole)) throw Error('Das verbundene Konto hat kein Schreibrecht im Zielkalender.');
+    await verifyCalendar(await access(db));
     result={status:'ok',message:'Kalender erreichbar und Schreibrecht bestätigt.'};
   } catch(error) {
     result={status:'error',message:error.message};
@@ -437,24 +453,41 @@ export default {async fetch(request,env,ctx) {
     if (!admin && !submit && !revise) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
     const state=async()=>{
       const {results}=await db.prepare('SELECT data,version FROM requests ORDER BY rowid DESC').all();
-      return json({mail:await mailState(db),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
+      const pending=await setting(db,'oauthMigration');
+      const migration=pending?{id:pending.id,calendarReady:!!pending.tokens,mailReady:!!pending.mailTokens}:null;
+      return json({migration,mail:await mailState(db),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
     if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month')));
     if (request.method==='GET' && path==='/oauth/callback') {
       const session=await db.prepare('DELETE FROM oauth_states WHERE id=? AND owner=? AND expires>? RETURNING verifier').bind(url.searchParams.get('state')||'',user,Date.now()).first();
       if (!session || !url.searchParams.get('code')) throw Error('Google-Anmeldung abgelaufen oder abgebrochen.');
-      const client=await setting(db,'client');
+      const authState=url.searchParams.get('state');
+      const migrationId=authState.split('-')[0]==='switch'?authState.split('-')[1]:null;
+      const pending=migrationId?await setting(db,'oauthMigration'):null;
+      if (migrationId && pending?.id!==migrationId) throw Error('Dieser Wechsel wurde ersetzt. Bitte den Vorgang in der Verwaltung neu starten.');
+      const client=migrationId?pending.client:await setting(db,'client');
       const tokens=await exchange({...client,code:url.searchParams.get('code'),grant_type:'authorization_code',redirect_uri:redirect,code_verifier:session.verifier});
-      const mailGrant=(url.searchParams.get('state')||'').startsWith('mail-');
+      const mailGrant=authState.startsWith('mail-') || authState.startsWith('switch-'+migrationId+'-mail-');
       const requiredScope=mailGrant?gmailScope:scope;
       if (!tokens.refresh_token || !tokens.access_token || !(tokens.scope||'').split(' ').includes(requiredScope)) throw Error('Google hat die angeforderte Berechtigung nicht dauerhaft erteilt.');
       if (mailGrant) {
         const profile=await google('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+tokens.access_token}});
         if (profile.email_verified!==true || profile.email?.toLowerCase()!==calendar) throw Error('Bitte den Mailversand mit '+calendar+' verbinden.');
       }
-      await put(db,mailGrant?'mailTokens':'tokens',{...tokens,expiresAt:Date.now()+tokens.expires_in*1000});
-      if (!mailGrant) await check(db);
+      const key=mailGrant?'mailTokens':'tokens';
+      const grant=JSON.stringify({...tokens,expiresAt:Date.now()+tokens.expires_in*1000});
+      if (migrationId) {
+        if (!mailGrant) await verifyCalendar(tokens.access_token);
+        const updated=await db.prepare("UPDATE settings SET value=json_set(value,?,json(?)) WHERE name='oauthMigration' AND json_extract(value,'$.id')=?")
+          .bind('$.'+key,grant,migrationId).run();
+        if (!updated.meta.changes) throw Error('Dieser Wechsel ist nicht mehr aktuell.');
+      } else {
+        const updated=await db.prepare(`INSERT INTO settings(name,value) SELECT ?,? FROM settings WHERE name='client' AND value=?
+          ON CONFLICT(name) DO UPDATE SET value=excluded.value`).bind(key,grant,JSON.stringify(client)).run();
+        if (!updated.meta.changes) throw Error('Der Google-Client wurde inzwischen gewechselt.');
+        if (!mailGrant) await check(db);
+      }
       return new Response(null,{status:303,headers:{...headers,Location:'/verwaltung#settings'}});
     }
     if (request.method!=='POST') return json({error:'Nicht gefunden.'},404);
@@ -484,13 +517,27 @@ export default {async fetch(request,env,ctx) {
     if(path==='/api/config') {
       const client=input.web;
       if (!client?.client_id?.endsWith('.apps.googleusercontent.com') || !client.client_secret || !client.redirect_uris?.includes(redirect)) throw Error('Bitte einen Google-Webclient mit dieser Weiterleitungs-URI importieren: '+redirect);
-      if (await setting(db,'tokens')) throw Error('Es besteht bereits eine Google-Verbindung.');
-      await put(db,'client',{client_id:client.client_id,client_secret:client.client_secret});
-    } else if(path==='/api/connect' || path==='/api/mail/connect') {
-      const mailGrant=path==='/api/mail/connect';
-      const client=await setting(db,'client');
+      const credentials={client_id:client.client_id,client_secret:client.client_secret};
+      const active=await setting(db,'client');
+      if (!active) await put(db,'client',credentials);
+      else {
+        if (active.client_id===client.client_id && active.client_secret===client.client_secret) throw Error('Diese Zugangsdaten sind bereits aktiv. Für den Wechsel bitte die JSON-Datei des neuen Clients auswählen.');
+        const pending=await setting(db,'oauthMigration');
+        if (pending?.client.client_id!==client.client_id || pending.client.client_secret!==client.client_secret)
+          await put(db,'oauthMigration',{id:random(),client:credentials});
+      }
+    } else if(path==='/api/migration/activate') {
+      if (typeof input.id!=='string') throw Error('Bitte den Wechsel neu öffnen.');
+      await activateMigration(db,input.id);
+      await check(db);
+    } else if(['/api/connect','/api/mail/connect','/api/migration/calendar','/api/migration/mail'].includes(path)) {
+      const migrating=path.startsWith('/api/migration/');
+      const mailGrant=path==='/api/mail/connect' || path==='/api/migration/mail';
+      const pending=migrating?await setting(db,'oauthMigration'):null;
+      if (migrating && (!pending || pending.id!==input.id)) throw Error('Bitte die Einstellungen neu laden.');
+      const client=migrating?pending.client:await setting(db,'client');
       if(!client) throw Error('Bitte zuerst den Google-Webclient importieren.');
-      const id=(mailGrant?'mail-':'')+random(), verifier=random()+random();
+      const id=(migrating?'switch-'+pending.id+'-':'')+(mailGrant?'mail-':'')+random(), verifier=random()+random();
       const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(verifier)));
       const challenge=btoa(String.fromCharCode(...hash)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
       await db.batch([db.prepare('DELETE FROM oauth_states WHERE expires<=?').bind(Date.now()),db.prepare('INSERT INTO oauth_states VALUES(?,?,?,?)').bind(id,user,verifier,Date.now()+600000)]);
