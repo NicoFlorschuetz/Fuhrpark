@@ -14,29 +14,66 @@ function base64Utf8(text) {
   return btoa(binary);
 }
 
-async function deliverMail(db,job,env,origin) {
-  const destination=recipientAddress(job.destination==='admin'?env.FUHRPARK_ADMIN_EMAIL:job.destination);
-  const summaryJob=job.kind==='receipt' || job.kind==='new' || job.kind==='decision';
-  const {results}=await db.prepare(summaryJob && job.group_id
-    ? "SELECT data FROM requests WHERE json_extract(data,'$.requestGroup')=? ORDER BY json_extract(data,'$.start')"
-    : 'SELECT data FROM requests WHERE id=?').bind(summaryJob && job.group_id?job.group_id:job.request_id).all();
-  if (!results.length) return;
-  const rows=results.map(row=>JSON.parse(row.data));
-  if (job.kind==='decision' && !rows.some(row=>row.id===job.request_id)) return;
-  const first=rows[0],admin=job.destination==='admin';
-  const titles={new:'Neue Fahrzeuganfrage',revision:'Änderungswunsch eingegangen',receipt:'Fahrzeuganfrage eingegangen',decision:'Entscheidung zur Fahrzeuganfrage'};
-  const subject=titles[job.kind]+' · '+(first.reference || first.id.slice(0,10));
-  const lines=[subject,''];
-  for (const row of rows) {
-    const detail=job.kind==='revision' && row.proposal?row.proposal:row;
-    lines.push(detail.vehicle,'  '+periodLabel(detail.start)+' bis '+periodLabel(detail.end));
-    if (admin) lines.push('  '+detail.name+' · '+detail.purpose);
-    else lines.push('  '+row.status+(row.changeDecision?' · '+row.changeDecision:''));
+const mailDefaults={adminRecipient:'',replyTo:'',new:true,revision:true,receipt:true,decision:true,cancel:true,
+  adminCadence:'immediate',applicantCadence:'immediate',afterGroup:false};
+const mailKinds=['new','revision','receipt','decision','cancel'];
+const mailOrigin='https://fuhrpark-wuerzburg.nifl01.chatgpt.site';
+
+async function mailPreferences(db) {
+  return {...mailDefaults,...await setting(db,'mailPreferences')};
+}
+
+function validateMailPreferences(input) {
+  const prefs={};
+  for (const key of ['adminRecipient','replyTo']) {
+    if (typeof input[key]!=='string') throw Error('Bitte die E-Mail-Adressen überprüfen.');
+    prefs[key]=input[key].trim()?recipientAddress(input[key].trim()):'';
   }
-  if (admin) lines.push('','Zur Verwaltung: '+origin+'/verwaltung');
-  else if (first.notifyStatusToken) lines.push('','Aktueller Status: '+origin+'/status#'+first.notifyStatusToken);
+  for (const key of [...mailKinds,'afterGroup']) {
+    if (typeof input[key]!=='boolean') throw Error('Bitte die Benachrichtigungen prüfen.');
+    prefs[key]=input[key];
+  }
+  for (const key of ['adminCadence','applicantCadence']) {
+    if (!['immediate','hourly','daily'].includes(input[key])) throw Error('Ungültige Versandhäufigkeit.');
+    prefs[key]=input[key];
+  }
+  return prefs;
+}
+
+async function publicMailOptions(db) {
+  const prefs=await mailPreferences(db);
+  const options={receipt:prefs.receipt,decision:prefs.decision,cancel:prefs.cancel};
+  return {options,enabled:Object.values(options).some(Boolean) && !!await db.prepare("SELECT 1 FROM settings WHERE name='mailTokens'").first()};
+}
+
+async function describeJobs(db,jobs) {
+  const ids=[...new Set(jobs.map(job=>job.request_id))];
+  const groups=[...new Set(jobs.filter(job=>['new','receipt'].includes(job.kind)).map(job=>job.group_id))];
+  const {results}=await db.prepare(`SELECT data FROM requests WHERE id IN (SELECT value FROM json_each(?))
+    OR json_extract(data,'$.requestGroup') IN (SELECT value FROM json_each(?)) ORDER BY json_extract(data,'$.start')`)
+    .bind(JSON.stringify(ids),JSON.stringify(groups)).all();
+  const rows=results.map(r=>JSON.parse(r.data));
+  const titles={new:'Neue Fahrzeuganfrage',revision:'Änderungswunsch eingegangen',receipt:'Fahrzeuganfrage eingegangen',decision:'Entscheidung zur Fahrzeuganfrage',cancel:'Stornierung einer Fahrzeugreservierung'};
+  const sections=new Map();
+  for (const job of jobs) {
+    const admin=job.destination==='admin';
+    const selected=rows.filter(row=>(admin || row.notifyEmail===job.destination) &&
+      ((job.kind==='new' || job.kind==='receipt') && job.group_id ? row.requestGroup===job.group_id : row.id===job.request_id));
+    for (const row of selected) {
+      const title=titles[job.kind]+' · '+(row.reference || row.id.slice(0,10));
+      if (!sections.has(title)) sections.set(title,{items:new Map(),link:admin?mailOrigin+'/verwaltung':row.notifyStatusToken?mailOrigin+'/status#'+row.notifyStatusToken:''});
+      const event=job.event_data?JSON.parse(job.event_data):row;
+      const detail=job.kind==='revision' && event.proposal?event.proposal:event;
+      const info=admin?detail.name+' · '+detail.purpose:event.status+(event.changeDecision?' · '+event.changeDecision:'');
+      sections.get(title).items.set(row.id,[detail.vehicle,periodLabel(detail.start)+' bis '+periodLabel(detail.end),info].join(' · '));
+    }
+  }
+  return sections;
+}
+
+async function sendMail(db,destination,replyTo,subject,lines) {
   const encodedBody=base64Utf8(lines.join('\r\n')).match(/.{1,76}/g).join('\r\n');
-  const mime=['From: '+calendar,'To: '+destination,'Subject: =?UTF-8?B?'+base64Utf8(subject)+'?=',
+  const mime=['From: '+calendar,'To: '+recipientAddress(destination),...(replyTo?['Reply-To: '+recipientAddress(replyTo)]:[]),'Subject: =?UTF-8?B?'+base64Utf8(subject)+'?=',
     'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',encodedBody].join('\r\n');
   const raw=base64Utf8(mime).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
   await google('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
@@ -45,25 +82,63 @@ async function deliverMail(db,job,env,origin) {
   });
 }
 
-async function dispatchMail(db,env,origin) {
-  if (!await setting(db,'mailTokens')) return;
+// A digest becomes eligible at the next full hour or the next 08:00 in Würzburg.
+function mailCutoffs(now=new Date()) {
+  const local=berlin.format(now);
+  const day=local.slice(11,13)>='08'?local.slice(0,10):new Date(Date.parse(local.slice(0,10)+'T12:00:00Z')-86400000).toISOString().slice(0,10);
+  return {hour:Math.floor(now.getTime()/3600000)*3600,day:Date.parse(instant(day+'T08:00'))/1000};
+}
+
+async function claimMail(db,prefs) {
+  const {hour,day}=mailCutoffs();
+  // Claim a recipient's due messages in one statement so overlapping runs cannot claim the same batch.
+  return (await db.prepare(`WITH candidates AS MATERIALIZED (
+    SELECT q.*,CASE WHEN kind='receipt' THEN 'immediate' WHEN destination='admin' THEN ? ELSE ? END AS cadence
+    FROM mail_queue q WHERE ready<=unixepoch()
+      AND (NOT ? OR kind NOT IN ('decision','cancel') OR NOT EXISTS (
+        SELECT 1 FROM requests r WHERE json_extract(r.data,'$.requestGroup')=q.group_id AND
+        (json_extract(r.data,'$.status')='Offen' OR json_type(r.data,'$.proposal')='object')))
+  ), due AS MATERIALIZED (
+    SELECT * FROM candidates WHERE cadence='immediate' OR created<CASE cadence WHEN 'hourly' THEN ? ELSE ? END
+  ), head AS MATERIALIZED (SELECT * FROM due ORDER BY created,id LIMIT 1)
+  UPDATE mail_queue SET ready=unixepoch()+600,attempts=attempts+1,last_error=NULL WHERE id IN (
+    SELECT d.id FROM due d JOIN head h ON d.destination=h.destination AND d.cadence=h.cadence
+    WHERE d.id=h.id OR d.cadence!='immediate' OR
+      (? AND d.kind IN ('decision','cancel') AND h.kind IN ('decision','cancel') AND d.group_id=h.group_id)
+    ORDER BY d.created,d.id LIMIT 100
+  ) RETURNING *`).bind(prefs.adminCadence,prefs.applicantCadence,Number(prefs.afterGroup),hour,day,Number(prefs.afterGroup)).all()).results;
+}
+
+async function dispatchMail(db,env) {
+  if (!await db.prepare("SELECT 1 FROM mail_queue WHERE ready<=unixepoch() LIMIT 1").first() || !await setting(db,'mailTokens')) return;
+  const prefs=await mailPreferences(db);
   for (let i=0;i<6;i++) {
-    const job=await db.prepare(`UPDATE mail_queue SET ready=unixepoch()+180,attempts=attempts+1,last_error=NULL
-      WHERE id=(SELECT id FROM mail_queue WHERE ready<=unixepoch() ORDER BY created,id LIMIT 1)
-      RETURNING *`).first();
-    if (!job) return;
+    const jobs=await claimMail(db,prefs);
+    if (!jobs.length) return;
+    const claims=JSON.stringify(jobs.map(({id,attempts})=>({id,attempts})));
+    const claimed=`EXISTS(SELECT 1 FROM json_each(?) j WHERE json_extract(j.value,'$.id')=mail_queue.id
+      AND json_extract(j.value,'$.attempts')=mail_queue.attempts)`;
     try {
-      await deliverMail(db,job,env,origin);
-      await db.prepare('DELETE FROM mail_queue WHERE id=? AND attempts=?').bind(job.id,job.attempts).run();
+      const sections=await describeJobs(db,jobs.filter(job=>prefs[job.kind]));
+      if (sections.size) {
+        const lines=[];
+        for (const [title,section] of sections) {
+          lines.push(title,...section.items.values());
+          if (section.link) lines.push(section.link);
+          lines.push('');
+        }
+        const destination=jobs[0].destination==='admin'?(prefs.adminRecipient || env.FUHRPARK_ADMIN_EMAIL):jobs[0].destination;
+        await sendMail(db,destination,prefs.replyTo,sections.size===1?sections.keys().next().value:'Fuhrpark · Sammelbenachrichtigung',lines);
+      }
+      await db.prepare('DELETE FROM mail_queue WHERE '+claimed).bind(claims).run();
     } catch(error) {
-      await db.prepare('UPDATE mail_queue SET ready=unixepoch()+?,last_error=? WHERE id=? AND attempts=?')
-        .bind(Math.min(3600,30*2**Math.min(job.attempts,7)),error.message,job.id,job.attempts).run();
-      return;
+      await db.prepare('UPDATE mail_queue SET ready=unixepoch()+?,last_error=? WHERE '+claimed)
+        .bind(Math.min(3600,30*2**Math.min(jobs[0].attempts,7)),error.message,claims).run();
     }
   }
 }
 
-async function mailState(db) {
+async function mailState(db,env) {
   const queue=await db.prepare('SELECT count(*) AS pending,max(last_error) AS error FROM mail_queue').first();
-  return {enabled:!!await setting(db,'mailTokens'),...queue};
+  return {enabled:!!await setting(db,'mailTokens'),...queue,preferences:await mailPreferences(db),adminAddress:env.FUHRPARK_ADMIN_EMAIL};
 }

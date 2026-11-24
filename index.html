@@ -36,7 +36,10 @@ dialog::backdrop{background:#0b293a88}
 #dayTitle{margin:1.5rem 0 .5rem}
 @media(max-width:1050px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){aside{position:static;width:100%;padding:1rem;gap:.7rem;display:grid;grid-template-columns:1fr auto;align-items:center}aside a{grid-column:2;grid-row:1;margin:0;padding:0;font-size:.9rem}aside nav{grid-row:2;grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.2rem}aside nav button{padding:.45rem;font-size:.9rem}main{margin:0}.grid{grid-template-columns:1fr}.date-cell{min-height:3.2rem}.chip,.more{display:none}.daycount{display:block;font-size:.75rem;color:var(--accent)}.weekday{padding:.3rem}.toolbar button{padding:.45rem .6rem}}
-.collision{background:#ffeded;color:#822628;border-inline-start:4px solid #ab3343}#conflicts{white-space:pre-line}</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section><section id="dashboard"><div class="row"><div><h1>Übersicht</h1></div></div><div class="stats" id="stats"></div><p><a href="#mail">E-Mail-Benachrichtigungen</a> · <span id="dashboardMailState">Versandstatus wird geladen …</span></p><div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></section><section id="calendar" class="hidden">
+.collision{background:#ffeded;color:#822628;border-inline-start:4px solid #ab3343}#conflicts{white-space:pre-line}#mailPrefs fieldset{border:1px solid var(--line);border-radius:.7rem;padding:1rem;margin:1.25rem 0;min-width:0}
+#mailPrefs legend{font-weight:700;color:var(--strong);padding:0 .4rem}#mailPrefs label{display:grid;gap:.3rem;margin:.65rem 0}
+#mailPrefs .mailToggle{display:flex;align-items:center;gap:.6rem}#mailPrefs .mailToggle input{width:auto;margin:0}
+#mailTestResult:empty,#mailSaveResult:empty{display:none}</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section><section id="dashboard"><div class="row"><div><h1>Übersicht</h1></div></div><div class="stats" id="stats"></div><p><a href="#mail">E-Mail-Benachrichtigungen</a> · <span id="dashboardMailState">Versandstatus wird geladen …</span></p><div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></section><section id="calendar" class="hidden">
   <h1>Kalenderübersicht</h1>
   <div class="card">
     <div class="toolbar">
@@ -79,9 +82,35 @@ dialog::backdrop{background:#0b293a88}
     <p id="mailState" role="status">Versandstatus wird geladen …</p>
     <p>Absenderkonto: juh.fuhrpark@gmail.com</p>
     <div class="toolbar"><button id="mailConnect" disabled>Mailversand mit Google verbinden</button><button id="mailRetry" class="secondary" hidden>Versand erneut versuchen</button></div>
-    <h2>Wer erhält welche Nachricht?</h2>
-    <p><strong>Verwaltung</strong> – Neue Anfragen und Änderungswünsche gehen an die hinterlegte Verwaltungsadresse.</p>
-    <p><strong>Antragstellende</strong> – Wer im Formular freiwillig eine E-Mail-Adresse angibt, erhält eine Eingangsbestätigung und die Entscheidung. Den persönlichen Bearbeitungslink erhalten alle direkt nach dem Absenden.</p>
+    <button type="button" id="mailTest" class="secondary" disabled>Testmail an mich senden</button>
+    <p id="mailTestHint"></p><p role="status" id="mailTestResult"></p>
+    <form id="mailPrefs">
+      <fieldset><legend>Verwaltung</legend>
+        <label>Empfängeradresse<input name="adminRecipient" type="email" maxlength="254" aria-describedby="recipientDefault"></label><small id="recipientDefault"></small>
+        <label class="mailToggle"><input name="new" type="checkbox"> Neue Anfragen</label>
+        <label class="mailToggle"><input name="revision" type="checkbox"> Änderungswünsche</label>
+        <label>Wann möchtest du benachrichtigt werden?<select name="adminCadence">
+          <option value="immediate">Sofort je Anlass</option><option value="hourly">Stündliche Zusammenfassung</option><option value="daily">Täglich ab 08:00 Uhr</option>
+        </select></label>
+      </fieldset>
+      <fieldset><legend>Antragstellende</legend>
+        <label class="mailToggle"><input name="receipt" type="checkbox"> Eingangsbestätigung sofort senden</label>
+        <label class="mailToggle"><input name="decision" type="checkbox"> Entscheidungen zu Anfragen und Änderungen</label>
+        <label class="mailToggle"><input name="cancel" type="checkbox"> Stornierungen</label>
+        <label>Entscheidungen und Stornierungen versenden<select name="applicantCadence">
+          <option value="immediate">Sofort</option><option value="hourly">Stündliche Zusammenfassung</option><option value="daily">Täglich ab 08:00 Uhr</option>
+        </select></label>
+        <label class="mailToggle"><input name="afterGroup" type="checkbox"> Bei Sammelanfragen warten, bis über alle Positionen entschieden wurde</label>
+        <small>Der persönliche Link zeigt jede Entscheidung sofort. Wenn du alle drei Anlässe ausschaltest, entfällt das E-Mail-Feld im Anfrageformular.</small>
+      </fieldset>
+      <fieldset><legend>Antworten</legend>
+        <label>Antwortadresse<input name="replyTo" type="email" maxlength="254" placeholder="juh.fuhrpark@gmail.com"></label>
+        <small>Ohne eigene Antwortadresse gehen Antworten an das Absenderkonto.</small>
+      </fieldset>
+      <p>Zusammenfassungen enthalten nur neue Meldungen. Für den Versand gilt die Ortszeit in Würzburg.</p>
+      <button type="submit" id="saveMailPrefs" disabled>Einstellungen speichern</button>
+      <p id="mailSaveResult" role="status"></p>
+    </form>
   </div>
 </section>
 <section id="settings" class="hidden"><h1>Einstellungen</h1><p>Kalenderverbindung und Google-Zugangsdaten verwalten. <a href="#mail">Zum E-Mail-Versand</a></p><div class="card" style="max-width:850px"><h2>Google Kalender</h2><span class="pill" id="googleState">Verbindung wird geprüft …</span><p id="connectionDetail" role="status">Der Verbindungsstatus wird geladen.</p><p id="configState">Zielkalender: juh.fuhrpark@gmail.com</p><p>Nach der Verbindung werden freigegebene Anfragen automatisch in Google eingetragen. Änderungen aktualisieren den Termin; Stornierungen entfernen den von dieser Anwendung erstellten Termin. Bei Fehlern bleibt der Kalenderabgleich sichtbar ausstehend. Erneutes Speichern wiederholt den Abgleich.</p><label>Google OAuth-Client importieren (JSON, Typ Webanwendung)<input type="file" accept="application/json,.json" onchange="importClient(this)"></label><button id="connectGoogle" style="margin-top:15px" onclick="connectGoogle()" disabled>Mit Google verbinden</button> <button id="checkGoogle" class="secondary" onclick="checkGoogle()" disabled>Verbindung prüfen</button><section id="clientMigration" hidden aria-labelledby="migrationTitle">
@@ -132,6 +161,19 @@ function applyState(state){
   const mailStatus=state.mail.error?'Versandfehler':state.mail.enabled?'Versand aktiviert':'Google-Freigabe ausstehend';
   $('dashboardMailState').textContent=mailStatus;
   $('mailState').textContent=mailStatus+'. '+(state.mail.pending?'Wartende Nachrichten: '+state.mail.pending+'.':'Keine Nachrichten in der Warteschlange.')+(state.mail.error?' Letzter Fehler: '+state.mail.error:'');
+  const prefsForm=$('mailPrefs');
+  if (prefsForm.dataset.dirty!=='true') {
+    for (const [key,value] of Object.entries(state.mail.preferences)) {
+      const field=prefsForm.elements.namedItem(key);
+      if (field.type==='checkbox') field.checked=value;
+      else field.value=value;
+    }
+  }
+  $('saveMailPrefs').disabled=false;
+  $('mailTest').disabled=!state.mail.enabled;
+  prefsForm.elements.adminRecipient.placeholder=state.mail.adminAddress;
+  $('recipientDefault').textContent='Ohne Eintrag gehen Verwaltungsmails an '+state.mail.adminAddress+'.';
+  $('mailTestHint').textContent='Die Testmail geht an dein Verwaltungskonto '+state.mail.adminAddress+'.';
   $('mailRetry').hidden=!state.mail.error;
   const check=state.calendarCheck||{status:'unchecked',message:'Kalenderzugriff noch nicht geprüft.'};
   $('googleState').textContent=check.status==='ok'?'Kalenderzugriff geprüft · '+state.calendar:check.status==='error'?'Kalenderzugriff fehlgeschlagen':state.connected?'Google autorisiert · Zugriff ungeprüft':state.configured?'OAuth eingerichtet · Anmeldung ausstehend':'Google-Einrichtung ausstehend';
@@ -266,6 +308,30 @@ async function checkGoogle(){
   catch(e){$('connectionDetail').textContent=e.message;toast(e.message)}
   finally{$('checkGoogle').disabled=!connection?.connected}
 }
+$('mailPrefs').oninput=()=>{$('mailPrefs').dataset.dirty='true';$('mailSaveResult').textContent='Ungespeicherte Änderungen.'};
+$('mailPrefs').onsubmit=async event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  const prefs={};
+  for (const field of form.elements) {
+    if (field.name) prefs[field.name]=field.type==='checkbox'?field.checked:field.value.trim();
+  }
+  $('saveMailPrefs').disabled=true;
+  try {
+    const state=await call('/api/mail/preferences',prefs);
+    form.dataset.dirty='false';
+    applyState(state);
+    $('mailSaveResult').textContent='E-Mail-Einstellungen gespeichert.';
+  } catch(error){$('mailSaveResult').textContent=error.message}
+  finally{$('saveMailPrefs').disabled=false}
+};
+$('mailTest').onclick=async()=>{
+  $('mailTest').disabled=true;
+  $('mailTestResult').textContent='Testmail wird versendet …';
+  try{await call('/api/mail/test',{});$('mailTestResult').textContent='Google hat die Testmail zum Versand angenommen.'}
+  catch(error){$('mailTestResult').textContent=error.message}
+  finally{$('mailTest').disabled=!connection?.mail.enabled}
+};
 $('mailConnect').onclick=async()=>{
   try {location.href=(await call('/api/mail/connect',{})).url} catch(error){toast(error.message)}
 };

@@ -367,7 +367,12 @@ async function submitRequest(db,input) {
   const slots=input.slots ?? [{start:input.start,end:input.end,vehicleIds:[input.vehicleId]}];
   if (!Array.isArray(slots) || !slots.length) throw Error('Bitte einen Termin hinzufügen.');
   const notifyEmail=input.notifyEmail ? recipientAddress(input.notifyEmail) : '';
-  if (notifyEmail && !await setting(db,'mailTokens')) throw Error('E-Mail-Versand ist noch nicht eingerichtet. Bitte ohne E-Mail-Adresse absenden.');
+  let notifyKinds;
+  if (notifyEmail) {
+    const {options,enabled}=await publicMailOptions(db);
+    notifyKinds=Object.fromEntries(Object.keys(options).map(key=>[key,options[key] && (!input.notifyKinds || input.notifyKinds[key]===true)]));
+    if (!enabled || !Object.values(notifyKinds).some(Boolean)) throw Error('Die E-Mail-Einstellungen haben sich geändert. Bitte lade das Formular neu oder sende die Anfrage ohne E-Mail-Adresse.');
+  }
   const clientKey=input.requestKey ?? random();
   if (typeof clientKey!=='string' || !/^[a-f0-9]{32}$/.test(clientKey)) throw Error('Bitte die Seite neu laden.');
   const token=await digest(JSON.stringify([clientKey,input.name,input.purpose,slots]));
@@ -390,7 +395,7 @@ async function submitRequest(db,input) {
       const name=fleetNames.get(vehicleId);
       if (!name) throw Error('Ein ausgewähltes Fahrzeug ist nicht mehr verfügbar. Bitte lade die Seite neu.');
       const details=bookingDetails({id:vehicleId,name},{name:input.name,purpose:input.purpose,start:slot.start,end:slot.end});
-      rows.push({...details,id:random(),eventKey:random(),requestGroup:group,reference,...(notifyEmail?{notifyEmail,notifyStatusToken:token}:{}),status:'Offen',syncState:'none'});
+      rows.push({...details,id:random(),eventKey:random(),requestGroup:group,reference,...(notifyEmail?{notifyEmail,notifyKinds,notifyStatusToken:token}:{}),status:'Offen',syncState:'none'});
     }
   }
   const [result]=await db.batch([db.prepare(`WITH pending AS (SELECT value AS row FROM json_each(?))
@@ -431,7 +436,7 @@ export default {async fetch(request,env,ctx) {
   const submit = request.method === 'POST' && path === '/api/requests';
   const redirect=url.origin+'/oauth/callback';
   const flush=async()=>{
-    const task=dispatchMail(db,env,url.origin).catch(()=>{});
+    const task=dispatchMail(db,env).catch(()=>{});
     if (ctx?.waitUntil) ctx.waitUntil(task);
     else await task;
   };
@@ -440,14 +445,19 @@ export default {async fetch(request,env,ctx) {
       const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (Object.hasOwn(legalPages,path)) return html(legalPages[path]);
       if (path==='/' || path==='/status') {
-        const mailEnabled=await db.prepare("SELECT 1 FROM settings WHERE name='mailTokens'").first();
-        const help=mailEnabled
-          ? 'Wenn du deine Adresse angibst, erhältst du die Eingangsbestätigung und die Entscheidung per E-Mail. Deinen persönlichen Bearbeitungslink bekommst du auch ohne E-Mail-Adresse. Deine Einwilligung kannst du über den Datenschutzkontakt widerrufen.'
-          : 'E-Mail-Benachrichtigungen sind zurzeit deaktiviert. Nach dem Absenden erhältst du deinen persönlichen Bearbeitungslink.';
-        return html(publicPage.replace('{{emailDisabled}}',mailEnabled?'':'disabled').replace('{{emailHelp}}',help));
+        const {options,enabled}=await publicMailOptions(db);
+        const labels={receipt:'Eingangsbestätigungen',decision:'Entscheidungen',cancel:'Stornierungen'};
+        const topics=Object.keys(options).filter(key=>options[key]).map(key=>labels[key]);
+        const help='Mit deiner Adresse erhältst du '+new Intl.ListFormat('de').format(topics)+' per E-Mail. Den persönlichen Bearbeitungslink bekommst du auch ohne Adresse. Deine Einwilligung kannst du über den Datenschutzkontakt widerrufen.';
+        return html(publicPage.replace('{{emailHidden}}',enabled?'':'hidden')
+          .replace('{{emailDisabled}}',enabled?'':'disabled').replace('{{emailKinds}}',JSON.stringify(options)).replace('{{emailHelp}}',help));
+
       }
       if (path==='/api/status') return await requestStatus(db,request.headers.get('X-Request-Status'));
-      if (path==='/api/request-window') return json({...bookingWindow(),mailEnabled:!!await setting(db,'mailTokens')});
+      if (path==='/api/request-window') {
+        await flush();
+        return json({...bookingWindow(),mailEnabled:(await publicMailOptions(db)).enabled});
+      }
       if (path==='/api/vehicles') return json(await fleet(db));
       if (path==='/verwaltung' || path==='/verwaltung/') {
         if (!user) return new Response(null,{status:302,headers:{...headers,Location:'/signin-with-chatgpt?return_to=%2Fverwaltung'}});
@@ -461,7 +471,7 @@ export default {async fetch(request,env,ctx) {
       const {results}=await db.prepare('SELECT data,version FROM requests ORDER BY rowid DESC').all();
       const pending=await setting(db,'oauthMigration');
       const migration=pending?{id:pending.id,calendarReady:!!pending.tokens,mailReady:!!pending.mailTokens}:null;
-      return json({migration,mail:await mailState(db),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
+      return json({migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
     if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month')));
@@ -502,9 +512,24 @@ export default {async fetch(request,env,ctx) {
     if (raw.length>100000) return json({error:'Datei zu groß.'},413);
     const input=JSON.parse(raw);
     if (revise) {const response=await propose(db,await grantFor(db,request.headers.get('X-Request-Status')),input);if(response.ok) await flush();return response}
+    if (path==='/api/mail/preferences') {
+      const prefs=validateMailPreferences(input);
+      const value=JSON.stringify(prefs);
+      await db.batch([
+        db.prepare("INSERT INTO settings(name,value) VALUES('mailPreferences',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value").bind(value),
+        db.prepare("DELETE FROM mail_queue WHERE json_extract(?,'$.' || kind)=0").bind(value)
+      ]);
+      await flush();
+      return await state();
+    }
+    if (path==='/api/mail/test') {
+      const prefs=await mailPreferences(db);
+      await sendMail(db,adminEmail,prefs.replyTo,'Fuhrpark · Testmail',['Der Mailversand aus deiner Fuhrparkverwaltung funktioniert.',mailOrigin+'/verwaltung#mail']);
+      return json({sent:true});
+    }
     if (path==='/api/mail/retry') {
       await db.prepare('UPDATE mail_queue SET ready=0 WHERE last_error IS NOT NULL AND ready>unixepoch() AND attempts>0').run();
-      await dispatchMail(db,env,url.origin);
+      await dispatchMail(db,env);
       return await state();
     }
     if (path==='/api/requests/delete') {
