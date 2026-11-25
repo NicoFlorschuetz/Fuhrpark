@@ -452,7 +452,8 @@ async function submitRequest(db,input) {
   if (await exists()) return json(receipt);
   const inventory=await fleet(db,true);
   const names=new Map(inventory.filter(v=>!v.workshop).map(v=>[v.id,v.name]));
-  const types=new Set(inventory.map(v=>v.type));
+  const totals=new Map();
+  for (const vehicle of inventory) totals.set(vehicle.type,(totals.get(vehicle.type) || 0)+1);
   const rows=[],seen=new Set();
   for (const slot of slots) {
     if (!slot) throw Error('Bitte den Termin prüfen.');
@@ -461,8 +462,12 @@ async function submitRequest(db,input) {
     if (!Array.isArray(items) || !items.length) throw Error('Bitte mindestens einen Fahrzeugtyp auswählen.');
     for (const item of items) {
       const typed=slot.demands!==undefined;
-      if (typed && (!types.has(item.type) || !Number.isInteger(item.count) || item.count<1 || item.count>20))
-        throw Error('Bitte einen hinterlegten Fahrzeugtyp und eine Anzahl von 1 bis 20 wählen.');
+      if (typed) {
+        const total=totals.get(item?.type);
+        if (!total) throw Error('Dieser Fahrzeugtyp ist nicht mehr angelegt. Bitte lade das Formular neu.');
+        if (!Number.isInteger(item.count) || item.count<1 || item.count>total)
+          throw Error('Für '+item.type+' kannst du pro Termin höchstens '+total+' anfragen.');
+      }
       if (!typed && !names.has(item.id)) throw Error('Ein ausgewähltes Fahrzeug ist nicht mehr verfügbar.');
       const key=JSON.stringify([typed,item.type || item.id,slot.start,slot.end]);
       if (seen.has(key)) throw Error('Doppelter Eintrag für denselben Zeitraum. Bitte die Anzahl im Termin anpassen.');
@@ -479,8 +484,11 @@ async function submitRequest(db,input) {
   const [result]=await db.batch([db.prepare(`WITH pending AS (SELECT value AS row FROM json_each(?))
     INSERT INTO requests(id,data)
     SELECT json_extract(row,'$.id'),row FROM pending
-    WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE NOT EXISTS
-      (SELECT 1 FROM vehicles WHERE (workshop=0 AND id=json_extract(p.row,'$.vehicleId')) OR type=json_extract(p.row,'$.requestedType')))
+    WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE
+      CASE WHEN json_extract(p.row,'$.requestedType') IS NULL THEN NOT EXISTS
+        (SELECT 1 FROM vehicles WHERE workshop=0 AND id=json_extract(p.row,'$.vehicleId'))
+      ELSE json_extract(p.row,'$.quantity') >
+        (SELECT count(*) FROM vehicles WHERE type=json_extract(p.row,'$.requestedType')) END)
     AND NOT EXISTS (SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=?)`)
     .bind(JSON.stringify(rows),group),
     db.prepare("INSERT OR IGNORE INTO request_edit_links(token_hash,group_id) SELECT ?,? WHERE EXISTS (SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=?)").bind(await digest(editKey),group,group)
@@ -537,8 +545,8 @@ export default {async fetch(request,env,ctx) {
         return json({...bookingWindow(),mailEnabled:(await publicMailOptions(db)).enabled});
       }
       if (path==='/api/vehicle-types') {
-        const {results}=await db.prepare('SELECT DISTINCT type FROM vehicles ORDER BY type').all();
-        return json(results.map(v=>v.type));
+        const {results}=await db.prepare('SELECT type,count(*) AS total FROM vehicles GROUP BY type ORDER BY type').all();
+        return json(url.searchParams.get('counts')==='1'?results:results.map(v=>v.type));
       }
       if (path==='/api/vehicles') return json(await fleet(db));
       if (path==='/verwaltung' || path==='/verwaltung/') {

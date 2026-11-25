@@ -102,11 +102,11 @@
       slot.innerHTML = '<legend></legend><div class="period"><label>Von <input name="start" type="datetime-local" required></label><label>Bis <input name="end" type="datetime-local" required></label></div><div class="vehicleFields"><strong>Fahrzeugtyp und Anzahl</strong><div class="choices"></div></div><button type="button" class="secondary">Termin entfernen</button>';
       slot.querySelector('[name=start]').min=windowDates.first+'T00:00';
       slot.querySelector('[name=start]').max=windowDates.last+'T23:59';
-      for (const type of types) {
+      for (const {type,total} of types) {
         const label=document.createElement('label'),count=document.createElement('select');
         count.dataset.type=type;
         count.setAttribute('aria-label','Anzahl '+type);
-        for (let n=0;n<=20;n++) count.add(new Option(String(n),String(n)));
+        for (let n=0;n<=total;n++) count.add(new Option(String(n),String(n)));
         count.value=String(copyFrom?.get(type) || 0);
         label.append(type,count);
         slot.querySelector('.choices').append(label);
@@ -123,7 +123,7 @@
 
     async function loadVehicles() {
       try {
-        const [response,dates]=await Promise.all([fetch('/api/vehicle-types'),fetch('/api/request-window')]);
+        const [response,dates]=await Promise.all([fetch('/api/vehicle-types?counts=1'),fetch('/api/request-window')]);
         if (!response.ok || !dates.ok) throw Error();
         windowDates=await dates.json();
 
