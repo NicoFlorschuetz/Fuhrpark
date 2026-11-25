@@ -18,7 +18,7 @@ th{font-size:.85rem;background:#edf4f4;color:#3b5761}th,td{padding:.8rem;border-
 .group-date{padding:.6rem .8rem;background:var(--wash);border-radius:.5rem;margin:.4rem 0}
 .group-date h3{font-size:1rem;margin:.25rem 0}.group-vehicle{display:grid;grid-template-columns:minmax(10rem,1fr) minmax(8rem,1fr) auto;align-items:center;gap:.6rem;padding:.4rem 0}
 .group-vehicle+.group-vehicle{border-top:1px solid var(--line)}
-button[data-delete]{color:#9e3940}
+button[data-delete],button[data-delete-group]{color:#9e3940}
 .pill{display:inline-block;padding:.25rem .65rem;border-radius:2rem;background:#faeac7;color:#725514;font-weight:650;font-size:.85rem}.ok{background:#daf2e5;color:#245b40}.no{background:#f5e4e3;color:#7e3632}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.full{grid-column:1/-1}
 label{display:grid;gap:.3rem;font-size:.94rem;font-weight:600}
@@ -42,7 +42,7 @@ dialog::backdrop{background:#0b293a88}
 .collision{background:#ffeded;color:#822628;border-inline-start:4px solid #ab3343}#conflicts{white-space:pre-line}#mailPrefs fieldset{border:1px solid var(--line);border-radius:.7rem;padding:1rem;margin:1.25rem 0;min-width:0}
 #mailPrefs legend{font-weight:700;color:var(--strong);padding:0 .4rem}#mailPrefs label{display:grid;gap:.3rem;margin:.65rem 0}
 #mailPrefs .mailToggle{display:flex;align-items:center;gap:.6rem}#mailPrefs .mailToggle input{width:auto;margin:0}
-#mailTestResult:empty,#mailSaveResult:empty{display:none}</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section><section id="dashboard"><div class="row"><div><h1>Übersicht</h1></div></div><div class="stats" id="stats"></div><p><a href="#mail">E-Mail-Benachrichtigungen</a> · <span id="dashboardMailState">Versandstatus wird geladen …</span></p><div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></section><section id="calendar" class="hidden">
+#groupDeleteStatus:empty,#mailTestResult:empty,#mailSaveResult:empty{display:none}</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section><section id="dashboard"><div class="row"><div><h1>Übersicht</h1></div></div><div class="stats" id="stats"></div><p><a href="#mail">E-Mail-Benachrichtigungen</a> · <span id="dashboardMailState">Versandstatus wird geladen …</span></p><div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></section><section id="calendar" class="hidden">
   <h1>Kalenderübersicht</h1>
   <div class="card">
     <div class="toolbar">
@@ -247,7 +247,7 @@ function groupRequest(group) {
   const status=[...counts].map(([label,n])=>n+' '+esc(label.toLowerCase())).join(' · ');
   const summary=`<tr><td><b>Sammelanfrage</b><small>${esc(row.purpose)}</small><small>${esc(row.reference)}</small></td>
     <td>${dates.length} ${dates.length===1?'Termin':'Termine'} · ${group.length} Fahrzeugpositionen<small>Ab ${fmt(dates[0].start)}</small></td>
-    <td>${esc(row.name)}</td><td>${status}</td><td><button type="button" class="link" data-group="${esc(key)}" aria-expanded="${expanded}">${expanded?'Termine ausblenden':'Termine anzeigen'}</button></td></tr>`;
+    <td>${esc(row.name)}</td><td>${status}</td><td><button type="button" class="link" data-group="${esc(key)}" aria-expanded="${expanded}">${expanded?'Termine ausblenden':'Termine anzeigen'}</button><button type="button" class="link" data-delete-group="${esc(key)}">Sammelanfrage löschen</button></td></tr>`;
   if (!expanded) return summary;
   const sections=dates.map(({start,end,rows})=>`<section class="group-date"><h3>${fmt(start)} bis ${fmt(end)}</h3>
     ${[...rows].sort((a,b)=>String(a.requestedType||a.vehicle).localeCompare(String(b.requestedType||b.vehicle)) || (a.position||1)-(b.position||1)).map(r=>{
@@ -261,12 +261,41 @@ function groupRequest(group) {
 $('requests').addEventListener('click',event=>{
   const button=event.target.closest('button');
   if (!button) return;
+  if (busy) return;
+  if (button.dataset.deleteGroup) {void removeGroup(button.dataset.deleteGroup);return}
   if (button.dataset.id) {edit(button.dataset.id);return}
   const key=button.dataset.group;
   if (expandedGroups.has(key)) expandedGroups.delete(key); else expandedGroups.add(key);
   render();
   $('requests').querySelector('[data-group="'+CSS.escape(key)+'"]')?.focus();
 });
+async function removeGroup(key) {
+  const group=data.filter(row=>row.requestGroup===key);
+  if (busy || !group.length) return;
+  const dates=groupDates(group).length;
+  const description=dates+' '+(dates===1?'Termin':'Termine')+' und '+group.length+' Fahrzeugpositionen';
+  if (!confirm('Sammelanfrage '+(group[0].reference || '')+' mit '+description+' endgültig löschen? Zugehörige Google-Kalendertermine werden ebenfalls gelöscht.')) return;
+  const positions=group.map(({id,version})=>({id,version}));
+  busy=true;
+  const message=$('groupDeleteStatus');
+  let complete=false;
+  try {
+    let remaining=group.length;
+    while (remaining>0) {
+      message.textContent='Sammelanfrage wird gelöscht. Noch '+remaining+' Position(en).';
+      ({remaining}=await call('/api/requests/delete-group',{groupId:key,positions}));
+    }
+    complete=true;
+    expandedGroups.delete(key);
+    message.textContent='Sammelanfrage gelöscht.';
+  } catch(error) {
+    message.textContent='Löschen unterbrochen. '+error.message+' Verbleibende Positionen können erneut gelöscht werden.';
+  } finally {
+    try {applyState(await call('/api/bootstrap'))}
+    catch {message.textContent+=(complete?'':' Der aktuelle Stand ist unklar.')+' Bitte lade die Übersicht neu.'}
+    busy=false;
+  }
+}
 function edit(id){current=id;let r=data.find(x=>x.id===id);setupRevision(r);fields('editfields',{...r,...r.proposal});$('conflicts').textContent=overlaps(r).length?'Achtung: Für dieses Fahrzeug besteht eine Überschneidung mit einer freigegebenen Reservierung.':'Keine Überschneidung mit freigegebenen Reservierungen. Zeiten: Europe/Berlin.';$('calendarActions').classList.toggle('hidden',r.status!=='Freigegeben');$('syncDetail').textContent=r.syncState==='synced'?'Mit Google synchronisiert.':r.syncState==='pending'?'Kalenderabgleich ausstehend: '+(r.syncError||'Bitte erneut speichern.'):'Noch kein Google-Abgleich. Demo-Export optional.';$('detail').showModal();startHold()}let backend=false, csrf='', busy=false;
 async function call(path,body){const res=await fetch(path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body===undefined?undefined:JSON.stringify(body)});const result=await res.json();if(!res.ok)throw Error(result.error||'Serverfehler');return result}
 function applyState(state){

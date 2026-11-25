@@ -19,6 +19,7 @@ test('A group expands into dates with independent vehicle checks and decisions',
     {...base,id:'d',requestedType:'GW',vehicle:'GW angefragt',start:'2026-12-02T10:00',end:'2026-12-02T21:00'},
     {...base,id:'e',requestGroup:undefined}
   ];
+  ctx.rows.forEach(r=>r.version=1);
   const calls=[];
   ctx.lookup=async(path,{requestId,start,end})=>{
     calls.push({requestId,start,end});
@@ -49,4 +50,22 @@ test('A group expands into dates with independent vehicle checks and decisions',
   assert.match(view.innerHTML,/1 freigegeben/);
   assert.match(view.innerHTML,/3 offen/);
   assert.doesNotMatch(view.innerHTML,/data-id="e"/);
+  assert.match(view.innerHTML,/data-delete-group="group">Sammelanfrage löschen/);
+  const deletions=[];
+  ctx.confirm=message=>{assert.match(message,/2 Termine und 4 Fahrzeugpositionen/);return false};
+  ctx.remove=async(path,input)=>{
+    if (path==='/api/bootstrap') return {};
+    assert.equal(path,'/api/requests/delete-group');
+    assert.equal(input.groupId,'group');
+    assert.equal([...input.positions].map(p=>p.id).join(','),'a,b,c,d');
+    deletions.push(input);
+    return {remaining:deletions.length===1?1:0};
+  };
+  vm.runInContext('call=remove;applyState=()=>{}',ctx);
+  await vm.runInContext('removeGroup("group")',ctx);
+  assert.equal(deletions.length,0);
+  ctx.confirm=()=>true;
+  await vm.runInContext('removeGroup("group")',ctx);
+  assert.equal(deletions.length,2);
+  assert.equal(doc.getElementById('groupDeleteStatus').textContent,'Sammelanfrage gelöscht.');
 });

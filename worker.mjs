@@ -408,29 +408,49 @@ async function propose(db,grant,input) {
   if (!saved.meta.changes) throw Error('Die Anfrage wurde inzwischen geändert. Bitte erneut öffnen.');
   return json({ok:true});
 }
-async function deleteRequest(db,id,version) {
+async function deleteRequest(db,id,version,groupId) {
   const entry=await db.prepare('SELECT data,version FROM requests WHERE id=?').bind(id).first();
   if (!entry) return;
   if (entry.version!==version) throw Error('Anfrage wurde inzwischen geändert. Bitte neu öffnen.');
   const row=JSON.parse(entry.data);
+  if (groupId && row.requestGroup!==groupId) throw Error('Die Position gehört nicht zu dieser Sammelanfrage.');
   if (row.lockUntil>Date.now()) throw Error('Kalenderabgleich läuft. Bitte anschließend erneut versuchen.');
   const locked=await db.prepare("UPDATE requests SET data=json_set(data,'$.lockUntil',?),version=version+1 WHERE id=? AND version=?")
     .bind(Date.now()+180000,id,version).run();
   if (!locked.meta.changes) throw Error('Anfrage wurde inzwischen geändert.');
   try {
-    if (row.googleEventId || (row.syncState==='pending' && await setting(db,'tokens'))) {
+    if (row.googleEventId || row.syncState==='pending') {
       try {await eventAPI(await access(db),'/'+encodeURIComponent(row.googleEventId || row.eventKey),'DELETE')}
       catch(error){if (![404,410].includes(error.status)) throw error}
     }
-    await db.batch([
+    const cleanup=[
       db.prepare('DELETE FROM requests WHERE id=? AND version=?').bind(id,version+1),
-      db.prepare('DELETE FROM edit_holds WHERE request_id=?').bind(id),
-      db.prepare('DELETE FROM request_edit_links WHERE request_id=?').bind(id)
-    ]);
+      ...['edit_holds','mail_queue','request_edit_links'].map(table=>db.prepare(
+        'DELETE FROM '+table+' WHERE request_id=? AND NOT EXISTS (SELECT 1 FROM requests WHERE id=?)').bind(id,id))
+    ];
+    if (row.requestGroup) {
+      for (const table of ['request_edit_links','mail_queue']) cleanup.push(db.prepare(
+        "DELETE FROM "+table+" WHERE group_id=? AND NOT EXISTS (SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=?)")
+        .bind(row.requestGroup,row.requestGroup));
+    }
+    const [removed]=await db.batch(cleanup);
+    if (!removed.meta.changes) throw Error('Anfrage wurde inzwischen geändert.');
   } catch(error) {
     await db.prepare("UPDATE requests SET data=json_remove(data,'$.lockUntil') WHERE id=? AND version=?").bind(id,version+1).run();
     throw Error('Anfrage konnte nicht gelöscht werden. '+error.message+' Bitte erneut öffnen.');
   }
+}
+
+async function deleteRequestGroup(db,{groupId,positions}) {
+  if (typeof groupId!=='string' || !groupId || !Array.isArray(positions) || !positions.length || positions.length>250)
+    throw Error('Bitte die Sammelanfrage erneut öffnen.');
+  const confirmed=new Map(positions.map(p=>[p.id,p.version]));
+  const {results}=await db.prepare("SELECT id,version FROM requests WHERE json_extract(data,'$.requestGroup')=? ORDER BY id").bind(groupId).all();
+  if (results.some(r=>confirmed.get(r.id)!==r.version)) throw Error('Die Sammelanfrage wurde inzwischen geändert. Bitte erneut prüfen.');
+  // Bound each worker invocation, including Google requests for synced positions.
+  const batch=results.slice(0,4);
+  for (const row of batch) await deleteRequest(db,row.id,row.version,groupId);
+  return {remaining:results.length-batch.length};
 }
 
 async function submitRequest(db,input) {
@@ -624,6 +644,7 @@ export default {async fetch(request,env,ctx) {
       await dispatchMail(db,env);
       return await state();
     }
+    if (path==='/api/requests/delete-group') return json(await deleteRequestGroup(db,input));
     if (path==='/api/requests/delete') {
       await deleteRequest(db,input.id,input.version);
       return await state();
