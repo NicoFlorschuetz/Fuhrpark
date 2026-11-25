@@ -150,14 +150,16 @@ async function suggestions(db,input) {
   if (!record) throw Error('Die Anfrage existiert nicht mehr.');
   const row=JSON.parse(record.data);
   const type=row.proposal?.requestedType || row.requestedType;
-  if (!vehicleTypes.includes(type) || instant(input.end)<=instant(input.start)) throw Error('Bitte Fahrzeugtyp und Zeitraum prüfen.');
-  const candidates=await db.prepare('SELECT id,name FROM vehicles WHERE type=? ORDER BY name COLLATE NOCASE').bind(type).all();
+  if ((type && !vehicleTypes.includes(type)) || instant(input.end)<=instant(input.start)) throw Error('Bitte Fahrzeugtyp und Zeitraum prüfen.');
+  const candidates=type
+    ? (await db.prepare('SELECT id,name FROM vehicles WHERE type=? ORDER BY name COLLATE NOCASE').bind(type).all()).results
+    : await fleet(db,true);
   const occupied=await conflictQuery(db,input.token || '',input.requestId,input.start,input.end,Date.now()).all();
   const events=await googleEventsForPeriod(db,input.start,input.end);
-  return candidates.results.map(vehicle=>{
+  return candidates.map(vehicle=>{
     const local=occupied.results.find(item=>item.vehicle===vehicle.id);
     const event=matchingGoogleEvent(events,{vehicle:vehicle.name,vehicleId:vehicle.id,eventKey:row.eventKey});
-    return {...vehicle,reason:local?conflictLabel(local):event?'Google-Kalendertermin · '+(event.summary || 'Ohne Titel'):''};
+    return {id:vehicle.id,name:vehicle.name,reason:local?conflictLabel(local):event?'Google-Kalendertermin · '+(event.summary || 'Ohne Titel'):''};
   });
 }
 

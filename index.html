@@ -141,9 +141,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{location.hash=
 });
 function vehicleKey(row){return row.vehicleId||row.vehicle}
 function fields(where,r){
-  const selected=r.requestedType?r.vehicleId:vehicleKey(r);
-  const choices=r.requestedType?[{id:'',name:'Noch nicht zugeteilt'},...vehicles.filter(v=>v.type===r.requestedType)]:vehicles.some(v=>v.id===selected)?vehicles:[...vehicles,{id:selected,name:r.vehicle}];
-  $(where).innerHTML=`<label>Fahrzeug<select name="vehicleId">${choices.map(v=>`<option data-name="${esc(v.name)}" value="${esc(v.id)}" ${v.id===selected?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label><label>Anlass<input name="purpose" required maxlength="150" placeholder="z. B. Sanitätsdienst" value="${esc(r.purpose||'')}"></label><label>Beginn<input name="start" type="datetime-local" required value="${esc(r.start)}"></label><label>Ende<input name="end" type="datetime-local" required value="${esc(r.end)}"></label><label>Name<input name="name" required maxlength="100" value="${esc(r.name||'')}"></label><label class="full">Einsatzort<input name="location" maxlength="200" value="${esc(r.location||'')}"></label><label class="full">Hinweise<textarea name="notes" rows="3" maxlength="2000">${esc(r.notes||'')}</textarea></label><label class="full">Interner Vermerk / Ablehnungsgrund<textarea name="admin" rows="2">${esc(r.admin||'')}</textarea></label>`}
+  $(where).innerHTML=`<label>Fahrzeug<select name="vehicleId" disabled><option value="">Verfügbarkeit wird geprüft …</option></select></label><label>Anlass<input name="purpose" required maxlength="150" placeholder="z. B. Sanitätsdienst" value="${esc(r.purpose||'')}"></label><label>Beginn<input name="start" type="datetime-local" required value="${esc(r.start)}"></label><label>Ende<input name="end" type="datetime-local" required value="${esc(r.end)}"></label><label>Name<input name="name" required maxlength="100" value="${esc(r.name||'')}"></label><label class="full">Einsatzort<input name="location" maxlength="200" value="${esc(r.location||'')}"></label><label class="full">Hinweise<textarea name="notes" rows="3" maxlength="2000">${esc(r.notes||'')}</textarea></label><label class="full">Interner Vermerk / Ablehnungsgrund<textarea name="admin" rows="2">${esc(r.admin||'')}</textarea></label>`}
 let listSuggestions = new Map();
 
 function openType(row) {
@@ -294,10 +292,16 @@ function refreshHold() {
   const session=editSession;
   if (!session) return;
   const form=$('editform').elements;
-  const input={token:session.token,requestId:current,vehicleId:form.vehicleId.value,start:form.start.value,end:form.end.value};
+  const input={token:session.token,requestId:current,vehicleId:session.selectedId,start:form.start.value,end:form.end.value};
   const revision=++session.revision;
   const valid=input.start && input.end && input.start<input.end;
   $('approve').disabled=true;
+  const select=form.vehicleId;
+  function resetSelect(label) {
+    select.replaceChildren(new Option(label,''));
+    select.disabled=true;
+  }
+  resetSelect(valid?'Verfügbarkeit wird geprüft …':'Bitte Zeitraum wählen');
   if (!$('suggestions').hidden) $('vehicleSuggestions').textContent=valid?'Verfügbarkeit wird geprüft …':'Bitte den Zeitraum prüfen.';
   $('conflicts').textContent=valid?'Verfügbarkeit wird geprüft …':'Bitte einen gültigen Zeitraum wählen.';
   holdQueue=holdQueue.then(async()=>{
@@ -305,29 +309,31 @@ function refreshHold() {
     const result=await call('/api/edit-hold',valid && input.vehicleId?input:{token:session.token,release:true});
     if (session!==editSession || revision!==session.revision || !valid) return;
     const reasons=new Map((result.blocked || []).map(row=>[row.vehicle,row.reason]));
-    if (!$('suggestions').hidden) {
-      const items=await call('/api/vehicle-suggestions',input);
-      if (session!==editSession || revision!==session.revision) return;
-      for (const item of items) if (item.reason) reasons.set(item.id,item.reason);
-      showSuggestions(items,input);
+    const items=await call('/api/vehicle-suggestions',input);
+    if (session!==editSession || revision!==session.revision) return;
+    for (const item of items) {
+      item.reason=item.reason || reasons.get(item.id) || '';
+      if (item.id===input.vehicleId && !result.held && !item.reason) item.reason='Fahrzeug inzwischen nicht verfügbar';
     }
-    for (const option of form.vehicleId.options) {
-      const reason=reasons.get(option.value);
-      option.disabled=Boolean(reason);
-      option.textContent=option.dataset.name+(reason?' · Geblockt ('+reason+')':option.value===input.vehicleId && result.held?' · In Bearbeitung':'');
-    }
-    if (!input.vehicleId) {
-      $('conflicts').textContent='Wähle für die Freigabe ein verfügbares Fahrzeug.';
-      $('conflicts').classList.remove('collision');
+    const free=items.filter(item=>!item.reason);
+    const selected=free.some(v=>v.id===input.vehicleId)?input.vehicleId:'';
+    session.selectedId=selected;
+    resetSelect(free.length?'Fahrzeug wählen':'Kein Fahrzeug im Zeitraum frei');
+    for (const vehicle of free) select.add(new Option(vehicle.name,vehicle.id));
+    select.value=selected;
+    select.disabled=!free.length;
+    if (!$('suggestions').hidden) showSuggestions(items,input);
+    if (!selected) {
+      $('conflicts').textContent=free.length?'Wähle für die Freigabe ein verfügbares Fahrzeug.':'Für diesen Zeitraum ist kein passendes Fahrzeug frei.';
+      $('conflicts').classList.toggle('collision',!free.length);
+      if (input.vehicleId) await call('/api/edit-hold',{token:session.token,release:true});
       return;
     }
-    const held=result.held && !reasons.has(input.vehicleId);
-    const details=result.blocked.filter(item=>item.vehicle===input.vehicleId).map(item=>item.detail);
-    const message=held?'Für diese Bearbeitung geblockt.':'Freigabe gesperrt.\n'+(details.join('\n') || reasons.get(input.vehicleId) || 'Fahrzeug nicht verfügbar.');
-    $('conflicts').textContent=message;
-    $('conflicts').classList.toggle('collision',!held);
-    $('approve').disabled=!held;
+    $('conflicts').textContent='Für diese Bearbeitung geblockt.';
+    $('conflicts').classList.remove('collision');
+    $('approve').disabled=false;
   }).catch(error=>{if (editSession===session && revision===session.revision) {
+    resetSelect('Verfügbarkeit konnte nicht geprüft werden');
     $('conflicts').textContent='Verfügbarkeit konnte nicht geprüft werden.';
     if (!$('suggestions').hidden) $('vehicleSuggestions').textContent='';
     dialogError(error.message);
@@ -342,7 +348,7 @@ function showSuggestions(items,input) {
     const button=document.createElement('button');
     button.type='button';button.className='secondary';button.textContent=v.name;
     button.setAttribute('aria-pressed',String(v.id===input.vehicleId));
-    button.onclick=()=>{$('editform').elements.vehicleId.value=v.id;dialogError('');refreshHold()};
+    button.onclick=()=>{editSession.selectedId=v.id;dialogError('');refreshHold()};
     list.append(button);
   }
   for (const v of items.filter(v=>v.reason)) {
@@ -350,8 +356,9 @@ function showSuggestions(items,input) {
   }
 }
 function startHold() {
-  editSession={version:data.find(row=>row.id===current).version,token:crypto.randomUUID().replaceAll('-',''),revision:0};
   const row=data.find(r=>r.id===current);
+  const initial={...row,...row.proposal};
+  editSession={version:row.version,selectedId:initial.requestedType?(initial.vehicleId || ''):vehicleKey(initial),token:crypto.randomUUID().replaceAll('-',''),revision:0};
   const type=row.proposal?.requestedType || row.requestedType;
   $('suggestions').hidden=!type;
   $('demandTitle').textContent=type?'Angefragt: '+type+(row.quantity>1?' · Fahrzeug '+row.position+' von '+row.quantity:''):'';
@@ -369,12 +376,16 @@ function endHold() {
 $('detail').addEventListener('close',endHold);
 $('editform').addEventListener('input',event=>{
   if (['vehicleId','start','end'].includes(event.target.name)) {
+    if (event.target.name==='vehicleId') editSession.selectedId=event.target.value;
     dialogError('');
     refreshHold();
   }
 });
 
-async function update(status){if(busy||!requireBackend())return false;let r=read($('editform'));if(!r)return false;let old=data.find(x=>x.id===current);let next={...r,editToken:editSession?.token,version:editSession.version,status:status||old.status};busy=true;try{applyState(await call('/api/requests/'+current,next));$('detail').close();let saved=data.find(x=>x.id===current);if(saved.syncState==='pending'){toast('Gespeichert, aber Kalenderabgleich ausstehend: '+saved.syncError)}else{toast('Gespeichert'+(saved.syncState==='synced'?' und mit Google synchronisiert.':'.'))}return true}catch(e){dialogError(e.message);refreshHold();return false}finally{busy=false}}
+async function update(status){if(busy||!requireBackend())return false;let r=read($('editform'));if(!r)return false;let old=data.find(x=>x.id===current);const decision=status||old.status;
+  if (decision==='Freigegeben' && $('approve').disabled) {dialogError('Bitte ein verfügbares Fahrzeug wählen.');return false}
+  if (!r.vehicleId && ((!old.requestedType && !old.proposal?.requestedType) || ['Storniert','Abgelehnt'].includes(decision))) r.vehicleId=old.vehicleId || (old.requestedType?'':old.vehicle);
+  let next={...r,editToken:editSession?.token,version:editSession.version,status:status||old.status};busy=true;try{applyState(await call('/api/requests/'+current,next));$('detail').close();let saved=data.find(x=>x.id===current);if(saved.syncState==='pending'){toast('Gespeichert, aber Kalenderabgleich ausstehend: '+saved.syncError)}else{toast('Gespeichert'+(saved.syncState==='synced'?' und mit Google synchronisiert.':'.'))}return true}catch(e){dialogError(e.message);refreshHold();return false}finally{busy=false}}
 $('editform').onsubmit=e=>{e.preventDefault();update()};async function decide(status){await update(status)}
 async function checkGoogle(){
   if(!requireBackend())return;
