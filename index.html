@@ -15,7 +15,7 @@ main>header{color:var(--muted);font-size:.9rem;font-weight:650;margin-bottom:.65
 .card h2{margin-top:0}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}
 th{font-size:.85rem;background:#edf4f4;color:#3b5761}th,td{padding:.8rem;border-bottom:1px solid var(--line)}td small{display:block}
 .link{background:transparent;color:var(--accent);padding:.45rem .55rem;text-decoration:underline;text-underline-offset:.18rem}
-.group-date{padding:.6rem .8rem;background:var(--wash);border-radius:.5rem;margin:.4rem 0}
+.defect-entry{margin:.8rem 0}.defect-entry h3{margin:.4rem 0}.defect-text{white-space:pre-wrap;overflow-wrap:anywhere}.block-toggle{display:flex;align-items:center;gap:.6rem;margin:1rem 0}.block-toggle input{width:auto}.group-date{padding:.6rem .8rem;background:var(--wash);border-radius:.5rem;margin:.4rem 0}
 .group-date h3{font-size:1rem;margin:.25rem 0}.group-vehicle{display:grid;grid-template-columns:minmax(10rem,1fr) minmax(8rem,1fr) auto;align-items:center;gap:.6rem;padding:.4rem 0}
 .group-vehicle+.group-vehicle{border-top:1px solid var(--line)}
 button[data-delete],button[data-delete-group]{color:#9e3940}
@@ -42,7 +42,7 @@ dialog::backdrop{background:#0b293a88}
 .collision{background:#ffeded;color:#822628;border-inline-start:4px solid #ab3343}#conflicts{white-space:pre-line}#mailPrefs fieldset{border:1px solid var(--line);border-radius:.7rem;padding:1rem;margin:1.25rem 0;min-width:0}
 #mailPrefs legend{font-weight:700;color:var(--strong);padding:0 .4rem}#mailPrefs label{display:grid;gap:.3rem;margin:.65rem 0}
 #mailPrefs .mailToggle{display:flex;align-items:center;gap:.6rem}#mailPrefs .mailToggle input{width:auto;margin:0}
-#groupDeleteStatus:empty,#mailTestResult:empty,#mailSaveResult:empty{display:none}</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section><section id="dashboard"><div class="row"><div><h1>Übersicht</h1></div></div><div class="stats" id="stats"></div><p><a href="#mail">E-Mail-Benachrichtigungen</a> · <span id="dashboardMailState">Versandstatus wird geladen …</span></p><div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></section><section id="calendar" class="hidden">
+#groupDeleteStatus:empty,#mailTestResult:empty,#mailSaveResult:empty{display:none}</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section><section id="dashboard"><div class="row"><div><h1>Übersicht</h1></div></div><div class="stats" id="stats"></div><p><a href="#defects" id="defectOverview">Neue Mängel</a></p><p><a href="#mail">E-Mail-Benachrichtigungen</a> · <span id="dashboardMailState">Versandstatus wird geladen …</span></p><div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></section><section id="calendar" class="hidden">
   <h1>Kalenderübersicht</h1>
   <div class="card">
     <div class="toolbar">
@@ -54,6 +54,10 @@ dialog::backdrop{background:#0b293a88}
     <div class="month-grid" id="monthGrid" aria-label="Monatsübersicht"></div><h2 id="dayTitle"></h2><div class="calendar" id="events"></div>
   </div>
 </section>
+<section id="defects" class="hidden"><div class="row"><h1>Mängel</h1><a href="/maengelmeldung" target="_blank" rel="noopener">Meldeformular öffnen</a></div>
+<div class="toolbar"><label>Fahrzeug<select id="defectVehicle"><option value="">Alle Fahrzeuge</option></select></label>
+<label>Ansicht<select id="defectStatus"><option value="offen">Offene Meldungen und Sperren</option><option value="alle">Gesamte Historie</option></select></label></div>
+<section id="replan" class="notice" hidden><h2>Buchungen gesperrter Fahrzeuge</h2><div id="replanList"></div></section><div id="defectList"></div></section>
 <section id="fleet" class="hidden">
   <h1>Fahrzeuge verwalten</h1>
   <div class="card">
@@ -125,10 +129,16 @@ dialog::backdrop{background:#0b293a88}
 <li>Mit dem Kalenderkonto <a href="https://console.cloud.google.com/auth/overview/personal" target="_blank" rel="noopener noreferrer">Personal Mode in Google Cloud öffnen</a> und einen Client vom Typ Webanwendung erstellen.</li>
 <li>Unter „Autorisierte Weiterleitungs-URIs“ <code>https://fuhrpark-wuerzburg.nifl01.chatgpt.site/oauth/callback</code> eintragen.</li>
 <li>Direkt nach dem Erstellen „JSON herunterladen“ wählen. Im selben Projekt die <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener noreferrer">Google Calendar API</a> und die <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer">Gmail API</a> aktivieren.</li>
-<li>Die Datei hier importieren und die Google-Freigaben abschließen. Bei einem Clientwechsel anschließend „Wechsel aktivieren“ wählen.</li></ol></details></div></section></main><dialog id="detail"><div class="row"><h2>Anfrage bearbeiten</h2><button class="secondary" onclick="document.getElementById('detail').close()">✕</button></div><p class="notice" id="revisionNote" hidden></p><form id="editform"><div class="grid" id="editfields"></div><section id="suggestions" hidden aria-label="Fahrzeugvorschläge"><h3>Verfügbare Fahrzeuge</h3><p id="demandTitle"></p><div class="toolbar" id="vehicleSuggestions"></div></section><div class="notice" id="conflicts" role="status"></div><div class="notice collision" id="dialogError" role="alert" hidden></div><div class="row" style="margin-top:20px;flex-wrap:wrap"><button type="submit" class="secondary">Änderungen speichern</button><button type="button" onclick="decide('Storniert')" class="secondary">Stornieren</button><button type="button" onclick="decide('Abgelehnt')" class="secondary">Ablehnen</button><button type="button" id="approve" onclick="decide('Freigegeben')">Freigeben</button></div></form><div class="toolbar"><button id="dismissRevision" hidden class="secondary">Nur Änderungswunsch ablehnen</button><button id="issueLink" class="secondary">Bearbeitungslink erstellen</button><button class="link" id="deleteRequest">Anfrage löschen</button></div><input id="issuedLink" readonly hidden aria-label="Persönlicher Bearbeitungslink" style="width:100%"><div id="calendarActions" class="hidden"><hr style="border:0;border-top:1px solid #eee;margin:25px 0"><p><span id="syncDetail"></span></p><button onclick="google()">Manueller Kalenderexport ↗</button> <button class="secondary" onclick="ics()">.ics herunterladen</button></div></dialog><div id="toast" class="hidden" role="status"></div><script>
-let vehicles=[], data=[];let connection=null;let current=null;const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function toast(s){$('toast').textContent=s;$('toast').classList.remove('hidden');setTimeout(()=>$('toast').classList.add('hidden'),4500)}function show(p){for(const id of ['dashboard','calendar','fleet','mail','settings'])$(id).classList.toggle('hidden',id!==p);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));if(p==='calendar')loadCalendar()}function routeAdmin() {
+<li>Die Datei hier importieren und die Google-Freigaben abschließen. Bei einem Clientwechsel anschließend „Wechsel aktivieren“ wählen.</li></ol></details></div></section></main><dialog id="defectDialog"><div class="row"><h2 id="defectHeading">Mangel</h2><button type="button" class="secondary" onclick="this.closest('dialog').close()">Schließen</button></div>
+<p class="defect-text" id="defectInfo"></p><p><a id="defectPhoto" target="_blank" rel="noopener">Foto ansehen</a></p>
+<form id="defectReview"><label>Bearbeitungsstand<select id="defectProgress"><option>Neu</option><option>In Prüfung</option><option>Behoben</option></select></label>
+<label class="block-toggle"><input type="checkbox" id="defectBlock">Fahrzeug wegen dieses Mangels für Zuteilungen sperren</label>
+<label>Bearbeitungsvermerk<textarea id="defectNote" maxlength="1500" rows="3" placeholder="Prüfung, Maßnahme oder Behebung dokumentieren"></textarea></label>
+<p id="defectResult" role="status"></p><button id="defectSave">Änderungen speichern</button></form>
+<h3>Freigegebene Buchungen</h3><div id="defectBookings"></div><h3>Verlauf</h3><div id="defectLog"></div></dialog><dialog id="detail"><div class="row"><h2>Anfrage bearbeiten</h2><button class="secondary" onclick="document.getElementById('detail').close()">✕</button></div><p class="notice" id="revisionNote" hidden></p><form id="editform"><div class="grid" id="editfields"></div><section id="suggestions" hidden aria-label="Fahrzeugvorschläge"><h3>Verfügbare Fahrzeuge</h3><p id="demandTitle"></p><div class="toolbar" id="vehicleSuggestions"></div></section><div class="notice" id="conflicts" role="status"></div><div class="notice collision" id="dialogError" role="alert" hidden></div><div class="row" style="margin-top:20px;flex-wrap:wrap"><button type="submit" class="secondary">Änderungen speichern</button><button type="button" onclick="decide('Storniert')" class="secondary">Stornieren</button><button type="button" onclick="decide('Abgelehnt')" class="secondary">Ablehnen</button><button type="button" id="approve" onclick="decide('Freigegeben')">Freigeben</button></div></form><div class="toolbar"><button id="dismissRevision" hidden class="secondary">Nur Änderungswunsch ablehnen</button><button id="issueLink" class="secondary">Bearbeitungslink erstellen</button><button class="link" id="deleteRequest">Anfrage löschen</button></div><input id="issuedLink" readonly hidden aria-label="Persönlicher Bearbeitungslink" style="width:100%"><div id="calendarActions" class="hidden"><hr style="border:0;border-top:1px solid #eee;margin:25px 0"><p><span id="syncDetail"></span></p><button onclick="google()">Manueller Kalenderexport ↗</button> <button class="secondary" onclick="ics()">.ics herunterladen</button></div></dialog><div id="toast" class="hidden" role="status"></div><script>
+let vehicles=[], data=[];let connection=null;let current=null;const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function toast(s){$('toast').textContent=s;$('toast').classList.remove('hidden');setTimeout(()=>$('toast').classList.add('hidden'),4500)}function show(p){for(const id of ['dashboard','calendar','fleet','defects','mail','settings'])$(id).classList.toggle('hidden',id!==p);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));if(p==='calendar')loadCalendar()}function routeAdmin() {
   const target=location.hash.slice(1);
-  show(['calendar','fleet','mail','settings'].includes(target)?target:'dashboard');
+  show(['calendar','fleet','defects','mail','settings'].includes(target)?target:'dashboard');
 }
 window.addEventListener('hashchange',routeAdmin);
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.page});$('stats').addEventListener('click', event => {
@@ -301,7 +311,7 @@ async function call(path,body){const res=await fetch(path,{method:body===undefin
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
   listSuggestions=new Map();
-  render();renderFleet();renderRevisions();
+  defects=state.defects || [];render();renderFleet();renderRevisions();renderDefects();
   void loadListSuggestions(data,listSuggestions);
   const pending=state.migration;
   $('clientMigration').hidden=!pending;
@@ -583,8 +593,8 @@ const vehicleForm = $('vehicleForm');
 function renderFleet() {
   $('vehicleRows').innerHTML = vehicles.map(vehicle => {
     const inspection = vehicle.inspectionDate?.split('-').reverse().join('.') || 'Offen';
-    return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.type)}</td><td><span class="pill ${vehicle.workshop ? 'no' : 'ok'}">${vehicle.workshop ? 'Werkstatt' : 'Einsatzbereit'}</span></td><td>${esc(inspection)}</td>
-      <td><button class="link" data-vehicle-id="${esc(vehicle.id)}">Bearbeiten</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
+    return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.type)}</td><td><span class="pill ${vehicle.workshop || vehicle.defectBlocked ? 'no' : 'ok'}">${vehicle.defectBlocked ? 'Mängelsperre' : vehicle.workshop ? 'Werkstatt' : 'Einsatzbereit'}</span></td><td>${esc(inspection)}</td>
+      <td><button class="link" data-vehicle-id="${esc(vehicle.id)}">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
   }).join('') || '<tr><td colspan="5">Keine Fahrzeuge hinterlegt.</td></tr>';
 }
 
@@ -603,6 +613,7 @@ $('vehicleRows').addEventListener('click', async event => {
   if (!button) return;
   const vehicle = vehicles.find(row => row.id === button.dataset.vehicleId);
   if (!vehicle) return;
+  if (button.hasAttribute('data-history')) {location.hash='defects';$('defectVehicle').value=vehicle.id;$('defectStatus').value='alle';renderDefects();return}
   if (button.hasAttribute('data-delete')) {
     if (!confirm('„'+vehicle.name+'“ aus der Fahrzeugauswahl löschen? Bestehende Anfragen und Reservierungen bleiben erhalten.')) return;
     button.disabled = true;
@@ -784,6 +795,7 @@ document.addEventListener('visibilitychange',()=>{if (!document.hidden) refreshF
 calendarMonth.onchange = loadCalendar;
 $('prevMonth').onclick = () => moveMonth(-1);
 $('nextMonth').onclick = () => moveMonth(1);
+/* defect-admin */
 boot();
 
 </script></html>

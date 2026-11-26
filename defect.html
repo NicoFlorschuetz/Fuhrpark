@@ -1,0 +1,56 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mangel melden | Fuhrpark Würzburg</title>
+<style>/* shared-theme */
+main{max-width:42rem;margin:0 auto;padding:clamp(1rem,4vw,3rem)}header{margin:1rem 0 1.5rem}header p{margin:.4rem 0}h1{margin:.45rem 0}
+form{display:grid;gap:1.15rem}label{display:grid;gap:.4rem;font-weight:650}fieldset{border:0;padding:0;margin:0}legend{font-weight:650;margin-bottom:.5rem}.answers{display:flex;flex-wrap:wrap;gap:.5rem}.answers label{display:flex;align-items:center;border:1px solid var(--line);border-radius:.5rem;padding:.55rem .8rem}small{font-weight:400}footer{margin-top:1rem}textarea{resize:vertical}#message{margin:0}button{min-height:44px}
+</style></head><body><main><header><p>Fuhrpark Würzburg</p><h1>Mangel melden</h1><p>Was ist dir am Fahrzeug aufgefallen? Deine Meldung geht direkt an die Fuhrparkverwaltung.</p></header>
+<form class="card" id="report"><label>Fahrzeug<select id="vehicle" required><option value="">Funkrufnamen wählen</option></select></label>
+<label>Beschreibung<textarea id="description" rows="4" required maxlength="2000" placeholder="Was ist defekt oder fehlt?"></textarea></label>
+<fieldset><legend>Kann das Fahrzeug aus deiner Sicht weiter eingesetzt werden?</legend><div class="answers"><label><input type="radio" name="assessment" value="Ja" required>Ja</label><label><input type="radio" name="assessment" value="Nein">Nein</label><label><input type="radio" name="assessment" value="Unsicher">Unsicher</label></div></fieldset>
+<label>Foto (optional)<input type="file" id="photo" accept="image/*"><small>Zeige den Mangel am Fahrzeug. Bitte keine Personen oder Patientendaten aufnehmen.</small></label>
+<label>Name oder Rückrufnummer (optional)<input id="contact" maxlength="150"><small>Für Rückfragen der Fuhrparkverwaltung.</small></label>
+<button id="send" disabled>Meldung senden</button></form>
+<p id="message" role="status" aria-live="polite"></p><section id="success" class="card" hidden><h2>Meldung eingegangen</h2><p id="receipt"></p><a href="/maengelmeldung">Weiteren Mangel melden</a></section>
+<footer><a href="/datenschutz">Datenschutz</a></footer></main>
+<script>
+const byId=id=>document.getElementById(id);
+const form=byId('report'), select=byId('vehicle'), message=byId('message'), send=byId('send');
+const key=crypto.randomUUID().replaceAll('-','');
+async function load(){
+  try {
+    const response=await fetch('/api/defect-vehicles');
+    if(!response.ok) throw Error('Fahrzeuge konnten nicht geladen werden. Bitte erneut laden.');
+    const vehicles=await response.json();
+    for (const v of vehicles) select.add(new Option(v.name+' · '+v.type,v.id));
+    const preset=new URLSearchParams(location.search).get('fahrzeug');
+    if (preset && vehicles.some(v=>v.id===preset)) select.value=preset;
+    else if (preset) message.textContent='Dieses Fahrzeug ist nicht mehr angelegt. Bitte einen Funkrufnamen wählen.';
+    if (vehicles.length) send.disabled=false;
+    else message.textContent='Zurzeit sind keine Fahrzeuge hinterlegt.';
+  }catch(error){message.textContent=error.message}
+}
+async function photoData(file) {
+  if (!file) return '';
+  const url=URL.createObjectURL(file);
+  try {
+    const image=new Image();image.src=url;await image.decode();
+    const scale=Math.min(1,1200/Math.max(image.naturalWidth,image.naturalHeight));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+    return canvas.toDataURL('image/jpeg',0.75).split(',')[1];
+  }catch{throw Error('Dieses Bild konnte nicht gelesen werden. Bitte ein anderes Foto auswählen.')}
+  finally{URL.revokeObjectURL(url)}
+}
+form.onsubmit=async event=>{
+  event.preventDefault();if(send.disabled) return;
+  send.disabled=true;message.textContent='Meldung wird übertragen …';
+  try {
+    const payload={requestKey:key,vehicleId:select.value,description:byId('description').value,contact:byId('contact').value,
+      assessment:form.elements.assessment.value,photo:await photoData(byId('photo').files[0])};
+    const response=await fetch('/api/defect-report',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},body:JSON.stringify(payload)});
+    const result=await response.json();if (!response.ok) throw Error(result.error || 'Meldung konnte nicht gesendet werden.');
+    form.hidden=true;message.textContent='';byId('receipt').textContent='Die Fuhrparkverwaltung hat deine Meldung zu '+select.selectedOptions[0].textContent+' erhalten.';byId('success').hidden=false;
+  }catch(error){message.textContent=error.message || 'Senden fehlgeschlagen. Bitte erneut versuchen.';send.disabled=false}
+};
+load();
+</script></body></html>

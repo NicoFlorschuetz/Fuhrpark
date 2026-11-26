@@ -1,8 +1,8 @@
 const vehicleTypes = ['KTW', 'RTW', 'MTW', 'ELW', 'GW', 'Kommandowagen'];
 
 async function fleet(db, includeInspection = false) {
-  const columns = includeInspection ? 'id, name, type, workshop, inspection_date AS inspectionDate' : 'id, name, type';
-  const where = includeInspection ? '' : ' WHERE workshop=0';
+  const columns = includeInspection ? 'id, name, type, workshop, inspection_date AS inspectionDate, '+defectBlock+' AS defectBlocked' : 'id, name, type';
+  const where = includeInspection ? '' : ' WHERE '+vehicleReady;
   const {results} = await db.prepare('SELECT ' + columns + ' FROM vehicles' + where + ' ORDER BY name COLLATE NOCASE').all();
   return results;
 }

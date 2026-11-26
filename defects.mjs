@@ -1,0 +1,63 @@
+const defectBlock="EXISTS (SELECT 1 FROM vehicle_defects d WHERE d.vehicle_id=vehicles.id AND d.blocked=1)";
+const vehicleReady='workshop=0 AND NOT '+defectBlock;
+
+function defectText(value,max,required=false) {
+  if (typeof value!=='string' || value.length>max || (required && !value.trim())) throw Error('Bitte die Angaben zur Meldung prüfen.');
+  return value.trim();
+}
+
+async function reportDefect(env,input) {
+  const {vehicleId,assessment,requestKey}=input;
+  if (!/^[a-f0-9]{32}$/.test(requestKey) || !['Ja','Nein','Unsicher'].includes(assessment)) throw Error('Bitte Fahrzeug und Einschätzung prüfen.');
+  const description=defectText(input.description,2000,true),contact=defectText(input.contact ?? '',150);
+  const photo=input.photo || '';
+  if (typeof photo!=='string' || photo.length>1400000) throw Error('Das Foto ist zu groß.');
+  const id=await digest(JSON.stringify([requestKey,vehicleId,description,assessment,contact,photo]));
+  const db=env.DB;
+  if (await db.prepare('SELECT 1 FROM vehicle_defects WHERE id=?').bind(id).first()) return json({received:true});
+  const vehicle=await db.prepare('SELECT name FROM vehicles WHERE id=?').bind(vehicleId).first();
+  if (!vehicle) throw Error('Das Fahrzeug ist nicht mehr angelegt. Bitte lade das Formular neu.');
+  let photoKey=null;
+  if (photo) {
+    const bytes=Uint8Array.from(atob(photo),char=>char.charCodeAt(0));
+    if (bytes[0]!==255 || bytes[1]!==216 || bytes[2]!==255 || bytes.at(-2)!==255 || bytes.at(-1)!==217) throw Error('Bitte ein gültiges Foto auswählen.');
+    photoKey='defects/'+id+'.jpg';
+    await env.BUCKET.put(photoKey,bytes,{httpMetadata:{contentType:'image/jpeg'}});
+  }
+  await db.prepare(`INSERT OR IGNORE INTO vehicle_defects(id,vehicle_id,callsign,description,assessment,contact,photo_key,created_at)
+    VALUES(?,?,?,?,?,?,?,?)`).bind(id,vehicleId,vehicle.name,description,assessment,contact,photoKey,Date.now()).run();
+  return json({received:true},201);
+}
+
+async function defectList(db) {
+  const {results}=await db.prepare(`SELECT id,vehicle_id AS vehicleId,callsign,description,assessment,contact,
+    photo_key IS NOT NULL AS hasPhoto,created_at AS createdAt,status,blocked,history,version FROM vehicle_defects ORDER BY created_at DESC`).all();
+  return results.map(r=>({...r,history:JSON.parse(r.history)}));
+}
+
+async function reviewDefect(db,input) {
+  const {id,version,status,blocked}=input;
+  const note=defectText(input.note ?? '',1500);
+  if (!['Neu','In Prüfung','Behoben'].includes(status) || typeof blocked!=='boolean') throw Error('Bitte die Bearbeitung prüfen.');
+  const old=await db.prepare('SELECT status,blocked,version FROM vehicle_defects WHERE id=?').bind(id).first();
+  if (!old || old.version!==version) throw Error('Die Meldung hat sich geändert. Bitte die Ansicht aktualisieren.');
+  if (status==='Behoben' && old.status!==status && !note) throw Error('Bitte dokumentiere kurz, wie der Mangel behoben wurde.');
+  if (old.blocked && !blocked && status!=='Behoben') throw Error('Bitte zuerst die Behebung dokumentieren, bevor du diese Sperre aufhebst.');
+  if (old.status===status && Boolean(old.blocked)===blocked && !note) throw Error('Bitte einen Vermerk oder eine Änderung eintragen.');
+  const entry={at:Date.now(),status,blocked,note};
+  const result=await db.prepare(`UPDATE vehicle_defects SET status=?,blocked=?,history=json_insert(history,'$[#]',json(?)),version=version+1
+    WHERE id=? AND version=?`).bind(status,Number(blocked),JSON.stringify(entry),id,version).run();
+  if (!result.meta.changes) throw Error('Die Meldung wurde gerade geändert. Bitte erneut öffnen.');
+}
+
+function defectCard(origin,vehicle) {
+  const link=new URL('/maengelmeldung',origin);
+  link.searchParams.set('fahrzeug',vehicle.id);
+  const qr=new QRCode(0,0);
+  qr.addData(link.href);qr.make();
+  const n=qr.getModuleCount();
+  let path='';
+  for (let y=0;y<n;y++) for(let x=0;x<n;x++) if(qr.isDark(y,x)) path+='M'+(x+4)+' '+(y+4)+'h1v1h-1z';
+  const safe=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  return '<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Meldekarte · '+safe(vehicle.name)+'</title><style>body{font:18px system-ui;margin:2rem;color:#14343e}main{max-width:25rem;border:1px solid #9ab4b4;border-radius:1rem;padding:2rem;text-align:center}svg{width:min(100%,58mm)}a{color:inherit;overflow-wrap:anywhere}button{font:inherit;padding:.5rem 1rem}@media print{button{display:none}}</style><main><p>Fuhrpark Würzburg</p><h1>Mangel melden</h1><h2>'+safe(vehicle.name)+'</h2><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QR-Code zum Meldeformular" viewBox="0 0 '+(n+8)+' '+(n+8)+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="'+path+'"/></svg><p>Scannen und Mangel für dieses Fahrzeug melden.</p><a href="'+safe(link.href)+'">'+safe(link.href)+'</a></main><p><button onclick="print()">Meldekarte drucken</button></p></html>';
+}

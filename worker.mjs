@@ -219,7 +219,8 @@ function conflictQuery(db,token,requestId,start,end,now) {
       CASE WHEN json_extract(r.data,'$.status')='Freigegeben' THEN 'Freigegebene Reservierung' ELSE 'Kalenderabgleich ausstehend' END,
       json_extract(r.data,'$.purpose'),json_extract(r.data,'$.start'),json_extract(r.data,'$.end'),json_extract(r.data,'$.name')
       FROM requests r WHERE r.id!=? AND ${occupied} AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?
-    UNION ALL SELECT id,'Fahrzeug in der Werkstatt',NULL,NULL,NULL,NULL FROM vehicles WHERE workshop=1`)
+    UNION ALL SELECT id,'Fahrzeug in der Werkstatt',NULL,NULL,NULL,NULL FROM vehicles WHERE workshop=1
+    UNION ALL SELECT id,'Wegen Mangel gesperrt',NULL,NULL,NULL,NULL FROM vehicles WHERE ${defectBlock}`)
     .bind(token,now,end,start,requestId,end,start);
 }
 
@@ -270,7 +271,7 @@ async function editHold(db,input) {
     db.prepare('DELETE FROM edit_holds WHERE token=? OR expires<=?').bind(token,now),
     db.prepare(`INSERT INTO edit_holds(token,vehicle,start,end,expires,request_id) SELECT ?,?,?,?,?,?
       WHERE EXISTS(SELECT 1 FROM requests WHERE id=?)
-      AND EXISTS(SELECT 1 FROM vehicles WHERE id=? AND workshop=0)
+      AND EXISTS(SELECT 1 FROM vehicles WHERE id=? AND ${vehicleReady})
       AND NOT EXISTS(SELECT 1 FROM edit_holds WHERE vehicle=? AND expires>? AND start<? AND end>?)
       AND NOT EXISTS(SELECT 1 FROM requests r WHERE r.id!=? AND ${occupied} AND ${reservedVehicle}=?
         AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?)`)
@@ -327,7 +328,7 @@ async function update(db,id,input) {
   }
   const sql=`UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=? AND
     (? != 'Freigegeben' OR (
-      EXISTS (SELECT 1 FROM vehicles WHERE id=? AND workshop=0 AND (? IS NULL OR type=?))
+      EXISTS (SELECT 1 FROM vehicles WHERE id=? AND ${vehicleReady} AND (? IS NULL OR type=?))
       AND NOT EXISTS (SELECT 1 FROM edit_holds WHERE vehicle=? AND token!=? AND expires>? AND start<? AND end>?)
       AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.id!=? AND ${occupied} AND ${reservedVehicle}=?
         AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?)))`;
@@ -394,7 +395,7 @@ async function propose(db,grant,input) {
     if (!vehicleTypes.includes(input.requestedType)) throw Error('Bitte einen Fahrzeugtyp auswählen.');
     vehicle=input.requestedType===old.requestedType?{id:old.vehicleId,name:old.vehicle}:{id:'',name:input.requestedType+' angefragt'};
   } else {
-    vehicle=await db.prepare('SELECT id,name FROM vehicles WHERE id=? AND workshop=0').bind(input.vehicleId).first();
+    vehicle=await db.prepare(`SELECT id,name FROM vehicles WHERE id=? AND ${vehicleReady}`).bind(input.vehicleId).first();
     if (!vehicle) throw Error('Dieses Fahrzeug steht nicht zur Verfügung.');
   }
   const changes=bookingDetails(vehicle,input);
@@ -473,7 +474,7 @@ async function submitRequest(db,input) {
   const exists=()=>db.prepare("SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=? LIMIT 1").bind(group).first();
   if (await exists()) return json(receipt);
   const inventory=await fleet(db,true);
-  const names=new Map(inventory.filter(v=>!v.workshop).map(v=>[v.id,v.name]));
+  const names=new Map(inventory.filter(v=>!v.workshop && !v.defectBlocked).map(v=>[v.id,v.name]));
   const totals=new Map();
   for (const vehicle of inventory) totals.set(vehicle.type,(totals.get(vehicle.type) || 0)+1);
   const rows=[],seen=new Set();
@@ -508,7 +509,7 @@ async function submitRequest(db,input) {
     SELECT json_extract(row,'$.id'),row FROM pending
     WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE
       CASE WHEN json_extract(p.row,'$.requestedType') IS NULL THEN NOT EXISTS
-        (SELECT 1 FROM vehicles WHERE workshop=0 AND id=json_extract(p.row,'$.vehicleId'))
+        (SELECT 1 FROM vehicles WHERE ${vehicleReady} AND id=json_extract(p.row,'$.vehicleId'))
       ELSE json_extract(p.row,'$.quantity') >
         (SELECT count(*) FROM vehicles WHERE type=json_extract(p.row,'$.requestedType')) END)
     AND NOT EXISTS (SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=?)`)
@@ -551,6 +552,18 @@ export default {async fetch(request,env,ctx) {
   try {
     if (request.method==='GET') {
       const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+      if (path==='/maengelmeldung' || path==='/maengelmeldung/') return html(defectPage);
+      if (path==='/api/defect-vehicles') return json((await db.prepare('SELECT id,name,type FROM vehicles ORDER BY name COLLATE NOCASE').all()).results);
+      if (path==='/verwaltung/meldekarte' && admin) {
+        const vehicle=await db.prepare('SELECT id,name FROM vehicles WHERE id=?').bind(url.searchParams.get('fahrzeug') || '').first();
+        if (!vehicle) return json({error:'Fahrzeug nicht gefunden.'},404);
+        return html(defectCard(url.origin,vehicle));
+      }
+      if (path.startsWith('/api/defect-photo/') && admin) {
+        const row=await db.prepare('SELECT photo_key FROM vehicle_defects WHERE id=?').bind(path.split('/').pop()).first();
+        const photo=row?.photo_key && await env.BUCKET.get(row.photo_key);
+        return photo?new Response(photo.body,{headers:{...headers,'Content-Type':'image/jpeg','Content-Security-Policy':"default-src 'none'"}}):json({error:'Foto nicht gefunden.'},404);
+      }
       if (Object.hasOwn(legalPages,path)) return html(legalPages[path]);
       if (path==='/' || path==='/status') {
         const {options,enabled}=await publicMailOptions(db);
@@ -578,12 +591,13 @@ export default {async fetch(request,env,ctx) {
       }
     }
     const revise=request.method==='POST' && path==='/api/status/revise';
-    if (!admin && !submit && !revise) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
+    const report=request.method==='POST' && path==='/api/defect-report';
+    if (!admin && !submit && !revise && !report) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
     const state=async()=>{
       const {results}=await db.prepare('SELECT data,version FROM requests ORDER BY rowid DESC').all();
       const pending=await setting(db,'oauthMigration');
       const migration=pending?{id:pending.id,calendarReady:!!pending.tokens,mailReady:!!pending.mailTokens}:null;
-      return json({migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
+      return json({defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
     if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month')));
@@ -620,9 +634,13 @@ export default {async fetch(request,env,ctx) {
     }
     if (request.method!=='POST') return json({error:'Nicht gefunden.'},404);
     if (request.headers.get('Origin')!==url.origin || request.headers.get('X-CSRF-Token')!=='same-origin') return json({error:'Seite bitte neu laden.'},403);
+    const limit=report?1450000:100000;
+    if (Number(request.headers.get('Content-Length'))>limit) return json({error:'Datei zu groß.'},413);
     const raw=await request.text();
-    if (raw.length>100000) return json({error:'Datei zu groß.'},413);
+    if (raw.length>limit) return json({error:'Datei zu groß.'},413);
     const input=JSON.parse(raw);
+    if (report) return await reportDefect(env,input);
+    if (path==='/api/defect-review') {await reviewDefect(db,input);return await state()}
     if (revise) {const response=await propose(db,await grantFor(db,request.headers.get('X-Request-Status')),input);if(response.ok) await flush();return response}
     if (path==='/api/mail/preferences') {
       const prefs=validateMailPreferences(input);

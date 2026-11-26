@@ -1,0 +1,65 @@
+let defects=[],editingDefect=null;
+const defectDate=ms=>new Date(ms).toLocaleString('de-DE',{timeZone:'Europe/Berlin',dateStyle:'short',timeStyle:'short'});
+function affectedBookings(report) {
+  const now=berlinClock.format(new Date()).replace(' ','T').slice(0,16);
+  return data.filter(r=>r.status==='Freigegeben' && r.end>now && (r.vehicleId===report.vehicleId || (!r.vehicleId && r.vehicle===report.callsign))).sort((a,b)=>a.start.localeCompare(b.start));
+}
+function bookingLinks(report) {
+  const rows=affectedBookings(report);
+  if (!rows.length) return '<p>Keine laufenden oder kommenden freigegebenen Buchungen.</p>';
+  return '<ul>'+rows.map(r=>`<li><button class="link" type="button" data-booking="${esc(r.id)}">${esc(fmt(r.start))} bis ${esc(fmt(r.end))} · ${esc(r.purpose)}</button></li>`).join('')+'</ul>';
+}
+function renderDefects() {
+  const total=defects.filter(r=>r.status==='Neu').length;
+  $('defectOverview').textContent='Neue Mängel ('+total+')';
+  const filter=$('defectVehicle'),selected=filter.value;
+  const names=new Map(defects.map(r=>[r.vehicleId,r.callsign]));
+  for (const vehicle of vehicles) names.set(vehicle.id,vehicle.name);
+  filter.replaceChildren(new Option('Alle Fahrzeuge',''));
+  for (const [id,name] of [...names].sort((a,b)=>a[1].localeCompare(b[1]))) filter.add(new Option(name,id));
+  if (names.has(selected)) filter.value=selected;
+  const records=defects.filter(r=>(!filter.value || r.vehicleId===filter.value) && ($('defectStatus').value!=='offen' || r.status!=='Behoben' || r.blocked));
+  $('defectList').innerHTML=records.map(r=>{
+    const urgent=r.status!=='Behoben' && r.assessment!=='Ja';
+    return `<article class="card defect-entry"><small>${esc(defectDate(r.createdAt))}</small><div class="row"><h3>${esc(names.get(r.vehicleId))}</h3><span class="pill ${urgent?'no':''}">${esc(r.status)}</span></div>
+      <p class="defect-text">${esc(r.description)}</p><p><strong>${urgent?'Einsatzfähigkeit prüfen · ':''}</strong>Einschätzung der meldenden Person: ${esc(r.assessment)}</p>
+      ${r.blocked?'<p><b>Fahrzeug wegen dieses Mangels gesperrt</b></p>':''}
+      <button class="secondary" data-report="${esc(r.id)}">Meldung bearbeiten</button></article>`;
+  }).join('') || '<p>Keine Meldungen für diese Auswahl.</p>';
+  const blocked=vehicles.filter(v=>v.defectBlocked && (!filter.value || filter.value===v.id));
+  $('replan').hidden=!blocked.length;
+  $('replanList').innerHTML=blocked.map(v=>'<h3>'+esc(v.name)+'</h3>'+bookingLinks({vehicleId:v.id,callsign:v.name})).join('');
+}
+function openDefect(id) {
+  const r=defects.find(report=>report.id===id);
+  if (!r) return;
+  editingDefect={id:r.id,version:r.version};
+  $('defectHeading').textContent=r.callsign;
+  $('defectInfo').textContent=defectDate(r.createdAt)+' · Weiter einsetzbar: '+r.assessment+'\n'+r.description+(r.contact?'\nRückfragen: '+r.contact:'');
+  $('defectPhoto').hidden=!r.hasPhoto;
+  $('defectPhoto').href='/api/defect-photo/'+encodeURIComponent(r.id);
+  $('defectProgress').value=r.status;
+  $('defectBlock').checked=Boolean(r.blocked);
+  $('defectNote').value='';$('defectResult').textContent='';
+  $('defectLog').innerHTML=r.history.length?'<ol>'+r.history.map(h=>'<li>'+esc(defectDate(h.at))+' · '+esc(h.status)+' · '+(h.blocked?'Sperre aktiv':'Keine Sperre durch diesen Mangel')+(h.note?'<p class="defect-text">'+esc(h.note)+'</p>':'')+'</li>').join('')+'</ol>':'<p>Noch keine Bearbeitungsvermerke.</p>';
+  $('defectBookings').innerHTML=bookingLinks(r);
+  $('defectDialog').showModal();
+}
+$('defectVehicle').onchange=$('defectStatus').onchange=renderDefects;
+$('defectList').onclick=e=>{const btn=e.target.closest('[data-report]');if(btn) openDefect(btn.dataset.report)};
+function inspectBooking(e) {
+  const btn=e.target.closest('[data-booking]');
+  if (!btn || !data.some(r=>r.id===btn.dataset.booking)) return;
+  if ($('defectDialog').open) $('defectDialog').close();
+  edit(btn.dataset.booking);
+}
+$('replanList').onclick=$('defectBookings').onclick=inspectBooking;
+$('defectReview').onsubmit=async e=>{
+  e.preventDefault();if (busy) return;
+  busy=true;$('defectSave').disabled=true;
+  try {
+    const result=await call('/api/defect-review',{...editingDefect,status:$('defectProgress').value,blocked:$('defectBlock').checked,note:$('defectNote').value});
+    applyState(result);$('defectDialog').close();toast('Meldung aktualisiert.');
+  }catch(error){$('defectResult').textContent=error.message}
+  finally{busy=false;$('defectSave').disabled=false}
+};

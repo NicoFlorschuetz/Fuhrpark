@@ -50,6 +50,13 @@
       "when": 1795526700000,
       "tag": "0006_mail_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795690800000,
+      "tag": "0007_vehicle_defects",
+      "breakpoints": true
     }
   ]
 }
