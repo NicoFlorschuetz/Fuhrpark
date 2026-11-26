@@ -43,7 +43,17 @@ function openDefect(id) {
   $('defectProgress').disabled=$('defectBlock').disabled=$('defectNote').disabled=deleting;
   $('defectProgress').value=r.status;
   $('defectDelete').textContent=deleting?'Löschung abschließen':'Meldung löschen';
-  $('defectBlock').checked=Boolean(r.blocked);
+  const block=$('defectBlock');
+  let draftBlock=Boolean(r.blocked);
+  function syncBlock() {
+    const resolved=$('defectProgress').value==='Behoben';
+    block.checked=!resolved && draftBlock;
+    block.disabled=deleting || resolved;
+    $('defectReleaseHint').hidden=!resolved || !r.blocked;
+  }
+  block.onchange=()=>{draftBlock=block.checked};
+  $('defectProgress').onchange=syncBlock;
+  syncBlock();
   $('defectNote').value='';$('defectResult').textContent=deleting?'Die Löschung wurde begonnen. Du kannst sie hier abschließen.':'';
   $('defectLog').innerHTML=r.history.length?'<ol>'+r.history.map(h=>'<li>'+esc(defectDate(h.at))+' · '+esc(h.status)+' · '+(h.blocked?'Sperre aktiv':'Keine Sperre durch diesen Mangel')+(h.note?'<p class="defect-text">'+esc(h.note)+'</p>':'')+'</li>').join('')+'</ol>':'<p>Noch keine Bearbeitungsvermerke.</p>';
   $('defectBookings').innerHTML=bookingLinks(r);

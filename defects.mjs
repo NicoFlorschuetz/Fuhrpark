@@ -1,4 +1,4 @@
-const defectBlock="EXISTS (SELECT 1 FROM vehicle_defects d WHERE d.vehicle_id=vehicles.id AND d.blocked=1)";
+const defectBlock="EXISTS (SELECT 1 FROM vehicle_defects d WHERE d.vehicle_id=vehicles.id AND d.blocked=1 AND d.status<>'Behoben')";
 const vehicleReady='workshop=0 AND NOT '+defectBlock;
 
 function defectText(value,max,required=false) {
@@ -36,9 +36,10 @@ async function defectList(db) {
 }
 
 async function reviewDefect(db,input) {
-  const {id,version,status,blocked}=input;
+  const {id,version,status}=input;
   const note=defectText(input.note ?? '',1500);
-  if (!['Neu','Bekannt','In Prüfung','Behoben'].includes(status) || typeof blocked!=='boolean') throw Error('Bitte die Bearbeitung prüfen.');
+  if (!['Neu','Bekannt','In Prüfung','Behoben'].includes(status) || typeof input.blocked!=='boolean') throw Error('Bitte die Bearbeitung prüfen.');
+  const blocked=status!=='Behoben' && input.blocked;
   const old=await db.prepare('SELECT status,blocked,version FROM vehicle_defects WHERE id=?').bind(id).first();
   if (!old || old.version!==version || old.status==='Wird gelöscht') throw Error('Die Meldung hat sich geändert. Bitte die Ansicht aktualisieren.');
   if (status==='Behoben' && old.status!==status && !note) throw Error('Bitte dokumentiere kurz, wie der Mangel behoben wurde.');
