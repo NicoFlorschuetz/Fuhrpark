@@ -38,16 +38,31 @@ async function defectList(db) {
 async function reviewDefect(db,input) {
   const {id,version,status,blocked}=input;
   const note=defectText(input.note ?? '',1500);
-  if (!['Neu','In Prüfung','Behoben'].includes(status) || typeof blocked!=='boolean') throw Error('Bitte die Bearbeitung prüfen.');
+  if (!['Neu','Bekannt','In Prüfung','Behoben'].includes(status) || typeof blocked!=='boolean') throw Error('Bitte die Bearbeitung prüfen.');
   const old=await db.prepare('SELECT status,blocked,version FROM vehicle_defects WHERE id=?').bind(id).first();
-  if (!old || old.version!==version) throw Error('Die Meldung hat sich geändert. Bitte die Ansicht aktualisieren.');
+  if (!old || old.version!==version || old.status==='Wird gelöscht') throw Error('Die Meldung hat sich geändert. Bitte die Ansicht aktualisieren.');
   if (status==='Behoben' && old.status!==status && !note) throw Error('Bitte dokumentiere kurz, wie der Mangel behoben wurde.');
   if (old.blocked && !blocked && status!=='Behoben') throw Error('Bitte zuerst die Behebung dokumentieren, bevor du diese Sperre aufhebst.');
   if (old.status===status && Boolean(old.blocked)===blocked && !note) throw Error('Bitte einen Vermerk oder eine Änderung eintragen.');
   const entry={at:Date.now(),status,blocked,note};
   const result=await db.prepare(`UPDATE vehicle_defects SET status=?,blocked=?,history=json_insert(history,'$[#]',json(?)),version=version+1
-    WHERE id=? AND version=?`).bind(status,Number(blocked),JSON.stringify(entry),id,version).run();
+    WHERE id=? AND version=? AND status<>'Wird gelöscht'`).bind(status,Number(blocked),JSON.stringify(entry),id,version).run();
   if (!result.meta.changes) throw Error('Die Meldung wurde gerade geändert. Bitte erneut öffnen.');
+}
+
+async function deleteDefect(env,{id,version}) {
+  const db=env.DB;
+  // Claim this revision before removing its photo. A failed cleanup can be retried.
+  const row=await db.prepare(`UPDATE vehicle_defects SET status='Wird gelöscht'
+    WHERE id=? AND version=? RETURNING photo_key`).bind(id,version).first();
+  if (!row) {
+    if (await db.prepare('SELECT 1 FROM vehicle_defects WHERE id=?').bind(id).first()) {
+      throw Error('Die Meldung wurde inzwischen geändert. Bitte aktualisiere die Ansicht vor dem Löschen.');
+    }
+    return;
+  }
+  if (row.photo_key) await env.BUCKET.delete(row.photo_key);
+  await db.prepare("DELETE FROM vehicle_defects WHERE id=? AND version=? AND status='Wird gelöscht'").bind(id,version).run();
 }
 
 function defectCard(origin,vehicle) {

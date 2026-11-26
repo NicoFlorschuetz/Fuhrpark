@@ -38,9 +38,13 @@ function openDefect(id) {
   $('defectInfo').textContent=defectDate(r.createdAt)+' · Weiter einsetzbar: '+r.assessment+'\n'+r.description+(r.contact?'\nRückfragen: '+r.contact:'');
   $('defectPhoto').hidden=!r.hasPhoto;
   $('defectPhoto').href='/api/defect-photo/'+encodeURIComponent(r.id);
+  const deleting=r.status==='Wird gelöscht';
+  $('defectSave').disabled=deleting;
+  $('defectProgress').disabled=$('defectBlock').disabled=$('defectNote').disabled=deleting;
   $('defectProgress').value=r.status;
+  $('defectDelete').textContent=deleting?'Löschung abschließen':'Meldung löschen';
   $('defectBlock').checked=Boolean(r.blocked);
-  $('defectNote').value='';$('defectResult').textContent='';
+  $('defectNote').value='';$('defectResult').textContent=deleting?'Die Löschung wurde begonnen. Du kannst sie hier abschließen.':'';
   $('defectLog').innerHTML=r.history.length?'<ol>'+r.history.map(h=>'<li>'+esc(defectDate(h.at))+' · '+esc(h.status)+' · '+(h.blocked?'Sperre aktiv':'Keine Sperre durch diesen Mangel')+(h.note?'<p class="defect-text">'+esc(h.note)+'</p>':'')+'</li>').join('')+'</ol>':'<p>Noch keine Bearbeitungsvermerke.</p>';
   $('defectBookings').innerHTML=bookingLinks(r);
   $('defectDialog').showModal();
@@ -62,4 +66,26 @@ $('defectReview').onsubmit=async e=>{
     applyState(result);$('defectDialog').close();toast('Meldung aktualisiert.');
   }catch(error){$('defectResult').textContent=error.message}
   finally{busy=false;$('defectSave').disabled=false}
+};
+
+$('defectDelete').onclick=async()=>{
+  if (busy) return;
+  const report=defects.find(r=>r.id===editingDefect?.id);
+  if (!report) return;
+  const warning=report.blocked?' Auch die Sperre durch diesen Mangel wird aufgehoben.':'';
+  if (!confirm('Meldung für '+report.callsign+' einschließlich Verlauf und eventuell vorhandenem Foto endgültig löschen?'+warning)) return;
+  busy=true;
+  $('defectDelete').disabled=$('defectSave').disabled=true;
+  try {
+    const state=await call('/api/defect-delete',editingDefect);
+    applyState(state);
+    $('defectDialog').close();
+    toast('Mängelmeldung gelöscht.');
+  } catch(error) {
+    $('defectResult').textContent=error.message;
+  } finally {
+    busy=false;
+    $('defectDelete').disabled=false;
+    $('defectSave').disabled=report.status==='Wird gelöscht';
+  }
 };
