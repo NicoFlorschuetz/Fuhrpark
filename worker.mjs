@@ -639,12 +639,14 @@ export default {async fetch(request,env,ctx) {
     }
     if (request.method!=='POST') return json({error:'Nicht gefunden.'},404);
     if (request.headers.get('Origin')!==url.origin || request.headers.get('X-CSRF-Token')!=='same-origin') return json({error:'Seite bitte neu laden.'},403);
-    const limit=report?1450000:100000;
+    const adminReport=path==='/api/defect-create';
+    const limit=(report || adminReport)?1450000:100000;
     if (Number(request.headers.get('Content-Length'))>limit) return json({error:'Datei zu groß.'},413);
     const raw=await request.text();
     if (raw.length>limit) return json({error:'Datei zu groß.'},413);
     const input=JSON.parse(raw);
     if (report) return await reportDefect(env,input);
+    if (adminReport) {await reportDefect(env,input,true);return await state()}
     if (path==='/api/defect-delete') {await deleteDefect(env,input);return await state()}
     if (path==='/api/defect-review') {await reviewDefect(db,input);return await state()}
     if (revise) {const response=await propose(db,await grantFor(db,request.headers.get('X-Request-Status')),input);if(response.ok) await flush();return response}

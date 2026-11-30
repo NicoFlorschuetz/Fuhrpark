@@ -12,13 +12,14 @@ const legalPages = {
   '/datenschutz': await legalPage('Datenschutzerklärung', 'datenschutz.html'),
   '/nutzungsbedingungen': await legalPage('Nutzungsbedingungen', 'nutzungsbedingungen.html')
 };
+const defectPhoto=await readFile('defect-photo.js','utf8');
 const defectAdmin=await readFile('defect-admin.js','utf8');
-const html = (await readPage('index.html')).replace('/* defect-admin */',()=>defectAdmin);
+const html = (await readPage('index.html')).replace('/* defect-admin */',()=>defectPhoto+'\n'+defectAdmin);
 const publicHtml = await readPage('request.html');
 const fleet = await readFile('fleet.mjs', 'utf8');
 const mail = await readFile('mail.mjs','utf8');
 const worker = await readFile('worker.mjs', 'utf8');
-const defectPage=await readPage('defect.html');
+const defectPage=(await readPage('defect.html')).replace('/* defect-photo */',()=>defectPhoto);
 const defectServer=await readFile('defects.mjs','utf8');
 const qrModules=[];
 for (const file of (await readdir('vendor/qr')).filter(n=>n.endsWith('.js'))) {

@@ -54,7 +54,7 @@ dialog::backdrop{background:#0b293a88}
     <div class="month-grid" id="monthGrid" aria-label="Monatsübersicht"></div><h2 id="dayTitle"></h2><div class="calendar" id="events"></div>
   </div>
 </section>
-<section id="defects" class="hidden"><div class="row"><h1>Mängel</h1><a href="/maengelmeldung" target="_blank" rel="noopener">Meldeformular öffnen</a></div>
+<section id="defects" class="hidden"><div class="row"><h1>Mängel</h1><div class="toolbar"><button type="button" id="createDefect" disabled>Mangel anlegen</button><a href="/maengelmeldung" target="_blank" rel="noopener">Meldeformular öffnen</a></div></div>
 <div class="toolbar"><label>Fahrzeug<select id="defectVehicle"><option value="">Alle Fahrzeuge</option></select></label>
 <label>Ansicht<select id="defectStatus"><option value="offen">Offene Meldungen und Sperren</option><option value="alle">Gesamte Historie</option></select></label></div>
 <section id="replan" class="notice" hidden><h2>Buchungen gesperrter Fahrzeuge</h2><div id="replanList"></div></section><div id="defectList"></div></section>
@@ -129,7 +129,15 @@ dialog::backdrop{background:#0b293a88}
 <li>Mit dem Kalenderkonto <a href="https://console.cloud.google.com/auth/overview/personal" target="_blank" rel="noopener noreferrer">Personal Mode in Google Cloud öffnen</a> und einen Client vom Typ Webanwendung erstellen.</li>
 <li>Unter „Autorisierte Weiterleitungs-URIs“ <code>https://fuhrpark-wuerzburg.nifl01.chatgpt.site/oauth/callback</code> eintragen.</li>
 <li>Direkt nach dem Erstellen „JSON herunterladen“ wählen. Im selben Projekt die <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener noreferrer">Google Calendar API</a> und die <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer">Gmail API</a> aktivieren.</li>
-<li>Die Datei hier importieren und die Google-Freigaben abschließen. Bei einem Clientwechsel anschließend „Wechsel aktivieren“ wählen.</li></ol></details></div></section></main><dialog id="defectDialog"><div class="row"><h2 id="defectHeading">Mangel</h2><button type="button" class="secondary" onclick="this.closest('dialog').close()">Schließen</button></div>
+<li>Die Datei hier importieren und die Google-Freigaben abschließen. Bei einem Clientwechsel anschließend „Wechsel aktivieren“ wählen.</li></ol></details></div></section></main><dialog id="newDefectDialog" aria-labelledby="newDefectTitle">
+<h2 id="newDefectTitle">Mangel anlegen</h2>
+<form id="newDefectForm"><label>Fahrzeug<select id="newDefectVehicle" required></select></label>
+<label>Beschreibung<textarea id="newDefectDescription" rows="3" maxlength="2000" required placeholder="Was ist defekt oder fehlt?"></textarea></label>
+<label>Ist das Fahrzeug weiter einsetzbar?<select id="newDefectAssessment" required><option value="">Bitte auswählen</option><option>Ja</option><option>Nein</option><option>Unsicher</option></select></label>
+<label>Bearbeitungsstand<select id="newDefectStatus"><option>Neu</option><option>Bekannt</option><option>In Prüfung</option></select></label>
+<label class="block-toggle"><input type="checkbox" id="newDefectBlocked">Fahrzeug wegen dieses Mangels für Zuteilungen sperren</label>
+<label>Foto (optional)<input type="file" id="newDefectPhoto" accept="image/*"></label>
+<p id="newDefectMessage" role="status"></p><div class="row"><button id="newDefectSave">Mangel speichern</button><button type="button" id="newDefectCancel" class="secondary">Abbrechen</button></div></form></dialog><dialog id="defectDialog"><div class="row"><h2 id="defectHeading">Mangel</h2><button type="button" class="secondary" onclick="this.closest('dialog').close()">Schließen</button></div>
 <p class="defect-text" id="defectInfo"></p><p><a id="defectPhoto" target="_blank" rel="noopener">Foto ansehen</a></p>
 <form id="defectReview"><label>Bearbeitungsstand<select id="defectProgress"><option>Neu</option><option>Bekannt</option><option>In Prüfung</option><option>Behoben</option></select></label>
 <label class="block-toggle"><input type="checkbox" id="defectBlock">Fahrzeug wegen dieses Mangels für Zuteilungen sperren</label>

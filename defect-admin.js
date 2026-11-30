@@ -10,6 +10,7 @@ function bookingLinks(report) {
   return '<ul>'+rows.map(r=>`<li><button class="link" type="button" data-booking="${esc(r.id)}">${esc(fmt(r.start))} bis ${esc(fmt(r.end))} · ${esc(r.purpose)}</button></li>`).join('')+'</ul>';
 }
 function renderDefects() {
+  $('createDefect').disabled=!vehicles.length;
   const total=defects.filter(r=>r.status==='Neu').length;
   $('defectOverview').textContent='Neue Mängel ('+total+')';
   const filter=$('defectVehicle'),selected=filter.value;
@@ -151,4 +152,40 @@ function renderDefectWarning(active,{entries,error},now=Date.now()) {
 $('defectWarningRows').onclick=e=>{
   const button=e.target.closest('[data-report]');
   if (button) openDefect(button.dataset.report);
+};
+
+let newDefectKey='';
+$('createDefect').onclick=()=>{
+  const form=$('newDefectForm'),select=$('newDefectVehicle');
+  form.reset();
+  select.replaceChildren(new Option('Funkrufnamen wählen',''));
+  for (const v of vehicles) select.add(new Option(v.name+' · '+v.type,v.id));
+  select.value=$('defectVehicle').value;
+  newDefectKey=crypto.randomUUID().replaceAll('-','');
+  $('newDefectMessage').textContent='';
+  $('newDefectDialog').showModal();
+};
+$('newDefectCancel').onclick=()=>$('newDefectDialog').close();
+$('newDefectDialog').oncancel=e=>{if ($('newDefectSave').disabled) e.preventDefault()};
+$('newDefectForm').onsubmit=async e=>{
+  e.preventDefault();
+  if (busy) return;
+  busy=true;
+  $('newDefectCancel').disabled=$('newDefectSave').disabled=true;
+  $('newDefectMessage').textContent='Mangel wird gespeichert …';
+  try {
+    const input={requestKey:newDefectKey,vehicleId:$('newDefectVehicle').value,description:$('newDefectDescription').value,
+      assessment:$('newDefectAssessment').value,status:$('newDefectStatus').value,blocked:$('newDefectBlocked').checked,
+      photo:await photoData($('newDefectPhoto').files[0])};
+    const state=await call('/api/defect-create',input);
+    if ($('defectVehicle').value) $('defectVehicle').value=input.vehicleId;
+    applyState(state);
+    $('newDefectDialog').close();
+    toast('Mangel angelegt.');
+  } catch(error) {
+    $('newDefectMessage').textContent=error.message;
+  } finally {
+    busy=false;
+    $('newDefectCancel').disabled=$('newDefectSave').disabled=false;
+  }
 };

@@ -6,13 +6,17 @@ function defectText(value,max,required=false) {
   return value.trim();
 }
 
-async function reportDefect(env,input) {
+async function reportDefect(env,input,fromAdmin=false) {
   const {vehicleId,assessment,requestKey}=input;
   if (!/^[a-f0-9]{32}$/.test(requestKey) || !['Ja','Nein','Unsicher'].includes(assessment)) throw Error('Bitte Fahrzeug und Einschätzung prüfen.');
   const description=defectText(input.description,2000,true),contact=defectText(input.contact ?? '',150);
   const photo=input.photo || '';
   if (typeof photo!=='string' || photo.length>1400000) throw Error('Das Foto ist zu groß.');
-  const id=await digest(JSON.stringify([requestKey,vehicleId,description,assessment,contact,photo]));
+  const status=fromAdmin?input.status:'Neu',blocked=fromAdmin?input.blocked:false;
+  if (!['Neu','Bekannt','In Prüfung'].includes(status) || typeof blocked!=='boolean') throw Error('Bitte den Bearbeitungsstand prüfen.');
+  const identity=[requestKey,vehicleId,description,assessment,contact,photo];
+  if (fromAdmin) identity.push('verwaltung',status,blocked);
+  const id=await digest(JSON.stringify(identity));
   const db=env.DB;
   if (await db.prepare('SELECT 1 FROM vehicle_defects WHERE id=?').bind(id).first()) return json({received:true});
   const vehicle=await db.prepare('SELECT name FROM vehicles WHERE id=?').bind(vehicleId).first();
@@ -24,8 +28,10 @@ async function reportDefect(env,input) {
     photoKey='defects/'+id+'.jpg';
     await env.BUCKET.put(photoKey,bytes,{httpMetadata:{contentType:'image/jpeg'}});
   }
-  await db.prepare(`INSERT OR IGNORE INTO vehicle_defects(id,vehicle_id,callsign,description,assessment,contact,photo_key,created_at)
-    VALUES(?,?,?,?,?,?,?,?)`).bind(id,vehicleId,vehicle.name,description,assessment,contact,photoKey,Date.now()).run();
+  const createdAt=Date.now();
+  const history=fromAdmin?[{at:createdAt,status,blocked,note:'In der Verwaltung angelegt.'}]:[];
+  await db.prepare(`INSERT OR IGNORE INTO vehicle_defects(id,vehicle_id,callsign,description,assessment,contact,photo_key,created_at,status,blocked,history)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(id,vehicleId,vehicle.name,description,assessment,contact,photoKey,createdAt,status,Number(blocked),JSON.stringify(history)).run();
   return json({received:true},201);
 }
 
