@@ -1,4 +1,50 @@
 let visits=[],visitDraft=null,visitCheckNumber=0,visitSignature='',returnDraft=null;
+let directory=new Map();
+function workshopKey(name,kind) {
+  const normalize=s=>s.trim().normalize('NFC').replace(/\s+/gu,' ').toLocaleLowerCase('de-DE');
+  return JSON.stringify([normalize(name),normalize(kind)]);
+}
+function loadWorkshopDirectory(registered,appointments) {
+  directory=new Map();
+  for (const w of [...registered,...appointments.map(v=>({name:v.shop,kind:v.kind}))]) {
+    const key=workshopKey(w.name,w.kind);
+    if (!directory.has(key)) directory.set(key,w);
+  }
+  directory=new Map([...directory].sort(([,a],[,b])=>a.name.localeCompare(b.name,'de') || a.kind.localeCompare(b.kind,'de')));
+  const list=$('workshopDirectoryList');
+  list.replaceChildren();
+  for (const w of directory.values()) {
+    const li=document.createElement('li');
+    li.textContent=w.name+' · '+w.kind;
+    list.append(li);
+  }
+  if (!directory.size) {
+    const li=document.createElement('li');li.textContent='Noch keine Werkstätten angelegt.';list.append(li);
+  }
+  fillWorkshopSelect($('visitDirectory').value);
+}
+function fillWorkshopSelect(key) {
+  const select=$('visitDirectory');
+  select.replaceChildren(new Option('Werkstatt auswählen',''));
+  for (const [value,w] of directory) select.add(new Option(w.name+' · '+w.kind,value));
+  select.value=directory.has(key)?key:'';
+}
+function openDirectoryForm() {
+  $('directoryForm').reset();$('directoryError').textContent='';
+  $('directoryDialog').showModal();
+}
+$('addWorkshop').onclick=$('visitAddWorkshop').onclick=openDirectoryForm;
+$('directoryForm').onsubmit=async e=>{
+  e.preventDefault();if (busy) return;
+  const name=$('directoryName').value,kind=$('directoryKind').value;
+  busy=true;$('directorySubmit').disabled=true;
+  try {
+    applyState(await call('/api/workshop/register',{name,kind}));
+    if ($('visitDialog').open) fillWorkshopSelect(workshopKey(name,kind));
+    $('directoryDialog').close();toast('Werkstatt im Verzeichnis gespeichert.');
+  } catch(error){$('directoryError').textContent=error.message}
+  finally {busy=false;$('directorySubmit').disabled=false}
+};
 const visitOpen=v=>v.status==='Geplant' || v.status==='In der Werkstatt';
 const openDefectReport=r=>r.status!=='Behoben' && r.status!=='Wird gelöscht';
 const visitForReport=id=>visits.find(v=>visitOpen(v) && v.defects.some(d=>d.id===id));
@@ -38,7 +84,8 @@ function renderWorkshop() {
   $('workshopHistory').innerHTML=history.map(card).join('');
 }
 function visitFields() {
-  return {...visitDraft,vehicleId:$('visitVehicle').value,shop:$('visitShop').value,kind:$('visitKind').value,
+  const w=directory.get($('visitDirectory').value);
+  return {...visitDraft,vehicleId:$('visitVehicle').value,shop:w?.name || '',kind:w?.kind || '',
     start:$('visitStart').value,finish:$('visitFinish').value,defectIds:[...$('visitDefects').querySelectorAll('input:checked')].map(i=>i.value)};
 }
 function populateVisitDefects(selected) {
@@ -71,7 +118,7 @@ function openVisit(v=null,r=null) {
   for (const car of vehicles) select.add(new Option(car.name,car.id));
   select.value=v?.vehicle_id || r?.vehicleId || '';
   select.disabled=Boolean(v);
-  $('visitShop').value=v?.shop || '';$('visitKind').value=v?.kind || '';
+  fillWorkshopSelect(v?workshopKey(v.shop,v.kind):'');
   $('visitStart').value=v?.start || '';$('visitFinish').value=v?.finish || '';
   $('visitHeading').textContent=v?'Werkstatttermin bearbeiten':'Werkstatttermin planen';
   $('visitError').textContent='';
@@ -129,4 +176,4 @@ for (const id of ['workshopList','workshopHistory','workshopAlerts']) $(id).oncl
   finally{busy=false}
 };
 for (const btn of document.querySelectorAll('[data-visit-close]')) btn.onclick=()=>{if(!busy) btn.closest('dialog').close()};
-for (const id of ['visitDialog','returnDialog']) $(id).oncancel=e=>{if(busy) e.preventDefault()};
+for (const id of ['visitDialog','returnDialog','directoryDialog']) $(id).oncancel=e=>{if(busy) e.preventDefault()};

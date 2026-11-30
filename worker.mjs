@@ -604,7 +604,8 @@ export default {async fetch(request,env,ctx) {
       const {results}=await db.prepare('SELECT data,version FROM requests ORDER BY rowid DESC').all();
       const pending=await setting(db,'oauthMigration');
       const migration=pending?{id:pending.id,calendarReady:!!pending.tokens,mailReady:!!pending.mailTokens}:null;
-      return json({visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
+      const directory=(await db.prepare('SELECT name,kind FROM workshop_directory ORDER BY name,kind').all()).results;
+      return json({directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
     if (request.method==='GET' && path==='/api/defect-occupancy') return json(await defectOccupancy(db));
@@ -650,6 +651,7 @@ export default {async fetch(request,env,ctx) {
     const input=JSON.parse(raw);
     if (report) return await reportDefect(env,input);
     if (path==='/api/workshop/check') return json(await workshopCheck(db,input));
+    if (path==='/api/workshop/register') {await registerWorkshop(db,input);return await state()}
     if (path==='/api/workshop/save') {
       const result=await saveWorkshop(db,input);
       if (result) return json({review:result});

@@ -58,7 +58,8 @@ dialog::backdrop{background:#0b293a88}
 <div class="toolbar"><label>Fahrzeug<select id="defectVehicle"><option value="">Alle Fahrzeuge</option></select></label>
 <label>Ansicht<select id="defectStatus"><option value="offen">Offene Meldungen und Sperren</option><option value="alle">Gesamte Historie</option></select></label></div>
 <section id="replan" class="notice" hidden><h2>Buchungen gesperrter Fahrzeuge</h2><div id="replanList"></div></section><div id="defectList"></div></section>
-<section id="werkstatt" class="hidden"><div class="row"><h1>Werkstatt</h1><button type="button" id="planVisit">Werkstatttermin planen</button></div>
+<section id="werkstatt" class="hidden"><div class="row"><h1>Werkstatt</h1><div class="toolbar"><button type="button" id="planVisit">Werkstatttermin planen</button><button type="button" class="secondary" id="addWorkshop">Werkstatt anlegen</button></div></div>
+<details class="card"><summary>Werkstattverzeichnis</summary><ul id="workshopDirectoryList"></ul></details>
 <div id="workshopList"></div><details id="workshopArchive"><summary>Abgeschlossene und abgesagte Termine</summary><div id="workshopHistory"></div></details></section>
 <section id="fleet" class="hidden">
   <h1>Fahrzeuge verwalten</h1>
@@ -131,10 +132,13 @@ dialog::backdrop{background:#0b293a88}
 <li>Mit dem Kalenderkonto <a href="https://console.cloud.google.com/auth/overview/personal" target="_blank" rel="noopener noreferrer">Personal Mode in Google Cloud öffnen</a> und einen Client vom Typ Webanwendung erstellen.</li>
 <li>Unter „Autorisierte Weiterleitungs-URIs“ <code>https://fuhrpark-wuerzburg.nifl01.chatgpt.site/oauth/callback</code> eintragen.</li>
 <li>Direkt nach dem Erstellen „JSON herunterladen“ wählen. Im selben Projekt die <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener noreferrer">Google Calendar API</a> und die <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer">Gmail API</a> aktivieren.</li>
-<li>Die Datei hier importieren und die Google-Freigaben abschließen. Bei einem Clientwechsel anschließend „Wechsel aktivieren“ wählen.</li></ol></details></div></section></main><dialog id="visitDialog" aria-labelledby="visitHeading"><h2 id="visitHeading">Werkstatttermin planen</h2>
+<li>Die Datei hier importieren und die Google-Freigaben abschließen. Bei einem Clientwechsel anschließend „Wechsel aktivieren“ wählen.</li></ol></details></div></section></main><dialog id="directoryDialog" aria-labelledby="directoryHeading"><h2 id="directoryHeading">Werkstatt anlegen</h2>
+<form id="directoryForm"><label>Name der Werkstatt<input id="directoryName" maxlength="120" required></label>
+<label>Art der Werkstatt<input id="directoryKind" list="directoryKinds" maxlength="100" required><datalist id="directoryKinds"><option>Kfz-Werkstatt</option><option>Aufbauhersteller</option><option>Funktechnik</option></datalist></label>
+<p id="directoryError" role="alert"></p><div class="toolbar"><button id="directorySubmit">Werkstatt speichern</button><button class="secondary" type="button" data-visit-close>Abbrechen</button></div></form></dialog>
+<dialog id="visitDialog" aria-labelledby="visitHeading"><h2 id="visitHeading">Werkstatttermin planen</h2>
 <form id="visitForm"><label>Fahrzeug<select id="visitVehicle" required></select></label>
-<div class="grid"><label>Name der Werkstatt<input id="visitShop" maxlength="120" required></label>
-<label>Art der Werkstatt<input id="visitKind" list="visitKinds" maxlength="100" required><datalist id="visitKinds"><option>Kfz-Werkstatt</option><option>Aufbauhersteller</option><option>Funktechnik</option></datalist></label></div>
+<label>Werkstatt<select id="visitDirectory" required></select></label><button class="link" id="visitAddWorkshop" type="button">Neue Werkstatt anlegen</button>
 <div class="grid"><label>Geplante Abgabe<input id="visitStart" type="datetime-local" required></label>
 <label>Geplante Rückgabe (leer bei offener Rückgabe)<input id="visitFinish" type="datetime-local"></label></div>
 <fieldset><legend>Mängel für diesen Besuch</legend><div id="visitDefects"></div></fieldset>
@@ -335,7 +339,7 @@ async function call(path,body){const res=await fetch(path,{method:body===undefin
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
   listSuggestions=new Map();
-  visits=state.visits || [];defects=state.defects || [];renderWorkshop();render();renderFleet();renderRevisions();renderDefects();void refreshDefectWarning();
+  visits=state.visits || [];loadWorkshopDirectory(state.directory || [],visits);defects=state.defects || [];renderWorkshop();render();renderFleet();renderRevisions();renderDefects();void refreshDefectWarning();
   void loadListSuggestions(data,listSuggestions);
   const pending=state.migration;
   $('clientMigration').hidden=!pending;

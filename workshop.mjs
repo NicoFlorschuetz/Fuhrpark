@@ -7,6 +7,13 @@ async function workshopVisits(db) {
   return results.map(v=>({...v,defects:JSON.parse(v.defects)}));
 }
 
+async function registerWorkshop(db,input) {
+  const clean=(value,max)=>defectText(value,max,true).normalize('NFC').replace(/\s+/gu,' ');
+  const name=clean(input.name,120),kind=clean(input.kind,100);
+  await db.prepare(`INSERT INTO workshop_directory(name_key,kind_key,name,kind) VALUES(?,?,?,?)
+    ON CONFLICT(name_key,kind_key) DO NOTHING`).bind(name.toLocaleLowerCase('de-DE'),kind.toLocaleLowerCase('de-DE'),name,kind).run();
+}
+
 function visitPeriod(input) {
   const start=instant(input.start);
   const end=input.finish?instant(input.finish):null;

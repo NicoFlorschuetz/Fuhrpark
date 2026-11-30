@@ -71,6 +71,13 @@
       "when": 1796065200000,
       "tag": "0009_workshop_visits",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796065260000,
+      "tag": "0010_workshop_directory",
+      "breakpoints": true
     }
   ]
 }
