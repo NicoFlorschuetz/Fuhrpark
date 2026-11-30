@@ -64,6 +64,13 @@
       "when": 1795690860000,
       "tag": "0008_release_resolved_defects",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796065200000,
+      "tag": "0009_workshop_visits",
+      "breakpoints": true
     }
   ]
 }

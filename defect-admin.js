@@ -39,6 +39,11 @@ function openDefect(id) {
   $('defectInfo').textContent=defectDate(r.createdAt)+' · Weiter einsetzbar: '+r.assessment+'\n'+r.description+(r.contact?'\nRückfragen: '+r.contact:'');
   $('defectPhoto').hidden=!r.hasPhoto;
   $('defectPhoto').href='/api/defect-photo/'+encodeURIComponent(r.id);
+  $('workshopRequired').checked=Boolean(r.workshopRequired);
+  $('workshopRequired').disabled=r.status==='Wird gelöscht';
+  const planned=visitForReport(r.id);
+  $('visitFromDefect').textContent=planned?'Werkstatttermin öffnen':'Werkstatttermin planen';
+  $('visitFromDefect').hidden=['Behoben','Wird gelöscht'].includes(r.status);
   const deleting=r.status==='Wird gelöscht';
   $('defectSave').disabled=deleting;
   $('defectProgress').disabled=$('defectBlock').disabled=$('defectNote').disabled=deleting;
@@ -73,7 +78,7 @@ $('defectReview').onsubmit=async e=>{
   e.preventDefault();if (busy) return;
   busy=true;$('defectSave').disabled=true;
   try {
-    const result=await call('/api/defect-review',{...editingDefect,status:$('defectProgress').value,blocked:$('defectBlock').checked,note:$('defectNote').value});
+    const result=await call('/api/defect-review',{...editingDefect,status:$('defectProgress').value,blocked:$('defectBlock').checked,workshopRequired:$('workshopRequired').checked,note:$('defectNote').value});
     applyState(result);$('defectDialog').close();toast('Meldung aktualisiert.');
   }catch(error){$('defectResult').textContent=error.message}
   finally{busy=false;$('defectSave').disabled=false}
@@ -175,7 +180,7 @@ $('newDefectForm').onsubmit=async e=>{
   $('newDefectMessage').textContent='Mangel wird gespeichert …';
   try {
     const input={requestKey:newDefectKey,vehicleId:$('newDefectVehicle').value,description:$('newDefectDescription').value,
-      assessment:$('newDefectAssessment').value,status:$('newDefectStatus').value,blocked:$('newDefectBlocked').checked,
+      assessment:$('newDefectAssessment').value,status:$('newDefectStatus').value,blocked:$('newDefectBlocked').checked,workshopRequired:$('newWorkshopRequired').checked,
       photo:await photoData($('newDefectPhoto').files[0])};
     const state=await call('/api/defect-create',input);
     if ($('defectVehicle').value) $('defectVehicle').value=input.vehicleId;

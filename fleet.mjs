@@ -2,7 +2,7 @@ const vehicleTypes = ['KTW', 'RTW', 'MTW', 'ELW', 'GW', 'Kommandowagen'];
 
 async function fleet(db, includeInspection = false) {
   const columns = includeInspection ? 'id, name, type, workshop, inspection_date AS inspectionDate, '+defectBlock+' AS defectBlocked' : 'id, name, type';
-  const where = includeInspection ? '' : ' WHERE '+vehicleReady;
+  const where = includeInspection ? '' : ' WHERE '+vehicleReady+" AND NOT EXISTS(SELECT 1 FROM workshop_visits WHERE vehicle_id=vehicles.id AND status='In der Werkstatt')";
   const {results} = await db.prepare('SELECT ' + columns + ' FROM vehicles' + where + ' ORDER BY name COLLATE NOCASE').all();
   return results;
 }
@@ -64,13 +64,14 @@ async function calendarMonth(db, month) {
     const query = new URLSearchParams({
       timeMin:instant(start+'T00:00'), timeMax:instant(end+'T00:00'),
       singleEvents:'true', orderBy:'startTime', timeZone:'Europe/Berlin', maxResults:'250',
-      fields:'nextPageToken,items(id,summary,start,end,location,extendedProperties(private(fuhrparkRequest)))'
+      fields:'nextPageToken,items(id,summary,start,end,location,extendedProperties(private(fuhrparkRequest,fuhrparkWorkshop)))'
     });
     const byRequest = new Map(reservations.map(row=>[row.id,row]));
     const byEvent = new Map(reservations.filter(row=>row.googleEventId).map(row=>[row.googleEventId,row]));
     do {
       const page = await eventAPI(token,'?'+query);
       for (const event of page.items || []) {
+        if (event.extendedProperties?.private?.fuhrparkWorkshop) continue;
         const reservation = byRequest.get(event.extendedProperties?.private?.fuhrparkRequest) || byEvent.get(event.id);
         const start = event.start?.dateTime || event.start?.date;
         const end = event.end?.dateTime || event.end?.date;

@@ -12,9 +12,11 @@ const legalPages = {
   '/datenschutz': await legalPage('Datenschutzerklärung', 'datenschutz.html'),
   '/nutzungsbedingungen': await legalPage('Nutzungsbedingungen', 'nutzungsbedingungen.html')
 };
+const workshopAdmin=await readFile('workshop-admin.js','utf8');
+const workshopServer=await readFile('workshop.mjs','utf8');
 const defectPhoto=await readFile('defect-photo.js','utf8');
 const defectAdmin=await readFile('defect-admin.js','utf8');
-const html = (await readPage('index.html')).replace('/* defect-admin */',()=>defectPhoto+'\n'+defectAdmin);
+const html = (await readPage('index.html')).replace('/* defect-admin */',()=>defectPhoto+'\n'+defectAdmin+'\n'+workshopAdmin);
 const publicHtml = await readPage('request.html');
 const fleet = await readFile('fleet.mjs', 'utf8');
 const mail = await readFile('mail.mjs','utf8');
@@ -29,5 +31,5 @@ for (const file of (await readdir('vendor/qr')).filter(n=>n.endsWith('.js'))) {
 const qrLibrary="const QRCode=(()=>{const modules={"+qrModules.join(',')+"},cache={};function require(id){if (!cache[id]) {const mod={exports:{}};cache[id]=mod;modules[id](mod,require)}return cache[id].exports}return require('./index')})();";
 await mkdir('dist/server', {recursive:true});
 await mkdir('dist/.openai', {recursive:true});
-await writeFile('dist/server/index.js', 'const page = '+JSON.stringify(html)+';\nconst publicPage = '+JSON.stringify(publicHtml)+';\n'+'const legalPages = '+JSON.stringify(legalPages)+';\n'+'const defectPage='+JSON.stringify(defectPage)+';\n'+qrLibrary+'\n'+defectServer+'\n'+fleet+'\n'+mail+'\n'+worker);
+await writeFile('dist/server/index.js', 'const page = '+JSON.stringify(html)+';\nconst publicPage = '+JSON.stringify(publicHtml)+';\n'+'const legalPages = '+JSON.stringify(legalPages)+';\n'+'const defectPage='+JSON.stringify(defectPage)+';\n'+qrLibrary+'\n'+workshopServer+'\n'+defectServer+'\n'+fleet+'\n'+mail+'\n'+worker);
 await copyFile('.openai/hosting.json','dist/.openai/hosting.json');
