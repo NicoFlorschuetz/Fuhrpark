@@ -8,7 +8,7 @@ function defectText(value,max,required=false) {
 
 async function reportDefect(env,input,fromAdmin=false) {
   const {vehicleId,assessment,requestKey}=input;
-  if (!/^[a-f0-9]{32}$/.test(requestKey) || !['Ja','Nein','Unsicher'].includes(assessment)) throw Error('Bitte Fahrzeug und Einschätzung prüfen.');
+  if (!/^[a-f0-9]{32}$/.test(requestKey) || !['Ja','Bedingt','Nein','Unsicher'].includes(assessment)) throw Error('Bitte Fahrzeug und Einschätzung prüfen.');
   const description=defectText(input.description,2000,true),contact=defectText(input.contact ?? '',150);
   const photo=input.photo || '';
   if (typeof photo!=='string' || photo.length>1400000) throw Error('Das Foto ist zu groß.');

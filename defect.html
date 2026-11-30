@@ -5,7 +5,7 @@ form{display:grid;gap:1.15rem}label{display:grid;gap:.4rem;font-weight:650}field
 </style></head><body><main><header><p>Fuhrpark Würzburg</p><h1>Mangel melden</h1><p>Was ist dir am Fahrzeug aufgefallen? Deine Meldung geht direkt an die Fuhrparkverwaltung.</p></header>
 <form class="card" id="report"><label>Fahrzeug<select id="vehicle" required><option value="">Funkrufnamen wählen</option></select></label>
 <label>Beschreibung<textarea id="description" rows="4" required maxlength="2000" placeholder="Was ist defekt oder fehlt?"></textarea></label>
-<fieldset><legend>Kann das Fahrzeug aus deiner Sicht weiter eingesetzt werden?</legend><div class="answers"><label><input type="radio" name="assessment" value="Ja" required>Ja</label><label><input type="radio" name="assessment" value="Nein">Nein</label><label><input type="radio" name="assessment" value="Unsicher">Unsicher</label></div></fieldset>
+<fieldset><legend>Kann das Fahrzeug aus deiner Sicht weiter eingesetzt werden?</legend><div class="answers"><label><input type="radio" name="assessment" value="Ja" required>Ja</label><label><input type="radio" name="assessment" value="Bedingt">Bedingt</label><label><input type="radio" name="assessment" value="Nein">Nein</label><label><input type="radio" name="assessment" value="Unsicher">Unsicher</label></div></fieldset>
 <label>Foto (optional)<input type="file" id="photo" accept="image/*"><small>Zeige den Mangel am Fahrzeug. Bitte keine Personen oder Patientendaten aufnehmen.</small></label>
 <label>Name oder Rückrufnummer (optional)<input id="contact" maxlength="150"><small>Für Rückfragen der Fuhrparkverwaltung.</small></label>
 <button id="send" disabled>Meldung senden</button></form>
