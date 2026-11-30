@@ -77,3 +77,37 @@ function defectCard(origin,vehicle) {
   const safe=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   return '<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Meldekarte · '+safe(vehicle.name)+'</title><style>body{font:18px system-ui;margin:2rem;color:#14343e}main{max-width:25rem;border:1px solid #9ab4b4;border-radius:1rem;padding:2rem;text-align:center}svg{width:min(100%,58mm)}a{color:inherit;overflow-wrap:anywhere}button{font:inherit;padding:.5rem 1rem}@media print{button{display:none}}</style><main><p>Fuhrpark Würzburg</p><h1>Mangel melden</h1><h2>'+safe(vehicle.name)+'</h2><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QR-Code zum Meldeformular" viewBox="0 0 '+(n+8)+' '+(n+8)+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="'+path+'"/></svg><p>Scannen und Mangel für dieses Fahrzeug melden.</p><a href="'+safe(link.href)+'">'+safe(link.href)+'</a></main><p><button onclick="print()">Meldekarte drucken</button></p></html>';
 }
+
+async function defectOccupancy(db) {
+  const now=Date.now(), end=now+14*86400000;
+  const local=ms=>berlin.format(new Date(ms)).replace(' ','T');
+  const reports=(await db.prepare(`SELECT DISTINCT d.vehicle_id AS id,d.callsign,v.name
+    FROM vehicle_defects d LEFT JOIN vehicles v ON v.id=d.vehicle_id
+    WHERE d.status NOT IN ('Behoben','Wird gelöscht')`).all()).results;
+  const entries=[];
+  if (!reports.length) return {entries};
+  const vehicles=new Map();
+  for (const {id,callsign,name} of reports) {
+    if (!vehicles.has(id)) vehicles.set(id,new Set());
+    vehicles.get(id).add(name || callsign).add(callsign);
+  }
+  const holds=(await db.prepare('SELECT vehicle,start,end,request_id FROM edit_holds WHERE expires>? AND start<? AND end>?')
+    .bind(now,local(Math.ceil(end/60000)*60000),local(now)).all()).results;
+  for (const h of holds) {
+    if (vehicles.has(h.vehicle)) entries.push({vehicleId:h.vehicle,start:h.start,end:h.end,title:'Vorläufig reserviert · Anfrage in Bearbeitung',requestId:h.request_id});
+  }
+  try {
+    const events=await googleEventsBetween(db,new Date(now).toISOString(),new Date(end).toISOString());
+    for (const event of events) {
+      const start=event.start?.dateTime || event.start?.date, finish=event.end?.dateTime || event.end?.date;
+      if (!start || !finish) continue;
+      for (const [vehicleId,names] of vehicles) {
+        if (![...names].some(vehicle=>matchingGoogleEvent([event],{vehicleId,vehicle}))) continue;
+        entries.push({vehicleId,start,end:finish,title:event.summary || 'Kalenderbelegung',eventId:event.id,requestId:event.extendedProperties?.private?.fuhrparkRequest});
+      }
+    }
+    return {entries};
+  } catch {
+    return {entries,error:'Belegungen aus Google Kalender konnten nicht geprüft werden.'};
+  }
+}

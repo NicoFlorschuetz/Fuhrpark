@@ -95,8 +95,12 @@ async function check(db) {
 }
 
 async function googleEventsForPeriod(db,start,end) {
+  return googleEventsBetween(db,instant(start),instant(end));
+}
+
+async function googleEventsBetween(db,timeMin,timeMax) {
   const token=await access(db),events=[];
-  const query=new URLSearchParams({timeMin:instant(start),timeMax:instant(end),singleEvents:'true',timeZone:'Europe/Berlin',fields:'nextPageToken,items(id,status,summary,description,location,start,end,transparency,extendedProperties)'});
+  const query=new URLSearchParams({timeMin,timeMax,singleEvents:'true',timeZone:'Europe/Berlin',fields:'nextPageToken,items(id,status,summary,description,location,start,end,transparency,extendedProperties)'});
   do {
     const result=await eventAPI(token,'?'+query);
     events.push(...(result.items || []));
@@ -600,6 +604,7 @@ export default {async fetch(request,env,ctx) {
       return json({defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
+    if (request.method==='GET' && path==='/api/defect-occupancy') return json(await defectOccupancy(db));
     if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month')));
     if (request.method==='GET' && path==='/oauth/callback') {
       const session=await db.prepare('DELETE FROM oauth_states WHERE id=? AND owner=? AND expires>? RETURNING verifier').bind(url.searchParams.get('state')||'',user,Date.now()).first();

@@ -42,7 +42,7 @@ dialog::backdrop{background:#0b293a88}
 .collision{background:#ffeded;color:#822628;border-inline-start:4px solid #ab3343}#conflicts{white-space:pre-line}#mailPrefs fieldset{border:1px solid var(--line);border-radius:.7rem;padding:1rem;margin:1.25rem 0;min-width:0}
 #mailPrefs legend{font-weight:700;color:var(--strong);padding:0 .4rem}#mailPrefs label{display:grid;gap:.3rem;margin:.65rem 0}
 #mailPrefs .mailToggle{display:flex;align-items:center;gap:.6rem}#mailPrefs .mailToggle input{width:auto;margin:0}
-#groupDeleteStatus:empty,#mailTestResult:empty,#mailSaveResult:empty{display:none}</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section><section id="dashboard"><div class="row"><div><h1>Übersicht</h1></div></div><div class="stats" id="stats"></div><p><a href="#defects" id="defectOverview">Neue Mängel</a></p><p><a href="#mail">E-Mail-Benachrichtigungen</a> · <span id="dashboardMailState">Versandstatus wird geladen …</span></p><div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></section><section id="calendar" class="hidden">
+#groupDeleteStatus:empty,#mailTestResult:empty,#mailSaveResult:empty{display:none}</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section><section id="defectWarning" class="notice collision" aria-live="polite" hidden><h2 id="defectWarningTitle">Fahrzeugbelegung bei offenen Mängeln</h2><div id="defectWarningRows"></div><p id="defectWarningError" hidden></p></section><section id="dashboard"><div class="row"><div><h1>Übersicht</h1></div></div><div class="stats" id="stats"></div><p><a href="#defects" id="defectOverview">Neue Mängel</a></p><p><a href="#mail">E-Mail-Benachrichtigungen</a> · <span id="dashboardMailState">Versandstatus wird geladen …</span></p><div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></section><section id="calendar" class="hidden">
   <h1>Kalenderübersicht</h1>
   <div class="card">
     <div class="toolbar">
@@ -312,7 +312,7 @@ async function call(path,body){const res=await fetch(path,{method:body===undefin
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
   listSuggestions=new Map();
-  defects=state.defects || [];render();renderFleet();renderRevisions();renderDefects();
+  defects=state.defects || [];render();renderFleet();renderRevisions();renderDefects();void refreshDefectWarning();
   void loadListSuggestions(data,listSuggestions);
   const pending=state.migration;
   $('clientMigration').hidden=!pending;
@@ -779,12 +779,17 @@ async function refreshFromGoogle() {
         const result=await call('/api/calendar/reconcile',{cursor});
         cursor=result.next;
       } while(cursor);
-      const fresh=await call('/api/bootstrap');
-      if (!busy) applyState(fresh);
       $('reconcileError').hidden=true;
-      if (editSession && !busy) refreshHold();
     } catch(error) {
       $('reconcileError').textContent='Google-Abgleich: '+error.message;
+      $('reconcileError').hidden=false;
+    }
+    try {
+      const fresh=await call('/api/bootstrap');
+      if (!busy) applyState(fresh);
+      if (editSession && !busy) refreshHold();
+    } catch(error) {
+      $('reconcileError').textContent='Verwaltung konnte nicht aktualisiert werden: '+error.message;
       $('reconcileError').hidden=false;
     }
     if (!$('calendar').classList.contains('hidden')) await loadCalendar();

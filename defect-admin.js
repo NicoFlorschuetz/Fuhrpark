@@ -99,3 +99,56 @@ $('defectDelete').onclick=async()=>{
     $('defectSave').disabled=report.status==='Wird gelöscht';
   }
 };
+
+let occupancyCheck=0, extraOccupancy={entries:[]};
+async function refreshDefectWarning() {
+  const check=++occupancyCheck;
+  const active=defects.filter(r=>r.status!=='Behoben' && r.status!=='Wird gelöscht');
+  if (!active.length) extraOccupancy={entries:[]};
+  renderDefectWarning(active,extraOccupancy);
+  if (!active.length) return;
+  let result;
+  try {result=await call('/api/defect-occupancy')}
+  catch {result={entries:[],error:'Kalenderbelegungen und vorläufige Reservierungen konnten nicht geprüft werden.'}}
+  if (check!==occupancyCheck) return;
+  extraOccupancy=result;
+  renderDefectWarning(active,result);
+}
+
+function renderDefectWarning(active,{entries,error},now=Date.now()) {
+  const stamp=ms=>berlinClock.format(new Date(ms)).replace(' ','T');
+  const from=stamp(now),until=stamp(now+14*86400000);
+  const overlaps=row=>localStamp(row.start)<until && localStamp(row.end)>from;
+  const groups=new Map();
+  for (const r of active) {
+    if (!groups.has(r.vehicleId)) groups.set(r.vehicleId,[]);
+    groups.get(r.vehicleId).push(r);
+  }
+  const sections=[];
+  for (const [id,reports] of groups) {
+    const name=vehicles.find(v=>v.id===id)?.name || reports[0].callsign;
+    const matches=r=>r.vehicleId?r.vehicleId===id:r.vehicle===name || reports.some(d=>d.callsign===r.vehicle);
+    const bookings=data.filter(r=>(r.status==='Freigegeben' || r.syncState==='pending') && matches(r) && overlaps(r));
+    const slots=bookings.map(r=>({start:r.start,end:r.end,title:r.purpose,requestId:r.id}));
+    for (const e of entries) {
+      if (e.vehicleId!==id || !overlaps(e)) continue;
+      const duplicate=bookings.some(r=>(r.id===e.requestId || (e.eventId && [r.googleEventId,r.eventKey].includes(e.eventId))) &&
+        localStamp(r.start)===localStamp(e.start) && localStamp(r.end)===localStamp(e.end));
+      if (!duplicate) slots.push(e);
+    }
+    if (!slots.length) continue;
+    slots.sort((a,b)=>localStamp(a.start).localeCompare(localStamp(b.start)));
+    const dates=slots.map(s=>'<li>'+esc(calendarRange(s.start,s.end))+' · '+esc(s.title)+'</li>').join('');
+    const buttons=reports.map(r=>'<button type="button" class="link" data-report="'+esc(r.id)+'">'+esc(r.description)+'</button>').join(' · ');
+    sections.push('<h3>'+esc(name)+'</h3><ul>'+dates+'</ul><p>Mangel prüfen · '+buttons+'</p>');
+  }
+  $('defectWarningRows').innerHTML=sections.join('');
+  $('defectWarningTitle').textContent=sections.length?'Offener Mangel bei Fahrzeugbelegung in den nächsten 14 Tagen':'Belegungsprüfung für offene Mängel';
+  $('defectWarningError').textContent=error || '';
+  $('defectWarningError').hidden=!error;
+  $('defectWarning').hidden=!sections.length && !error;
+}
+$('defectWarningRows').onclick=e=>{
+  const button=e.target.closest('[data-report]');
+  if (button) openDefect(button.dataset.report);
+};
