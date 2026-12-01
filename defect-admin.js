@@ -12,7 +12,7 @@ function bookingLinks(report) {
 function renderDefects() {
   $('createDefect').disabled=!vehicles.length;
   const total=defects.filter(r=>r.status==='Neu').length;
-  $('defectOverview').textContent='Neue Mängel ('+total+')';
+  $('defectOverview').textContent=total;
   const filter=$('defectVehicle'),selected=filter.value;
   const names=new Map(defects.map(r=>[r.vehicleId,r.callsign]));
   for (const vehicle of vehicles) names.set(vehicle.id,vehicle.name);
@@ -148,8 +148,8 @@ function renderDefectWarning(active,{entries,error},now=Date.now()) {
     const buttons=reports.map(r=>'<button type="button" class="link" data-report="'+esc(r.id)+'">'+esc(r.description)+'</button>').join(' · ');
     sections.push('<h3>'+esc(name)+'</h3><ul>'+dates+'</ul><p>Mangel prüfen · '+buttons+'</p>');
   }
-  $('defectWarningRows').innerHTML=sections.join('');
-  $('defectWarningTitle').textContent=sections.length?'Offener Mangel bei Fahrzeugbelegung in den nächsten 14 Tagen':'Belegungsprüfung für offene Mängel';
+  $('defectWarningRows').innerHTML=(sections.length?'<p>Belegungen in den nächsten 14 Tagen</p>':'')+sections.join('');
+  $('defectWarningTitle').textContent=sections.length?'Fahrzeuge mit Mangel und Belegung':'Belegungsprüfung für offene Mängel';
   $('defectWarningError').textContent=error || '';
   $('defectWarningError').hidden=!error;
   $('defectWarning').hidden=!sections.length && !error;

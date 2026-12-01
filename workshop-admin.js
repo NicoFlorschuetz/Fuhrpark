@@ -58,16 +58,28 @@ function workshopFleetStatus(vehicle) {
 function workshopButton(action,id,label) {
   return '<button type="button" class="secondary" data-work-action="'+action+'" data-id="'+esc(id)+'">'+label+'</button>';
 }
+function workshopTaskRow(callsign, detail, action='') {
+  return '<li><div><strong>'+esc(callsign)+'</strong><small>'+esc(detail)+'</small></div>'+action+'</li>';
+}
+function workshopTaskGroup(key,title,rows,open) {
+  if (!rows.length) return '';
+  const visible=rows.slice(0,2).join('');
+  const more=rows.length>2?'<details data-task-group="'+key+'"'+(open.has(key)?' open':'')+'><summary>Weitere Einträge ('+(rows.length-2)+')</summary><ul>'+rows.slice(2).join('')+'</ul></details>':'';
+  return '<section><h3'+(key==='due'?' class="overdue"':'')+'>'+title+' ('+rows.length+')</h3><ul>'+visible+'</ul>'+more+'</section>';
+}
 function renderWorkshop() {
   const now=berlinClock.format(new Date()).replace(' ','T').slice(0,16);
-  const due=visits.filter(v=>v.status==='In der Werkstatt' && v.finish && v.finish<now);
+  const current=visits.filter(v=>v.status==='In der Werkstatt').sort((a,b)=>(a.finish || '9999').localeCompare(b.finish || '9999'));
+  const due=current.filter(v=>v.finish && v.finish<now);
+  const inside=current.filter(v=>!v.finish || v.finish>=now);
   const missing=defects.filter(r=>openDefectReport(r) && r.workshopRequired && !visitForReport(r.id));
-  const alert=$('workshopAlerts');
-  const inside=visits.filter(v=>v.status==='In der Werkstatt' && !due.includes(v));
-  const notes=[...inside.map(v=>'<li>'+esc(v.callsign)+' · In der Werkstatt · '+esc(v.shop)+' · '+(v.finish?'voraussichtlich bis '+esc(calendarTime(v.finish)):'Rückgabe offen')+'</li>'),...due.map(v=>'<li>'+esc(v.callsign)+' · Rückgabe überfällig seit '+esc(calendarTime(v.finish))+' · '+esc(v.shop)+' '+workshopButton('return',v.id,'Rücknahme erfassen')+'</li>'),
-    ...missing.map(r=>'<li>'+esc(r.callsign)+' · Werkstatttermin fehlt · '+esc(r.description)+' '+workshopButton('plan',r.id,'Termin planen')+'</li>')];
-  alert.innerHTML=notes.length?'<h2>Werkstatt</h2><ul>'+notes.join('')+'</ul>':'';
-  alert.hidden=!notes.length;
+  const tasks=$('workshopTasks');
+  const open=new Set(Array.from(tasks.querySelectorAll('details[open]'),el=>el.dataset.taskGroup));
+  tasks.innerHTML=[
+    workshopTaskGroup('due','Rückgabe überfällig',due.map(v=>workshopTaskRow(v.callsign,v.shop+' · Rückgabe war am '+calendarTime(v.finish)+' vorgesehen',workshopButton('return',v.id,'Rücknahme erfassen'))),open),
+    workshopTaskGroup('missing','Termin vereinbaren',missing.map(r=>workshopTaskRow(r.callsign,r.description,workshopButton('plan',r.id,'Termin planen'))),open),
+    workshopTaskGroup('inside','In der Werkstatt',inside.map(v=>workshopTaskRow(v.callsign,v.shop+' · '+(v.finish?'Rückgabe geplant für '+calendarTime(v.finish):'Rückgabe offen'))),open)
+  ].join('') || '<p>Keine offenen Werkstattaufgaben.</p>';
   $('planVisit').disabled=!vehicles.length;
   function card(v) {
     const buttons=[];

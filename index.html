@@ -42,7 +42,68 @@ dialog::backdrop{background:#0b293a88}
 .collision{background:#ffeded;color:#822628;border-inline-start:4px solid #ab3343}#conflicts{white-space:pre-line}#mailPrefs fieldset{border:1px solid var(--line);border-radius:.7rem;padding:1rem;margin:1.25rem 0;min-width:0}
 #mailPrefs legend{font-weight:700;color:var(--strong);padding:0 .4rem}#mailPrefs label{display:grid;gap:.3rem;margin:.65rem 0}
 #mailPrefs .mailToggle{display:flex;align-items:center;gap:.6rem}#mailPrefs .mailToggle input{width:auto;margin:0}
-#groupDeleteStatus:empty,#mailTestResult:empty,#mailSaveResult:empty{display:none}</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="werkstatt">Werkstatt</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section><section class="notice collision" id="workshopAlerts" hidden aria-live="polite"></section><section id="dashboard"><div class="row"><div><h1>Übersicht</h1></div></div><section id="defectWarning" class="notice collision" aria-live="polite" hidden><h2 id="defectWarningTitle">Fahrzeugbelegung bei offenen Mängeln</h2><div id="defectWarningRows"></div><p id="defectWarningError" hidden></p></section><div class="stats" id="stats"></div><p><a href="#defects" id="defectOverview">Neue Mängel</a></p><p><a href="#mail">E-Mail-Benachrichtigungen</a> · <span id="dashboardMailState">Versandstatus wird geladen …</span></p><div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></section><section id="calendar" class="hidden">
+#groupDeleteStatus:empty,#mailTestResult:empty,#mailSaveResult:empty{display:none}
+#dashboard h1{margin-bottom:1rem}
+#dashboard .stats{gap:0;border:1px solid var(--line);border-radius:.85rem;overflow:hidden;background:white;margin:0 0 1.25rem}
+#dashboard .stat{min-width:0;background:white;box-shadow:none;border:0;border-radius:0;padding:1rem 1.25rem;gap:.22rem;text-decoration:none;color:var(--ink);font-weight:600}
+#dashboard .stat+.stat{border-inline-start:1px solid var(--line)}
+#dashboard .stat strong{font-size:1.75rem;color:var(--strong);font-variant-numeric:tabular-nums}
+#dashboard .stat span{color:var(--muted);font-size:.92rem}
+#dashboard .stat:hover{background:#edf5f4}
+#dashboard .stat:focus-visible{outline-offset:-3px}
+#revisions{margin-bottom:1rem}
+.overview-grid,.overview-tasks{display:grid;gap:1rem;align-items:start;min-width:0}
+.overview-grid{grid-template-areas:"tasks" "requests"}
+.overview-tasks{grid-area:tasks}
+#requestList{grid-area:requests;min-width:0}
+.panel-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.panel-heading h2{margin-bottom:0}
+.panel-heading a,.overview-connections a{font-size:.9rem;font-weight:650}
+#workshopTasks h3{margin:1rem 0 .4rem;color:var(--muted);font-size:1rem}
+#workshopTasks ul{list-style:none;padding:0;margin:0}
+#workshopTasks li{display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap;border-top:1px solid var(--line);padding:.65rem 0}
+#workshopTasks li>div{min-width:0;flex:1 1 11rem;overflow-wrap:anywhere}
+#workshopTasks li small{display:block;color:var(--muted)}
+#workshopTasks button{padding:.45rem .7rem;font-size:.86rem}
+#workshopTasks details summary{color:var(--accent);font-weight:650;cursor:pointer;padding:.4rem 0}
+#workshopTasks .overdue{color:#8c4316}
+#workshopTasks p{margin-bottom:0}
+.booking-review{border-inline-start:.26rem solid #b7712f;overflow-wrap:anywhere}
+.booking-review h2{margin-bottom:.55rem}
+.booking-review h3{font-size:1rem;margin:1rem 0 .3rem}
+.booking-review ul{padding-inline-start:1.2rem;margin:.4rem 0}
+.booking-review p{margin:.4rem 0}
+.overview-connections{display:flex;gap:.35rem .65rem;align-items:baseline;flex-wrap:wrap;font-size:.88rem;color:var(--muted);margin:1.4rem 0}
+.overview-connections a:nth-of-type(2){margin-inline-start:.75rem}
+@media(min-width:1250px){.overview-grid{grid-template-columns:minmax(0,1.9fr) minmax(19rem,1fr);grid-template-areas:"requests tasks"}}
+@media(max-width:1050px){#dashboard .stat:nth-child(3){border-inline-start:0}#dashboard .stat:nth-child(n+3){border-top:1px solid var(--line)}}
+@media(max-width:600px){#dashboard .stat{padding:.75rem 1rem}.overview-connections{display:grid;grid-template-columns:auto 1fr}.overview-connections a:nth-of-type(2){margin:0}}
+</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="werkstatt">Werkstatt</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="dashboard">
+  <h1>Übersicht</h1>
+  <div class="stats" id="stats">
+    <button class="stat" type="button" data-view="Offen"><strong id="openTotal">–</strong><span>Offene Anfragen</span></button>
+    <button class="stat" type="button" data-view="Freigegeben"><strong id="approvedTotal">–</strong><span>Freigegebene Buchungen</span></button>
+    <button class="stat" type="button" data-view="fleet"><strong id="fleetTotal">–</strong><span>Fahrzeuge</span></button>
+    <a class="stat" href="#defects"><strong id="defectOverview">–</strong><span>Neue Mängel</span></a>
+  </div>
+  <section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section>
+  <div class="overview-grid">
+    <div class="overview-tasks">
+      <section id="defectWarning" class="card booking-review" aria-live="polite" hidden>
+        <h2 id="defectWarningTitle">Belegungen prüfen</h2>
+        <div id="defectWarningRows"></div><p id="defectWarningError" hidden></p>
+      </section>
+      <section class="card" id="workshopAlerts" aria-labelledby="workshopTasksTitle">
+        <div class="panel-heading"><h2 id="workshopTasksTitle">Werkstattplanung</h2><a href="#werkstatt">Zur Werkstatt</a></div>
+        <div id="workshopTasks"><p>Termine werden geladen …</p></div>
+      </section>
+    </div>
+    <div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" aria-label="Fahrzeuganfragen durchsuchen" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" aria-label="Anfragestatus" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></div>
+  <footer class="overview-connections">
+    <a href="#settings">Kalenderanbindung</a><span id="dashboardCalendarState"></span>
+    <a href="#mail">E-Mail-Versand</a><span id="dashboardMailState">Status wird geladen …</span>
+  </footer>
+</section><section id="calendar" class="hidden">
   <h1>Kalenderübersicht</h1>
   <div class="card">
     <div class="toolbar">
@@ -263,7 +324,10 @@ const fmt=s=>new Date(s).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',y
   const groups=requestGroups(data);
   const open=groups.filter(rows=>rows.some(r=>r.status==='Offen')).length;
   const approved=data.filter(r=>r.status==='Freigegeben').length;
-  $('stats').innerHTML=[['Offene Anfragen',open,'Warten auf deine Prüfung'],['Freigegeben',approved,'Bestätigte Reservierungen'],['Fahrzeuge',vehicles.length,'Hinterlegte Fahrzeuge'],['Kalenderanbindung',connection?.calendarCheck?.status==='ok'?'Geprüft':connection?.calendarCheck?.status==='error'?'Prüfen':connection?.connected?'Autorisiert':connection?.configured?'Anmelden':'Einrichten',connection?.calendarCheck?.status==='ok'?'Letzte Zugriffsprüfung erfolgreich':connection?.calendarCheck?.status==='error'?'Zugriff fehlgeschlagen':connection?.connected?'Zugriff noch ungeprüft':'Google-Verbindung ausstehend']].map(([label,value,description],index)=>`<button type="button" class="card stat" data-view="${['Offen','Freigegeben','fleet','settings'][index]}"><span>${label}</span><strong>${value}</strong><span class="description">${description}</span></button>`).join('');
+  $('openTotal').textContent=open;
+  $('approvedTotal').textContent=approved;
+  $('fleetTotal').textContent=vehicles.length;
+  $('dashboardCalendarState').textContent=connection?.calendarCheck?.status==='ok'?'Zugriff geprüft':connection?.calendarCheck?.status==='error'?'Zugriff fehlgeschlagen':connection?.connected?'Autorisiert, Prüfung ausstehend':connection?.configured?'Anmeldung ausstehend':'Einrichtung ausstehend';
   const q=$('search').value.trim().toLowerCase(),status=$('filter').value;
   const visible=groups.filter(group=>group.some(r=>(!status || r.status===status) &&
     [r.vehicle,openType(r),listSuggestions.get(r.id),r.purpose,r.name,r.reference,group.length>1?'Sammelanfrage':''].join(' ').toLowerCase().includes(q)));
