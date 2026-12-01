@@ -4,7 +4,7 @@ function moveBookingDay(day, offset) {
   return date.toISOString().slice(0, 10);
 }
 
-function bookingPeriodControls(button, start, end, initial = {}, limits = {}) {
+function bookingPeriodControls(checkbox, start, end, initial = {}, limits = {}) {
   let startTime = initial.start?.slice(11) || '08:00';
   let endTime = initial.end?.slice(11) || '18:00';
   if (initial.allDay) {startTime='08:00'; endTime='18:00'}
@@ -13,7 +13,7 @@ function bookingPeriodControls(button, start, end, initial = {}, limits = {}) {
     if (start.type === 'date' && (!end.value || end.value < start.value)) end.value = start.value;
   }
   function apply(enabled, first, last) {
-    button.setAttribute('aria-pressed', String(enabled));
+    checkbox.checked = enabled;
     start.type = end.type = enabled ? 'date' : 'datetime-local';
     start.min = limits.first ? limits.first + (enabled ? '' : 'T00:00') : '';
     start.max = limits.last ? limits.last + (enabled ? '' : 'T23:59') : '';
@@ -26,8 +26,8 @@ function bookingPeriodControls(button, start, end, initial = {}, limits = {}) {
   apply(enabled, enabled ? (initial.start || '').slice(0,10) : initial.start || '',
     enabled && initial.end ? moveBookingDay(initial.end.slice(0,10), -1) : initial.end || '');
   start.oninput = adjustEnd;
-  button.onclick = () => {
-    const wholeDay = start.type !== 'date';
+  checkbox.onchange = () => {
+    const wholeDay = checkbox.checked;
     const first = start.value.slice(0,10);
     let last = end.value.slice(0,10) || first;
     if (wholeDay) {

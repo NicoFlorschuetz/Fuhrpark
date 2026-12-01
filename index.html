@@ -216,8 +216,8 @@ dialog::backdrop{background:#0b293a88}
 <dialog id="visitDialog" aria-labelledby="visitHeading"><h2 id="visitHeading">Werkstatttermin planen</h2>
 <form id="visitForm"><label>Fahrzeug<select id="visitVehicle" required></select></label>
 <label>Werkstatt<select id="visitDirectory" required></select></label><button class="link" id="visitAddWorkshop" type="button">Neue Werkstatt anlegen</button>
-<div class="grid"><button type="button" id="visitAllDay" class="secondary all-day" aria-pressed="false">Ganztägig</button><label>Abgabe<input id="visitStart" type="date" required></label>
-<label>Bis einschließlich <input id="visitFinish" type="date" required></label></div><label class="block-toggle"><input type="checkbox" id="visitOpenEnd">Rückgabetag noch offen</label>
+<div class="grid"><label>Abgabe<input id="visitStart" type="date" required></label>
+<label>Bis einschließlich <input id="visitFinish" type="date" required></label><label class="all-day-option"><input type="checkbox" class="all-day" id="visitAllDay">Ganztägig</label></div><label class="block-toggle"><input type="checkbox" id="visitOpenEnd">Rückgabetag noch offen</label>
 <fieldset><legend>Mängel für diesen Besuch</legend><div id="visitDefects"></div></fieldset>
 <div class="notice" id="visitCheck" role="status" hidden></div>
 <label id="visitAckLabel" hidden><input type="checkbox" id="visitAck" style="width:auto"> Termin mit diesen Hinweisen eintragen</label>
@@ -270,7 +270,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{location.hash=
 });
 function vehicleKey(row){return row.vehicleId||row.vehicle}
 function fields(where,r){
-  $(where).innerHTML=`<label>Fahrzeug<select name="vehicleId" disabled><option value="">Verfügbarkeit wird geprüft …</option></select></label><label>Anlass<input name="purpose" required maxlength="150" placeholder="z. B. Sanitätsdienst" value="${esc(r.purpose||'')}"></label><button type="button" class="secondary all-day" aria-pressed="false">Ganztägig</button><label>Beginn<input name="start" type="datetime-local" required value="${esc(r.start)}"></label><label>Ende<input name="end" type="datetime-local" required value="${esc(r.end)}"></label><label>Name<input name="name" required maxlength="100" value="${esc(r.name||'')}"></label><label class="full">Einsatzort<input name="location" maxlength="200" value="${esc(r.location||'')}"></label><label class="full">Hinweise<textarea name="notes" rows="3" maxlength="2000">${esc(r.notes||'')}</textarea></label><label class="full">Interner Vermerk / Ablehnungsgrund<textarea name="admin" rows="2">${esc(r.admin||'')}</textarea></label>`;
+  $(where).innerHTML=`<label>Fahrzeug<select name="vehicleId" disabled><option value="">Verfügbarkeit wird geprüft …</option></select></label><label>Anlass<input name="purpose" required maxlength="150" placeholder="z. B. Sanitätsdienst" value="${esc(r.purpose||'')}"></label><label>Beginn<input name="start" type="datetime-local" required value="${esc(r.start)}"></label><label>Ende<input name="end" type="datetime-local" required value="${esc(r.end)}"></label><label class="all-day-option"><input type="checkbox" class="all-day">Ganztägig</label><label>Name<input name="name" required maxlength="100" value="${esc(r.name||'')}"></label><label class="full">Einsatzort<input name="location" maxlength="200" value="${esc(r.location||'')}"></label><label class="full">Hinweise<textarea name="notes" rows="3" maxlength="2000">${esc(r.notes||'')}</textarea></label><label class="full">Interner Vermerk / Ablehnungsgrund<textarea name="admin" rows="2">${esc(r.admin||'')}</textarea></label>`;
   const root=$(where);
   bookingPeriodControls(root.querySelector('.all-day'),root.querySelector('[name=start]'),root.querySelector('[name=end]'),r);
 }
