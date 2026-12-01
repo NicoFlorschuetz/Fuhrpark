@@ -16,7 +16,7 @@ function renderOpenDefectPreview() {
   $('allOpenDefects').textContent='Alle ansehen ('+open.length+')';
   $('openDefectPreview').innerHTML=open.length?'<ul>'+open.slice(0,3).map(r=>
     '<li><button type="button" data-report="'+esc(r.id)+'">'+esc(r.callsign)+'</button><span class="defect-excerpt">'+esc(r.description)+'</span><small>'+
-    esc(r.blocked?'Fahrzeug gesperrt':r.status)+' · '+esc(reportWorkshopLabel(r))+'</small></li>'
+    badge(r.blocked?'Fahrzeug gesperrt':r.status,r.blocked?'error':statusTone(r.status))+' '+badge(reportWorkshopLabel(r),reportWorkshopTone(r))+'</small></li>'
   ).join('')+'</ul>':'<p>Keine offenen Mängel.</p>';
 }
 for (const link of document.querySelectorAll('[data-all-open]')) {
@@ -35,10 +35,10 @@ function renderDefects() {
   $('defectList').innerHTML=records.map(r=>{
     const observations=r.history.filter(h=>h.kind==='observation').length;
     const urgent=r.status!=='Behoben' && r.assessment!=='Ja';
-    return `<article class="card defect-entry"><small>${esc(defectDate(r.createdAt))}</small><div class="row"><h3>${esc(names.get(r.vehicleId))}</h3><span class="pill ${urgent?'no':''}">${esc(r.status)}</span></div>
+    return `<article class="card defect-entry"><small>${esc(defectDate(r.createdAt))}</small><div class="row"><h3>${esc(names.get(r.vehicleId))}</h3>${badge(r.status,statusTone(r.status))}</div>
       <p class="defect-text">${esc(r.description)}</p><p><strong>${urgent?'Einsatzfähigkeit prüfen · ':''}</strong>Einschätzung der meldenden Person: ${esc(r.assessment)}</p>
-      ${openDefectReport(r)?'<p>'+esc(reportWorkshopLabel(r))+'</p>':''}
-      ${r.blocked?'<p><b>Fahrzeug wegen dieses Mangels gesperrt</b></p>':''}
+      ${openDefectReport(r)?'<p>'+badge(reportWorkshopLabel(r),reportWorkshopTone(r))+'</p>':''}
+      ${r.blocked?'<p>'+badge('Fahrzeug wegen dieses Mangels gesperrt','error')+'</p>':''}
       ${observations?'<p>Ergänzende Beobachtungen: '+observations+'</p>':''}
       <button class="secondary" data-report="${esc(r.id)}">Meldung bearbeiten</button></article>`;
   }).join('') || '<p>Keine Meldungen für diese Auswahl.</p>';
@@ -54,7 +54,7 @@ function openDefect(id) {
   $('publicDefectTitle').disabled=r.status==='Wird gelöscht';
   $('defectHeading').textContent=r.callsign;
   $('defectInfo').textContent=defectDate(r.createdAt)+' · Weiter einsetzbar: '+r.assessment+'\n'+r.description+(r.contact?'\nRückfragen: '+r.contact:'');
-  $('defectWorkshopState').textContent=reportWorkshopLabel(r);
+  $('defectWorkshopState').innerHTML=badge(reportWorkshopLabel(r),reportWorkshopTone(r));
   $('defectWorkshopState').hidden=!openDefectReport(r);
   $('defectPhoto').hidden=!r.hasPhoto;
   $('defectPhoto').href='/api/defect-photo/'+encodeURIComponent(r.id);
@@ -79,7 +79,7 @@ function openDefect(id) {
   block.onchange=()=>{draftBlock=block.checked};
   $('defectProgress').onchange=syncBlock;
   syncBlock();
-  $('defectNote').value='';$('defectResult').textContent=deleting?'Die Löschung wurde begonnen. Du kannst sie hier abschließen.':'';
+  $('defectNote').value='';$('defectResult').dataset.tone='pending';$('defectResult').textContent=deleting?'Die Löschung wurde begonnen. Du kannst sie hier abschließen.':'';
   $('defectLog').innerHTML=r.history.length?'<ol>'+r.history.map(h=>h.kind==='observation'?'<li><strong>Weitere Beobachtung</strong> · '+esc(defectDate(h.at))+'<p class="defect-text">'+esc(h.note)+'</p>'+(h.contact?'<p>Rückfragen: '+esc(h.contact)+'</p>':'')+'</li>':'<li>'+esc(defectDate(h.at))+' · '+esc(h.status)+' · '+(h.blocked?'Sperre aktiv':'Keine Sperre durch diesen Mangel')+(h.note?'<p class="defect-text">'+esc(h.note)+'</p>':'')+'</li>').join('')+'</ol>':'<p>Noch keine Bearbeitungsvermerke.</p>';
   $('defectBookings').innerHTML=bookingLinks(r);
   $('defectDialog').showModal();
@@ -99,7 +99,7 @@ $('defectReview').onsubmit=async e=>{
   try {
     const result=await call('/api/defect-review',{...editingDefect,publicTitle:$('publicDefectTitle').value,status:$('defectProgress').value,blocked:$('defectBlock').checked,workshopDecision:$('workshopRequired').value,note:$('defectNote').value});
     applyState(result);$('defectDialog').close();toast('Meldung aktualisiert.');
-  }catch(error){$('defectResult').textContent=error.message}
+  }catch(error){$('defectResult').dataset.tone='error';$('defectResult').textContent=error.message}
   finally{busy=false;$('defectSave').disabled=false}
 };
 
@@ -117,7 +117,7 @@ $('defectDelete').onclick=async()=>{
     $('defectDialog').close();
     toast('Mängelmeldung gelöscht.');
   } catch(error) {
-    $('defectResult').textContent=error.message;
+    $('defectResult').dataset.tone='error';$('defectResult').textContent=error.message;
   } finally {
     busy=false;
     $('defectDelete').disabled=false;
@@ -196,7 +196,7 @@ $('newDefectForm').onsubmit=async e=>{
   if (busy) return;
   busy=true;
   $('newDefectCancel').disabled=$('newDefectSave').disabled=true;
-  $('newDefectMessage').textContent='Mangel wird gespeichert …';
+  $('newDefectMessage').dataset.tone='muted';$('newDefectMessage').textContent='Mangel wird gespeichert …';
   try {
     const input={requestKey:newDefectKey,vehicleId:$('newDefectVehicle').value,description:$('newDefectDescription').value,
       assessment:$('newDefectAssessment').value,status:$('newDefectStatus').value,blocked:$('newDefectBlocked').checked,workshopDecision:$('newWorkshopRequired').value,
@@ -207,7 +207,7 @@ $('newDefectForm').onsubmit=async e=>{
     $('newDefectDialog').close();
     toast('Mangel angelegt.');
   } catch(error) {
-    $('newDefectMessage').textContent=error.message;
+    $('newDefectMessage').dataset.tone='error';$('newDefectMessage').textContent=error.message;
   } finally {
     busy=false;
     $('newDefectCancel').disabled=$('newDefectSave').disabled=false;

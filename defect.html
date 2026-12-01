@@ -19,7 +19,7 @@ form{display:grid;gap:1.15rem}label{display:grid;gap:.4rem;font-weight:650}field
 </fieldset>
 <label>Name oder Rückrufnummer (optional)<input id="contact" maxlength="150"><small>Für Rückfragen der Fuhrparkverwaltung.</small></label>
 <button id="send" disabled>Meldung senden</button></form>
-<p id="message" role="status" aria-live="polite"></p><section id="success" class="card" hidden><h2>Meldung eingegangen</h2><p id="receipt"></p><a href="/maengelmeldung">Weiteren Mangel melden</a></section>
+<p id="message" class="feedback" role="status" aria-live="polite"></p><section id="success" class="card" hidden><h2>Meldung eingegangen</h2><p id="receipt" class="feedback" data-tone="success"></p><a href="/maengelmeldung">Weiteren Mangel melden</a></section>
 <footer><a href="/datenschutz">Datenschutz</a></footer></main>
 <script>
 const byId=id=>document.getElementById(id);
@@ -36,7 +36,7 @@ async function load(){
     else if (preset) message.textContent='Dieses Fahrzeug ist nicht mehr angelegt. Bitte einen Funkrufnamen wählen.';
     if (vehicles.length) send.disabled=false;
     else message.textContent='Zurzeit sind keine Fahrzeuge hinterlegt.';
-  }catch(error){message.textContent=error.message}
+  }catch(error){message.dataset.tone='error';message.textContent=error.message}
 }
 let selectedReport=null,lookup=0;
 function chooseReport(report) {
@@ -81,7 +81,7 @@ form.onsubmit=async event=>{
   event.preventDefault();if(send.disabled) return;
   const target=selectedReport,vehicleId=select.value;
   select.disabled=send.disabled=byId('backToReport').disabled=true;
-  message.textContent=target?'Beobachtung wird übertragen …':'Meldung wird übertragen …';
+  message.dataset.tone='muted';message.textContent=target?'Beobachtung wird übertragen …':'Meldung wird übertragen …';
   try {
     const payload={requestKey:key,vehicleId,contact:byId('contact').value};
     if (target) {
@@ -103,7 +103,7 @@ form.onsubmit=async event=>{
     byId('success').querySelector('h2').textContent=target?'Beobachtung ergänzt':'Meldung eingegangen';
     byId('receipt').textContent=target?'Deine Beobachtung zu „'+target.title+'“ ist bei der Fuhrparkverwaltung eingegangen.':'Die Fuhrparkverwaltung hat deine Meldung zu '+select.selectedOptions[0].textContent+' erhalten.';
     byId('success').hidden=false;
-  }catch(error){message.textContent=error.message || 'Senden fehlgeschlagen. Bitte erneut versuchen.'}
+  }catch(error){message.dataset.tone='error';message.textContent=error.message || 'Senden fehlgeschlagen. Bitte erneut versuchen.'}
   finally{select.disabled=send.disabled=byId('backToReport').disabled=false}
 };
 load();
