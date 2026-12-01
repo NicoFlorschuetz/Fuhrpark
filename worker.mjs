@@ -22,7 +22,7 @@ async function booking(db,input,existing) {
 }
 
 function bookingDetails(vehicle,input) {
-  const data = {vehicleId:vehicle.id,vehicle:vehicle.name};
+  const data = {vehicleId:vehicle.id,vehicle:vehicle.name,allDay:input.allDay===true};
   for (const [key,limit] of Object.entries({purpose:150,name:100,location:200,start:16,end:16,notes:2000,admin:2000})) {
     const val = input[key] ?? '';
     if (typeof val !== 'string' || val.length>limit) throw Error('Ungültiges Feld: '+key);
@@ -30,6 +30,7 @@ function bookingDetails(vehicle,input) {
   }
   if (!data.purpose || !data.name) throw Error('Bitte alle Pflichtfelder ausfüllen.');
   if (instant(data.end)<=instant(data.start)) throw Error('Das Ende muss nach dem Beginn liegen.');
+  if (data.allDay && (!data.start.endsWith('T00:00') || !data.end.endsWith('T00:00'))) throw Error('Ganztägige Termine müssen ganze Kalendertage umfassen.');
   return data;
 }
 
@@ -189,7 +190,7 @@ async function sync(db,row) {
     return;
   }
   const start=instant(row.start), end=instant(row.end);
-  const event={summary:assignedName(row)+' · '+row.purpose,description:'Anfrage von '+row.name+'\n'+row.notes,location:row.location,start:{dateTime:start,timeZone:'Europe/Berlin'},end:{dateTime:end,timeZone:'Europe/Berlin'},extendedProperties:{private:{vehicle:row.vehicle,vehicleId:row.vehicleId,...(row.towVehicleId?{towVehicleId:row.towVehicleId}:{}),fuhrparkRequest:row.id}}};
+  const event={summary:assignedName(row)+' · '+row.purpose,description:'Anfrage von '+row.name+'\n'+row.notes,location:row.location,start:row.allDay?{date:row.start.slice(0,10)}:{dateTime:start,timeZone:'Europe/Berlin'},end:row.allDay?{date:row.end.slice(0,10)}:{dateTime:end,timeZone:'Europe/Berlin'},extendedProperties:{private:{vehicle:row.vehicle,vehicleId:row.vehicleId,...(row.towVehicleId?{towVehicleId:row.towVehicleId}:{}),fuhrparkRequest:row.id}}};
   let saved;
   try { saved=await eventAPI(token,'/'+id,'PATCH',event); }
   catch(error) {
@@ -402,7 +403,7 @@ async function grantFor(db,header) {
   const key=/^Bearer edit\.([a-f0-9]{64})$/.exec(header || '')?.[1];
   return key && db.prepare('SELECT request_id,group_id FROM request_edit_links WHERE token_hash=?').bind(await digest(key)).first();
 }
-const editableKeys=['vehicleId','name','purpose','start','end'];
+const editableKeys=['vehicleId','name','purpose','start','end','allDay'];
 function publicFields(row) {
   return Object.fromEntries(editableKeys.map(key=>[key,key==='vehicleId'?(row.vehicleId || row.vehicle):row[key]]));
 }
@@ -434,7 +435,7 @@ async function propose(db,grant,input) {
   }
   const changes=bookingDetails(vehicle,input);
   const previous=old.proposal || old;
-  if (editableKeys.every(key=>changes[key]===previous[key]) && input.requestedType===previous.requestedType) throw Error('Es wurden keine Angaben geändert.');
+  if (editableKeys.every(key=>changes[key]===(key==='allDay'?Boolean(previous.allDay):previous[key])) && input.requestedType===previous.requestedType) throw Error('Es wurden keine Angaben geändert.');
   old.proposal={...Object.fromEntries(editableKeys.map(key=>[key,changes[key]])),vehicle:vehicle.name,...(old.requestedType?{requestedType:input.requestedType}:{})};
   old.revisedAt=new Date().toISOString();
   delete old.changeDecision;
@@ -489,7 +490,7 @@ async function deleteRequestGroup(db,{groupId,positions}) {
 }
 
 async function submitRequest(db,input) {
-  const slots=input.slots ?? [{start:input.start,end:input.end,vehicleIds:[input.vehicleId]}];
+  const slots=input.slots ?? [{start:input.start,end:input.end,allDay:input.allDay,vehicleIds:[input.vehicleId]}];
   if (!Array.isArray(slots) || !slots.length) throw Error('Bitte einen Termin hinzufügen.');
   const notifyEmail=input.notifyEmail ? recipientAddress(input.notifyEmail) : '';
   let notifyKinds;
@@ -530,7 +531,7 @@ async function submitRequest(db,input) {
       if (seen.has(key)) throw Error('Doppelter Eintrag für denselben Zeitraum. Bitte die Anzahl im Termin anpassen.');
       seen.add(key);
       const vehicle=typed?{id:'',name:item.type+' angefragt'}:{id:item.id,name:names.get(item.id)};
-      const details=bookingDetails(vehicle,{name:input.name,purpose:input.purpose,start:slot.start,end:slot.end});
+      const details=bookingDetails(vehicle,{name:input.name,purpose:input.purpose,start:slot.start,end:slot.end,allDay:slot.allDay});
       const count=typed?item.count:1;
       if (rows.length+count>250) throw Error('Bitte höchstens 250 Fahrzeugpositionen je Sammelanfrage einreichen.');
       for (let position=1;position<=count;position++) {
@@ -561,7 +562,7 @@ async function requestStatus(db,authorization) {
   if (token) {
     const {results}=await db.prepare(`SELECT json_extract(data,'$.vehicle') || coalesce(' + ' || json_extract(data,'$.towVehicle'),'') AS vehicle,
       json_extract(data,'$.start') AS start,json_extract(data,'$.end') AS end,
-      json_extract(data,'$.status') AS status,json_extract(data,'$.reference') AS reference
+      json_extract(data,'$.status') AS status,json_extract(data,'$.reference') AS reference,json_extract(data,'$.allDay') AS allDay
       FROM requests WHERE json_extract(data,'$.requestGroup')=? ORDER BY start,end,vehicle`)
       .bind(await digest(token)).all();
     if (results.length) return json({items:results});
@@ -680,10 +681,10 @@ export default {async fetch(request,env,ctx) {
     const input=JSON.parse(raw);
     if (observe) return await addDefectObservation(db,input);
     if (report) return await reportDefect(env,input);
-    if (path==='/api/workshop/check') return json(await workshopCheck(db,wholeDayVisit(input)));
+    if (path==='/api/workshop/check') return json(await workshopCheck(db,workshopInput(input)));
     if (path==='/api/workshop/register') {await registerWorkshop(db,input);return await state()}
     if (path==='/api/workshop/save') {
-      const result=await saveWorkshop(db,wholeDayVisit(input));
+      const result=await saveWorkshop(db,workshopInput(input));
       if (result) return json({review:result});
       return await state();
     }

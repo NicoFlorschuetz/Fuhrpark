@@ -74,7 +74,7 @@ async function calendarMonth(db, month) {
   const reservations = results.map(({data})=>{
     const row = JSON.parse(data);
     return {id:row.id, googleEventId:row.googleEventId, title:assignedName(row)+' · '+row.purpose,
-      start:row.start, end:row.end, location:row.location, syncState:row.syncState};
+      start:row.allDay?row.start.slice(0,10):row.start, end:row.allDay?row.end.slice(0,10):row.end, location:row.location, syncState:row.syncState};
   });
   const result = {reservations, events:[], googleError:''};
   try {

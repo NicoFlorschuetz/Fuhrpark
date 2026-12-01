@@ -26,3 +26,7 @@ a{color:var(--accent)}
 [data-tone="muted"]{--tone-ink:#40545c;--tone-paper:#eaf0f1;--tone-edge:#738991}
 .state-badge[data-tone]{display:inline-block;border-radius:.45rem;background:var(--tone-paper);color:var(--tone-ink);padding:.2rem .55rem;font-size:.88rem;font-weight:650;line-height:1.45}
 .feedback[data-tone]:not(:empty),[role="alert"]:not(:empty){border-inline-start:3px solid var(--tone-edge,#b74e59);background:var(--tone-paper,#fcebed);color:var(--tone-ink,#862c37);border-radius:.4rem;padding:.55rem .8rem}
+
+button.all-day {grid-column:1/-1;justify-self:start;margin:0 0 .65rem}
+button.all-day[aria-pressed="true"] {background:var(--accent);color:white;border-color:var(--accent)}
+button.all-day[aria-pressed="true"]::before {content:"✓ ";font-weight:bold}

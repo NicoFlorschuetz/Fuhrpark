@@ -20,7 +20,8 @@ function shiftVisitDay(day,offset) {
   return d.toISOString().slice(0,10);
 }
 // Form dates are inclusive. Persist a half-open local interval for all availability checks.
-function wholeDayVisit(input) {
+function workshopInput(input) {
+  if (input.allDay===false) return input;
   function day(value) {
     if (typeof value!=='string') throw Error('Bitte ein gültiges Datum wählen.');
     if (value.includes('T')) instant(value);
@@ -31,7 +32,7 @@ function wholeDayVisit(input) {
   const first=day(input.start);
   const last=input.finish?day(input.finish):null;
   if (last && last<first) throw Error('Der letzte Werkstatttag liegt vor der Abgabe.');
-  return {...input,start:first+'T00:00',finish:last?shiftVisitDay(last,1)+'T00:00':null};
+  return {...input,allDay:true,start:first+'T00:00',finish:last?shiftVisitDay(last,1)+'T00:00':null};
 }
 
 function visitPeriod(input) {
@@ -78,7 +79,7 @@ async function workshopCheck(db,input) {
         const a=event.start?.dateTime || event.start?.date,b=event.end?.dateTime || event.end?.date;
         if (!a || !b) continue;
         const local=linked.get(tags?.fuhrparkRequest) || linked.get(event.id);
-        if (local && Date.parse(a)===Date.parse(instant(local.start)) && Date.parse(b)===Date.parse(instant(local.end))) continue;
+        if (local && (a.length===10 ? a+'T00:00'===local.start && b+'T00:00'===local.end : Date.parse(a)===Date.parse(instant(local.start)) && Date.parse(b)===Date.parse(instant(local.end)))) continue;
         hits.push({title:event.summary || 'Kalenderbelegung',start:a,end:b,source:'Google Kalender'});
       }
       if (!result.nextPageToken) break;
@@ -114,10 +115,10 @@ async function saveWorkshop(db,input) {
       WHERE w.id!=? AND w.status IN ('Geplant','In der Werkstatt') AND json_extract(j.value,'$.id') IN (SELECT value FROM json_each(?)))`;
   const guards=[input.vehicleId,selected,input.vehicleId,input.id,JSON.stringify(ids)];
   const args=[shop,kind,input.start,input.finish || null,selected];
-  const saved=old?await db.prepare(`UPDATE workshop_visits SET all_day=1,shop=?,kind=?,start=?,finish=?,defects=?,version=version+1,sync_error=''
-    WHERE id=? AND version=? AND status='Geplant' AND sync_until<=? AND ${guard}`).bind(...args,input.id,input.version,Date.now(),...guards).run():
+  const saved=old?await db.prepare(`UPDATE workshop_visits SET all_day=?,shop=?,kind=?,start=?,finish=?,defects=?,version=version+1,sync_error=''
+    WHERE id=? AND version=? AND status='Geplant' AND sync_until<=? AND ${guard}`).bind(Number(input.allDay),...args,input.id,input.version,Date.now(),...guards).run():
     await db.prepare(`INSERT INTO workshop_visits(shop,kind,start,finish,defects,id,vehicle_id,callsign,status,all_day)
-      SELECT ?,?,?,?,?,?,?,?,'Geplant',1 WHERE ${guard}`).bind(...args,input.id,input.vehicleId,vehicle.name,...guards).run();
+      SELECT ?,?,?,?,?,?,?,?,'Geplant',? WHERE ${guard}`).bind(...args,input.id,input.vehicleId,vehicle.name,Number(input.allDay),...guards).run();
   if (!saved.meta.changes) throw Error('Termin oder Mängelzuordnung inzwischen geändert. Bitte neu öffnen.');
   await syncWorkshop(db,input.id);
 }

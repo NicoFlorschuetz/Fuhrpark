@@ -82,6 +82,7 @@
     <footer style="margin-top:2rem;display:flex;flex-wrap:wrap;gap:1rem"><a href="/datenschutz">Datenschutzerklärung</a><a href="/nutzungsbedingungen">Nutzungsbedingungen</a></footer>
   </main>
   <script>
+    /* booking-period */
     const $ = id => document.getElementById(id);
     const form = $('requestForm');
     const slots = $('slots');
@@ -93,15 +94,14 @@
     function numberSlots() {
       [...slots.children].forEach((slot,index)=>{
         slot.querySelector('legend').textContent='Termin '+(index+1);
-        slot.querySelector('button').hidden=slots.children.length===1;
+        slot.querySelector('[data-remove]').hidden=slots.children.length===1;
       });
     }
 
     function addSlot(copyFrom) {
       const slot=document.createElement('fieldset');
-      slot.innerHTML = '<legend></legend><div class="period"><label>Von <input name="start" type="datetime-local" required></label><label>Bis <input name="end" type="datetime-local" required></label></div><div class="vehicleFields"><strong>Fahrzeugtyp und Anzahl</strong><div class="choices"></div></div><button type="button" class="secondary">Termin entfernen</button>';
-      slot.querySelector('[name=start]').min=windowDates.first+'T00:00';
-      slot.querySelector('[name=start]').max=windowDates.last+'T23:59';
+      slot.innerHTML = '<legend></legend><div class="period"><button type="button" class="secondary all-day" aria-pressed="false">Ganztägig</button><label>Von <input name="start" type="datetime-local" required></label><label>Bis <input name="end" type="datetime-local" required></label></div><div class="vehicleFields"><strong>Fahrzeugtyp und Anzahl</strong><div class="choices"></div></div><button type="button" class="secondary" data-remove>Termin entfernen</button>';
+      bookingPeriodControls(slot.querySelector('.all-day'),slot.querySelector('[name=start]'),slot.querySelector('[name=end]'),{},windowDates);
       for (const {type,total} of types) {
         const label=document.createElement('label'),count=document.createElement('select');
         count.dataset.type=type;
@@ -111,7 +111,7 @@
         label.append(type==='Anhänger'?'Anhänger mit Zugfahrzeug':type,count);
         slot.querySelector('.choices').append(label);
       }
-      slot.querySelector('button').onclick=()=>{
+      slot.querySelector('[data-remove]').onclick=()=>{
         slot.remove();
         numberSlots();
         activeSlot=Math.min(activeSlot,slots.children.length-1);
@@ -145,14 +145,13 @@
 
     async function editItem(item,row,windowDates) {
       const editor=document.createElement('form');
-      editor.innerHTML='<label>Verantwortliche Person<input name="name" maxlength="100" required></label><label>Grund<textarea name="purpose" maxlength="150" required></textarea></label><label>Fahrzeug<select name="vehicleId" required></select></label><div class="period"><label>Von<input type="datetime-local" name="start" required></label><label>Bis<input type="datetime-local" name="end" required></label></div><button>Änderung zur Prüfung senden</button> <button type="button" class="secondary">Abbrechen</button><p class="feedback" data-tone="error" role="status"></p>';
-      const message=editor.querySelector('p'),send=editor.querySelector('button');
+      editor.innerHTML='<label>Verantwortliche Person<input name="name" maxlength="100" required></label><label>Grund<textarea name="purpose" maxlength="150" required></textarea></label><label>Fahrzeug<select name="vehicleId" required></select></label><div class="period"><button type="button" class="secondary all-day" aria-pressed="false">Ganztägig</button><label>Von<input type="datetime-local" name="start" required></label><label>Bis<input type="datetime-local" name="end" required></label></div><button type="submit">Änderung zur Prüfung senden</button> <button type="button" class="secondary">Abbrechen</button><p class="feedback" data-tone="error" role="status"></p>';
+      const message=editor.querySelector('p'),send=editor.querySelector('[type=submit]');
       const previous=item.proposal || item;
       row.replaceChildren(editor);
-      for (const key of ['name','purpose','start','end']) editor.elements[key].value=previous[key];
-      editor.elements.start.min=windowDates.first+'T00:00';
-      editor.elements.start.max=windowDates.last+'T23:59';
-      editor.querySelector('[type=button]').onclick=refresh;
+      for (const key of ['name','purpose']) editor.elements[key].value=previous[key];
+      bookingPeriodControls(editor.querySelector('.all-day'),editor.elements.start,editor.elements.end,previous,windowDates);
+      editor.querySelector('button.secondary:not(.all-day)').onclick=refresh;
       send.disabled=true;
       try {
         const response=await fetch(item.requestedType?'/api/vehicle-types':'/api/vehicles');
@@ -177,7 +176,7 @@
         send.disabled=true;
         try {
           const response=await fetch('/api/status/revise',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin','X-Request-Status':'Bearer '+statusToken},
-            body:JSON.stringify({...Object.fromEntries(new FormData(editor)),id:item.id,version:item.version})});
+            body:JSON.stringify({...Object.fromEntries(new FormData(editor)),...requestPeriodInput(editor),id:item.id,version:item.version})});
           const result=await response.json();
           if (!response.ok) throw Error(result.error);
           await refresh();
@@ -200,14 +199,14 @@
           const period=document.createElement('p'), status=document.createElement('p');
           row.className='receipt-item';
           title.textContent=item.vehicle;
-          period.textContent=dateTime(item.start)+' – '+dateTime(item.end);
+          period.textContent=bookingPeriodLabel(item,dateTime);
           status.className='state-badge';
           status.dataset.tone=({Offen:'pending',Freigegeben:'success'})[item.status] || 'muted';
           status.textContent=item.status==='Offen'?'Offen · Entscheidung steht aus':item.status;
           row.append(title,period,status);
           if (item.proposal || item.changeDecision) {
             const notice=document.createElement('p');
-            notice.textContent=item.proposal?'Änderung wartet auf Prüfung: '+item.proposal.vehicle+' · '+dateTime(item.proposal.start)+' – '+dateTime(item.proposal.end)+' · '+item.proposal.purpose:item.changeDecision;
+            notice.textContent=item.proposal?'Änderung wartet auf Prüfung: '+item.proposal.vehicle+' · '+bookingPeriodLabel(item.proposal,dateTime)+' · '+item.proposal.purpose:item.changeDecision;
             row.append(notice);
           }
           if (item.version) {
@@ -291,7 +290,8 @@
           goTo('dates',index);field.reportValidity();return false;
         }
       }
-      if (end.value<=start.value) {
+      const period=requestPeriodInput(slot);
+      if (period.end<=period.start) {
         goTo('dates',index);$('status').dataset.tone='error';$('status').textContent='Das Ende muss nach dem Beginn liegen.';end.focus();return false;
       }
       return true;
@@ -323,7 +323,7 @@
         article.append(heading,summary,button);review.append(article);
       }
       [...slots.children].forEach((slot,i)=>{
-        section('Termin '+(i+1),[demandLabel(slot),dateTime(slot.querySelector('[name=start]').value)+' bis '+dateTime(slot.querySelector('[name=end]').value)],()=>goTo('vehicles',i));
+        section('Termin '+(i+1),[demandLabel(slot),bookingPeriodLabel(requestPeriodInput(slot),dateTime)],()=>goTo('vehicles',i));
       });
       const email=form.elements.notifyEmail;
       section('Deine Angaben',[form.elements.name.value,form.elements.purpose.value,...(email.value && !email.disabled?[email.value]:[])],()=>goTo('details'));
@@ -358,13 +358,13 @@
       }
       const schedule=[];
       for (const slot of slots.children) {
-        const start=slot.querySelector('[name=start]').value, end=slot.querySelector('[name=end]').value;
+        const {start,end,allDay}=requestPeriodInput(slot);
         const requested=demands(slot);
         if (!requested.length || end<=start) {
           $('status').dataset.tone='error';$('status').textContent=slot.querySelector('legend').textContent+': '+(!requested.length?'Bitte für mindestens einen Fahrzeugtyp eine Anzahl wählen.':'Das Ende muss nach dem Beginn liegen.');
           return;
         }
-        schedule.push({start,end,demands:requested});
+        schedule.push({start,end,allDay,demands:requested});
       }
       $('submit').disabled=true;
       try {

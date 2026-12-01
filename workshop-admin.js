@@ -129,7 +129,7 @@ function renderWorkshop() {
 function visitFields() {
   const w=directory.get($('visitDirectory').value);
   return {...visitDraft,vehicleId:$('visitVehicle').value,shop:w?.name || '',kind:w?.kind || '',
-    start:$('visitStart').value,finish:$('visitOpenEnd').checked?'':$('visitFinish').value,defectIds:[...$('visitDefects').querySelectorAll('input:checked')].map(i=>i.value)};
+    allDay:$('visitStart').type==='date',start:$('visitStart').value,finish:$('visitOpenEnd').checked?'':$('visitFinish').value,defectIds:[...$('visitDefects').querySelectorAll('input:checked')].map(i=>i.value)};
 }
 function populateVisitDefects(selected) {
   const reports=defects.filter(r=>r.vehicleId===$('visitVehicle').value && openDefectReport(r) && (!visitForReport(r.id) || visitForReport(r.id).id===visitDraft.id));
@@ -164,9 +164,9 @@ function openVisit(v=null,r=null) {
   select.value=v?.vehicle_id || r?.vehicleId || '';
   select.disabled=Boolean(v);
   fillWorkshopSelect(v?workshopKey(v.shop,v.kind):'');
-  $('visitStart').value=v?.start.slice(0,10) || '';
-  $('visitFinish').value=v?lastWorkshopDay(v):'';
-  $('visitFinish').min=$('visitStart').value;
+  bookingPeriodControls($('visitAllDay'),$('visitStart'),$('visitFinish'),{
+    allDay:v?Boolean(v.all_day):true,start:v?.start,end:v?.finish
+  });
   $('visitOpenEnd').checked=Boolean(v && !v.finish);
   $('visitFinish').disabled=$('visitOpenEnd').checked;
   $('visitHeading').textContent=v?'Werkstatttermin bearbeiten':'Werkstatttermin planen';
@@ -175,12 +175,7 @@ function openVisit(v=null,r=null) {
   $('visitDialog').showModal();void previewVisit();
 }
 $('visitVehicle').onchange=()=>{populateVisitDefects([]);void previewVisit()};
-$('visitStart').onchange=()=>{
-  const first=$('visitStart').value;
-  $('visitFinish').min=first;
-  if (!$('visitFinish').value || $('visitFinish').value<first) $('visitFinish').value=first;
-  void previewVisit();
-};
+$('visitStart').onchange=previewVisit;
 $('visitOpenEnd').onchange=()=>{
   $('visitFinish').disabled=$('visitOpenEnd').checked;
   if (!$('visitFinish').value) $('visitFinish').value=$('visitStart').value;

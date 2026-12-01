@@ -1,7 +1,8 @@
 import {mkdir, readFile, writeFile, copyFile, readdir} from 'node:fs/promises';
 const theme = await readFile('theme.css','utf8');
+const bookingPeriod = await readFile('booking-period.js','utf8');
 async function readPage(name) {
-  return (await readFile(name,'utf8')).replace('/* shared-theme */',()=>theme);
+  return (await readFile(name,'utf8')).replace('/* shared-theme */',()=>theme).replace('/* booking-period */',()=>bookingPeriod);
 }
 const legalTemplate = await readPage('legal.html');
 async function legalPage(title, filename) {
