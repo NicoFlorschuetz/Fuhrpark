@@ -560,6 +560,7 @@ export default {async fetch(request,env,ctx) {
     if (request.method==='GET') {
       const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (path==='/maengelmeldung' || path==='/maengelmeldung/') return html(defectPage);
+      if (path==='/api/known-defects') return await knownDefects(db,url.searchParams.get('vehicle') || '');
       if (path==='/api/defect-vehicles') return json((await db.prepare('SELECT id,name,type FROM vehicles ORDER BY name COLLATE NOCASE').all()).results);
       if (path==='/verwaltung/meldekarte' && admin) {
         const vehicle=await db.prepare('SELECT id,name FROM vehicles WHERE id=?').bind(url.searchParams.get('fahrzeug') || '').first();
@@ -599,7 +600,8 @@ export default {async fetch(request,env,ctx) {
     }
     const revise=request.method==='POST' && path==='/api/status/revise';
     const report=request.method==='POST' && path==='/api/defect-report';
-    if (!admin && !submit && !revise && !report) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
+    const observe=request.method==='POST' && path==='/api/defect-observation';
+    if (!admin && !submit && !revise && !report && !observe) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
     const state=async()=>{
       const {results}=await db.prepare('SELECT data,version FROM requests ORDER BY rowid DESC').all();
       const pending=await setting(db,'oauthMigration');
@@ -649,6 +651,7 @@ export default {async fetch(request,env,ctx) {
     const raw=await request.text();
     if (raw.length>limit) return json({error:'Datei zu groß.'},413);
     const input=JSON.parse(raw);
+    if (observe) return await addDefectObservation(db,input);
     if (report) return await reportDefect(env,input);
     if (path==='/api/workshop/check') return json(await workshopCheck(db,input));
     if (path==='/api/workshop/register') {await registerWorkshop(db,input);return await state()}

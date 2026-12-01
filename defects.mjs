@@ -52,9 +52,48 @@ async function reportDefect(env,input,fromAdmin=false) {
   return json({received:true},201);
 }
 
+// Legacy free text can contain names, phone numbers and internal details.
+// Derive public fallback labels exclusively from a fixed vocabulary.
+function publicDefectTitle(row) {
+  if (row.public_title) return row.public_title;
+  const components=[
+    [/schiebetür (?:klemmt|hakt)\b/i,'Schiebetür schwergängig'],[/schiebetür/i,'Schiebetür'],[/hecktür|heckklappe/i,'Hecktür oder Heckklappe'],
+    [/tür/i,'Tür'],[/scheinwerfer|rücklicht|blinker|beleuchtung|abblendlicht/i,'Beleuchtung'],
+    [/bremse|bremsen|bremsanlage/i,'Bremsanlage'],[/reifen|felge/i,'Bereifung oder Rad'],
+    [/batterie/i,'Batterie'],[/funkgerät|handfunk|sprechfunk/i,'Funkgerät'],
+    [/klimaanlage|heizung/i,'Heizung oder Klimaanlage'],[/scheibenwischer/i,'Scheibenwischer'],
+    [/fahrtrage|krankentrage|\btrage\b/i,'Trage'],[/blaulicht|martinshorn/i,'Sondersignalanlage'],[/motor/i,'Motor']
+  ];
+  const match=components.find(([pattern])=>pattern.test(row.description));
+  const day=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',dateStyle:'short'}).format(row.created_at);
+  return (match?match[1]:'Fahrzeugmangel')+' · Meldung vom '+day;
+}
+const publicOpenDefect="status IN ('Neu','Bekannt','In Prüfung')";
+async function knownDefects(db,vehicle) {
+  const {results}=await db.prepare(`SELECT id,description,public_title,created_at FROM vehicle_defects
+    WHERE vehicle_id=? AND ${publicOpenDefect} ORDER BY created_at DESC,id`).bind(vehicle).all();
+  return json(results.map(row=>({id:row.id,title:publicDefectTitle(row)})));
+}
+async function addDefectObservation(db,input) {
+  const {reportId,vehicleId,requestKey}=input;
+  if (typeof reportId!=='string' || typeof vehicleId!=='string' || !/^[a-f0-9]{32}$/.test(requestKey)) throw Error('Bitte Mangel und Fahrzeug erneut auswählen.');
+  const note=defectText(input.description,2000,true);
+  const contact=defectText(input.contact ?? '',150);
+  const receipt=await digest(JSON.stringify([requestKey,vehicleId,reportId,note,contact]));
+  const entry={kind:'observation',at:Date.now(),note,contact,receipt};
+  const saved=await db.prepare(`UPDATE vehicle_defects SET history=json_insert(history,'$[#]',json(?)),version=version+1
+    WHERE id=? AND vehicle_id=? AND ${publicOpenDefect}
+    AND NOT EXISTS (SELECT 1 FROM json_each(history) WHERE json_extract(value,'$.receipt')=?)`)
+    .bind(JSON.stringify(entry),reportId,vehicleId,receipt).run();
+  if (saved.meta.changes) return json({received:true},201);
+  const duplicate=await db.prepare(`SELECT 1 FROM vehicle_defects,json_each(history)
+    WHERE vehicle_defects.id=? AND vehicle_id=? AND json_extract(json_each.value,'$.receipt')=?`).bind(reportId,vehicleId,receipt).first();
+  return duplicate?json({received:true}):json({error:'Dieser Mangel ist nicht mehr offen. Bitte prüfe die aktuelle Liste.'},409);
+}
+
 async function defectList(db) {
   const {results}=await db.prepare(`SELECT id,vehicle_id AS vehicleId,callsign,description,assessment,contact,
-    photo_key IS NOT NULL AS hasPhoto,created_at AS createdAt,status,blocked,workshop_required AS workshopRequired,history,version FROM vehicle_defects ORDER BY created_at DESC`).all();
+    public_title AS publicTitle,photo_key IS NOT NULL AS hasPhoto,created_at AS createdAt,status,blocked,workshop_required AS workshopRequired,history,version FROM vehicle_defects ORDER BY created_at DESC`).all();
   return results.map(r=>({...r,workshopDecision:r.workshopRequired===1?'required':r.workshopRequired===-1?'waived':'undecided',workshopRequired:r.workshopRequired===1,history:JSON.parse(r.history)}));
 }
 
@@ -63,15 +102,16 @@ async function reviewDefect(db,input) {
   const note=defectText(input.note ?? '',1500);
   if (!['Neu','Bekannt','In Prüfung','Behoben'].includes(status) || typeof input.blocked!=='boolean') throw Error('Bitte die Bearbeitung prüfen.');
   const blocked=status!=='Behoben' && input.blocked;
-  const old=await db.prepare('SELECT status,blocked,version,workshop_required FROM vehicle_defects WHERE id=?').bind(id).first();
+  const old=await db.prepare('SELECT status,blocked,version,workshop_required,public_title FROM vehicle_defects WHERE id=?').bind(id).first();
   if (!old || old.version!==version || old.status==='Wird gelöscht') throw Error('Die Meldung hat sich geändert. Bitte die Ansicht aktualisieren.');
   if (status==='Behoben' && old.status!==status && !note) throw Error('Bitte dokumentiere kurz, wie der Mangel behoben wurde.');
   if (old.blocked && !blocked && status!=='Behoben') throw Error('Bitte zuerst die Behebung dokumentieren, bevor du diese Sperre aufhebst.');
   const required=status==='Behoben'?0:readWorkshopDecision(input,old.workshop_required);
-  if (old.workshop_required===required && old.status===status && Boolean(old.blocked)===blocked && !note) throw Error('Bitte einen Vermerk oder eine Änderung eintragen.');
+  const publicTitle=input.publicTitle===undefined?old.public_title:defectText(input.publicTitle,120);
+  if (publicTitle===old.public_title && old.workshop_required===required && old.status===status && Boolean(old.blocked)===blocked && !note) throw Error('Bitte einen Vermerk oder eine Änderung eintragen.');
   const entry={at:Date.now(),status,blocked,note};
-  const result=await db.prepare(`UPDATE vehicle_defects SET status=?,blocked=?,workshop_required=?,history=json_insert(history,'$[#]',json(?)),version=version+1
-    WHERE id=? AND version=? AND status<>'Wird gelöscht'`).bind(status,Number(blocked),required,JSON.stringify(entry),id,version).run();
+  const result=await db.prepare(`UPDATE vehicle_defects SET status=?,blocked=?,workshop_required=?,public_title=?,history=json_insert(history,'$[#]',json(?)),version=version+1
+    WHERE id=? AND version=? AND status<>'Wird gelöscht'`).bind(status,Number(blocked),required,publicTitle,JSON.stringify(entry),id,version).run();
   if (!result.meta.changes) throw Error('Die Meldung wurde gerade geändert. Bitte erneut öffnen.');
 }
 
