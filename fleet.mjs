@@ -61,12 +61,12 @@ function validDate(value) {
   return Number.isFinite(+date) && date.toISOString().slice(0,10) === value;
 }
 
-async function calendarMonth(db, month) {
-  const start = month+'-01';
-  if (!validDate(start) || month < '1900-01' || month > '9998-12') throw Error('Bitte einen gültigen Monat auswählen.');
+async function calendarMonth(db, month, week=null) {
+  const start = week || month+'-01';
+  if (!validDate(start) || start < '1900-01-01' || start > '9998-12-31') throw Error('Bitte einen gültigen Monat auswählen.');
   const next = new Date(start+'T00:00:00Z');
   next.setUTCMonth(next.getUTCMonth()+1);
-  const end = next.toISOString().slice(0,10);
+  const end = week?shiftVisitDay(start,7):next.toISOString().slice(0,10);
   const {results} = await db.prepare(`SELECT data FROM requests
     WHERE json_extract(data,'$.status')='Freigegeben'
       AND json_extract(data,'$.start')<? AND json_extract(data,'$.end')>?
@@ -76,13 +76,14 @@ async function calendarMonth(db, month) {
     return {id:row.id, googleEventId:row.googleEventId, title:assignedName(row)+' · '+row.purpose,
       start:row.allDay?row.start.slice(0,10):row.start, end:row.allDay?row.end.slice(0,10):row.end, location:row.location, syncState:row.syncState};
   });
+  const assets=week?(await db.prepare('SELECT id,name FROM fleet_assets').all()).results:[];
   const result = {reservations, events:[], googleError:''};
   try {
     const token = await access(db);
     const query = new URLSearchParams({
       timeMin:instant(start+'T00:00'), timeMax:instant(end+'T00:00'),
       singleEvents:'true', orderBy:'startTime', timeZone:'Europe/Berlin', maxResults:'250',
-      fields:'nextPageToken,items(id,summary,start,end,location,extendedProperties(private(fuhrparkRequest,fuhrparkWorkshop)))'
+      fields:week?'nextPageToken,items(id,summary,description,status,transparency,start,end,location,extendedProperties(private))':'nextPageToken,items(id,summary,start,end,location,extendedProperties(private(fuhrparkRequest,fuhrparkWorkshop)))'
     });
     const byRequest = new Map(reservations.map(row=>[row.id,row]));
     const byEvent = new Map(reservations.filter(row=>row.googleEventId).map(row=>[row.googleEventId,row]));
@@ -95,6 +96,7 @@ async function calendarMonth(db, month) {
         const end = event.end?.dateTime || event.end?.date;
         if (!start || !end) continue;
         const item = {title:event.summary || 'Google-Kalendertermin', start, end, location:event.location || ''};
+        if (week && !reservation) item.assetIds=assets.filter(v=>matchingGoogleEvent([event],{vehicle:v.name,vehicleId:v.id})).map(v=>v.id);
         if (reservation) reservation.google = item;
         else result.events.push(item);
       }

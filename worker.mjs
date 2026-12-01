@@ -639,7 +639,7 @@ export default {async fetch(request,env,ctx) {
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
     if (request.method==='GET' && path==='/api/defect-occupancy') return json(await defectOccupancy(db));
-    if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month')));
+    if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month'),url.searchParams.get('week')));
     if (request.method==='GET' && path==='/oauth/callback') {
       const session=await db.prepare('DELETE FROM oauth_states WHERE id=? AND owner=? AND expires>? RETURNING verifier').bind(url.searchParams.get('state')||'',user,Date.now()).first();
       if (!session || !url.searchParams.get('code')) throw Error('Google-Anmeldung abgelaufen oder abgebrochen.');
