@@ -78,13 +78,17 @@ dialog::backdrop{background:#0b293a88}
 @media(min-width:1250px){.overview-grid{grid-template-columns:minmax(0,1.9fr) minmax(19rem,1fr);grid-template-areas:"requests tasks"}}
 @media(max-width:1050px){#dashboard .stat:nth-child(3){border-inline-start:0}#dashboard .stat:nth-child(n+3){border-top:1px solid var(--line)}}
 @media(max-width:600px){#dashboard .stat{padding:.75rem 1rem}.overview-connections{display:grid;grid-template-columns:auto 1fr}.overview-connections a:nth-of-type(2){margin:0}}
+#openDefectPreview ul{list-style:none;padding:0;margin:.7rem 0 0}
+#openDefectPreview li{padding:.6rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#openDefectPreview button{display:block;color:var(--strong);background:transparent;text-align:left;padding:.2rem 0;text-decoration:underline;text-underline-offset:.2rem}
+#openDefectPreview .defect-excerpt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 </style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="werkstatt">Werkstatt</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="dashboard">
   <h1>Übersicht</h1>
   <div class="stats" id="stats">
     <button class="stat" type="button" data-view="Offen"><strong id="openTotal">–</strong><span>Offene Anfragen</span></button>
     <button class="stat" type="button" data-view="Freigegeben"><strong id="approvedTotal">–</strong><span>Freigegebene Buchungen</span></button>
     <button class="stat" type="button" data-view="fleet"><strong id="fleetTotal">–</strong><span>Fahrzeuge</span></button>
-    <a class="stat" href="#defects"><strong id="defectOverview">–</strong><span>Neue Mängel</span></a>
+    <a class="stat" href="#defects" data-all-open><strong id="defectOverview">–</strong><span>Offene Mängel</span></a>
   </div>
   <section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section>
   <div class="overview-grid">
@@ -96,6 +100,10 @@ dialog::backdrop{background:#0b293a88}
       <section class="card" id="workshopAlerts" aria-labelledby="workshopTasksTitle">
         <div class="panel-heading"><h2 id="workshopTasksTitle">Werkstattplanung</h2><a href="#werkstatt">Zur Werkstatt</a></div>
         <div id="workshopTasks"><p>Termine werden geladen …</p></div>
+      </section>
+      <section class="card" aria-labelledby="openDefectsHeading">
+        <div class="panel-heading"><h2 id="openDefectsHeading">Offene Mängel</h2><a href="#defects" data-all-open id="allOpenDefects">Alle ansehen</a></div>
+        <div id="openDefectPreview"></div>
       </section>
     </div>
     <div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" aria-label="Fahrzeuganfragen durchsuchen" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" aria-label="Anfragestatus" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></div>
@@ -213,13 +221,13 @@ dialog::backdrop{background:#0b293a88}
 <label>Beschreibung<textarea id="newDefectDescription" rows="3" maxlength="2000" required placeholder="Was ist defekt oder fehlt?"></textarea></label>
 <label>Ist das Fahrzeug weiter einsetzbar?<select id="newDefectAssessment" required><option value="">Bitte auswählen</option><option>Ja</option><option>Bedingt</option><option>Nein</option><option>Unsicher</option></select></label>
 <label>Bearbeitungsstand<select id="newDefectStatus"><option>Neu</option><option>Bekannt</option><option>In Prüfung</option></select></label>
-<label class="block-toggle"><input type="checkbox" id="newWorkshopRequired">Werkstatt erforderlich</label>
+<label>Werkstattbedarf<select id="newWorkshopRequired"><option value="undecided">Bedarf ungeklärt</option><option value="required">Werkstatt erforderlich</option><option value="waived">Kein Termin nötig</option></select></label>
 <label class="block-toggle"><input type="checkbox" id="newDefectBlocked">Fahrzeug wegen dieses Mangels für Zuteilungen sperren</label>
 <label>Foto (optional)<input type="file" id="newDefectPhoto" accept="image/*"></label>
 <p id="newDefectMessage" role="status"></p><div class="row"><button id="newDefectSave">Mangel speichern</button><button type="button" id="newDefectCancel" class="secondary">Abbrechen</button></div></form></dialog><dialog id="defectDialog"><div class="row"><h2 id="defectHeading">Mangel</h2><button type="button" class="secondary" onclick="this.closest('dialog').close()">Schließen</button></div>
-<p class="defect-text" id="defectInfo"></p><p><a id="defectPhoto" target="_blank" rel="noopener">Foto ansehen</a></p>
+<p class="defect-text" id="defectInfo"></p><p id="defectWorkshopState"></p><p><a id="defectPhoto" target="_blank" rel="noopener">Foto ansehen</a></p>
 <form id="defectReview"><label>Bearbeitungsstand<select id="defectProgress"><option>Neu</option><option>Bekannt</option><option>In Prüfung</option><option>Behoben</option></select></label>
-<label class="block-toggle"><input type="checkbox" id="workshopRequired">Werkstatt erforderlich</label>
+<label>Werkstattbedarf<select id="workshopRequired"><option value="undecided">Bedarf ungeklärt</option><option value="required">Werkstatt erforderlich</option><option value="waived">Kein Termin nötig</option></select></label>
 <label class="block-toggle"><input type="checkbox" id="defectBlock">Fahrzeug wegen dieses Mangels für Zuteilungen sperren</label>
 <p id="defectReleaseHint" hidden>Mit dem Speichern endet die Sperre durch diesen Mangel.</p>
 <label>Bearbeitungsvermerk<textarea id="defectNote" maxlength="1500" rows="3" placeholder="Prüfung, Maßnahme oder Behebung dokumentieren"></textarea></label>

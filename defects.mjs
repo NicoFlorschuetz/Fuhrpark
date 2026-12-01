@@ -6,6 +6,20 @@ function defectText(value,max,required=false) {
   return value.trim();
 }
 
+// Stored values: 1 = required, 0 = undecided (including legacy reports), -1 = explicitly waived.
+function readWorkshopDecision(input,previous=0) {
+  if (input.workshopDecision!==undefined) {
+    switch (input.workshopDecision) {
+      case 'required': return 1;
+      case 'undecided': return 0;
+      case 'waived': return -1;
+      default: throw Error('Werkstattbedarf ungültig.');
+    }
+  }
+  if (input.workshopRequired===true) return 1;
+  if (input.workshopRequired===false && previous===1) return -1;
+  return previous;
+}
 async function reportDefect(env,input,fromAdmin=false) {
   const {vehicleId,assessment,requestKey}=input;
   if (!/^[a-f0-9]{32}$/.test(requestKey) || !['Ja','Bedingt','Nein','Unsicher'].includes(assessment)) throw Error('Bitte Fahrzeug und Einschätzung prüfen.');
@@ -16,7 +30,9 @@ async function reportDefect(env,input,fromAdmin=false) {
   if (!['Neu','Bekannt','In Prüfung'].includes(status) || typeof blocked!=='boolean') throw Error('Bitte den Bearbeitungsstand prüfen.');
   const identity=[requestKey,vehicleId,description,assessment,contact,photo];
   if (fromAdmin) identity.push('verwaltung',status,blocked);
-  if (fromAdmin && input.workshopRequired===true) identity.push('werkstatt');
+  const decision=fromAdmin?readWorkshopDecision(input):0;
+  if (decision===1) identity.push('werkstatt');
+  if (decision===-1) identity.push('kein-werkstatttermin');
   const id=await digest(JSON.stringify(identity));
   const db=env.DB;
   if (await db.prepare('SELECT 1 FROM vehicle_defects WHERE id=?').bind(id).first()) return json({received:true});
@@ -30,17 +46,16 @@ async function reportDefect(env,input,fromAdmin=false) {
     await env.BUCKET.put(photoKey,bytes,{httpMetadata:{contentType:'image/jpeg'}});
   }
   const createdAt=Date.now();
-  const required=fromAdmin && input.workshopRequired===true;
   const history=fromAdmin?[{at:createdAt,status,blocked,note:'In der Verwaltung angelegt.'}]:[];
   await db.prepare(`INSERT OR IGNORE INTO vehicle_defects(id,vehicle_id,callsign,description,assessment,contact,photo_key,created_at,status,blocked,history,workshop_required)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,vehicleId,vehicle.name,description,assessment,contact,photoKey,createdAt,status,Number(blocked),JSON.stringify(history),Number(required)).run();
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,vehicleId,vehicle.name,description,assessment,contact,photoKey,createdAt,status,Number(blocked),JSON.stringify(history),decision).run();
   return json({received:true},201);
 }
 
 async function defectList(db) {
   const {results}=await db.prepare(`SELECT id,vehicle_id AS vehicleId,callsign,description,assessment,contact,
     photo_key IS NOT NULL AS hasPhoto,created_at AS createdAt,status,blocked,workshop_required AS workshopRequired,history,version FROM vehicle_defects ORDER BY created_at DESC`).all();
-  return results.map(r=>({...r,history:JSON.parse(r.history)}));
+  return results.map(r=>({...r,workshopDecision:r.workshopRequired===1?'required':r.workshopRequired===-1?'waived':'undecided',workshopRequired:r.workshopRequired===1,history:JSON.parse(r.history)}));
 }
 
 async function reviewDefect(db,input) {
@@ -52,8 +67,7 @@ async function reviewDefect(db,input) {
   if (!old || old.version!==version || old.status==='Wird gelöscht') throw Error('Die Meldung hat sich geändert. Bitte die Ansicht aktualisieren.');
   if (status==='Behoben' && old.status!==status && !note) throw Error('Bitte dokumentiere kurz, wie der Mangel behoben wurde.');
   if (old.blocked && !blocked && status!=='Behoben') throw Error('Bitte zuerst die Behebung dokumentieren, bevor du diese Sperre aufhebst.');
-  const required=status==='Behoben'?0:Number(input.workshopRequired ?? old.workshop_required);
-  if (![0,1].includes(required)) throw Error('Werkstattbedarf ungültig.');
+  const required=status==='Behoben'?0:readWorkshopDecision(input,old.workshop_required);
   if (old.workshop_required===required && old.status===status && Boolean(old.blocked)===blocked && !note) throw Error('Bitte einen Vermerk oder eine Änderung eintragen.');
   const entry={at:Date.now(),status,blocked,note};
   const result=await db.prepare(`UPDATE vehicle_defects SET status=?,blocked=?,workshop_required=?,history=json_insert(history,'$[#]',json(?)),version=version+1

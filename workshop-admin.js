@@ -48,6 +48,16 @@ $('directoryForm').onsubmit=async e=>{
 const visitOpen=v=>v.status==='Geplant' || v.status==='In der Werkstatt';
 const openDefectReport=r=>r.status!=='Behoben' && r.status!=='Wird gelöscht';
 const visitForReport=id=>visits.find(v=>visitOpen(v) && v.defects.some(d=>d.id===id));
+function missingWorkshopVisit(r) {
+  return openDefectReport(r) && r.workshopDecision!=='waived' && !visitForReport(r.id);
+}
+function reportWorkshopLabel(r) {
+  if (!openDefectReport(r)) return '';
+  const visit=visitForReport(r.id);
+  if (visit) return visit.status==='In der Werkstatt'?'In der Werkstatt · '+visit.shop:'Werkstatttermin am '+calendarTime(visit.start);
+  if (r.workshopDecision==='waived') return 'Kein Werkstatttermin nötig';
+  return 'Werkstatttermin fehlt'+(r.workshopRequired?'':' · Bedarf ungeklärt');
+}
 function workshopFleetStatus(vehicle) {
   const relevant=visits.filter(v=>v.vehicle_id===vehicle.id && visitOpen(v)).sort((a,b)=>a.start.localeCompare(b.start));
   const current=relevant.find(v=>v.status==='In der Werkstatt');
@@ -72,12 +82,12 @@ function renderWorkshop() {
   const current=visits.filter(v=>v.status==='In der Werkstatt').sort((a,b)=>(a.finish || '9999').localeCompare(b.finish || '9999'));
   const due=current.filter(v=>v.finish && v.finish<now);
   const inside=current.filter(v=>!v.finish || v.finish>=now);
-  const missing=defects.filter(r=>openDefectReport(r) && r.workshopRequired && !visitForReport(r.id));
+  const missing=defects.filter(missingWorkshopVisit).sort((a,b)=>Number(b.workshopRequired || 0)-Number(a.workshopRequired || 0));
   const tasks=$('workshopTasks');
   const open=new Set(Array.from(tasks.querySelectorAll('details[open]'),el=>el.dataset.taskGroup));
   tasks.innerHTML=[
     workshopTaskGroup('due','Rückgabe überfällig',due.map(v=>workshopTaskRow(v.callsign,v.shop+' · Rückgabe war am '+calendarTime(v.finish)+' vorgesehen',workshopButton('return',v.id,'Rücknahme erfassen'))),open),
-    workshopTaskGroup('missing','Termin vereinbaren',missing.map(r=>workshopTaskRow(r.callsign,r.description,workshopButton('plan',r.id,'Termin planen'))),open),
+    workshopTaskGroup('missing','Werkstatttermin fehlt',missing.map(r=>workshopTaskRow(r.callsign,(r.workshopRequired?'':'Bedarf ungeklärt · ')+r.description,workshopButton('review',r.id,'Mangel prüfen')+workshopButton('plan',r.id,'Termin planen'))),open),
     workshopTaskGroup('inside','In der Werkstatt',inside.map(v=>workshopTaskRow(v.callsign,v.shop+' · '+(v.finish?'Rückgabe geplant für '+calendarTime(v.finish):'Rückgabe offen'))),open)
   ].join('') || '<p>Keine offenen Werkstattaufgaben.</p>';
   $('planVisit').disabled=!vehicles.length;
@@ -177,6 +187,7 @@ $('returnForm').onsubmit=async e=>{
 for (const id of ['workshopList','workshopHistory','workshopAlerts']) $(id).onclick=async e=>{
   const btn=e.target.closest('[data-work-action]');if (!btn || busy) return;
   const action=btn.dataset.workAction,id=btn.dataset.id;
+  if (action==='review') {openDefect(id);return}
   if (action==='plan') {openVisit(null,defects.find(r=>r.id===id));return}
   const v=visits.find(x=>x.id===id);if (!v) return;
   if (action==='edit') {openVisit(v);return}
