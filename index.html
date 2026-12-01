@@ -59,15 +59,15 @@ dialog::backdrop{background:#0b293a88}
 .panel-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
 .panel-heading h2{margin-bottom:0}
 .panel-heading a,.overview-connections a{font-size:.9rem;font-weight:650}
-#workshopTasks h3{margin:1rem 0 .4rem;color:var(--muted);font-size:1rem}
-#workshopTasks ul{list-style:none;padding:0;margin:0}
-#workshopTasks li{display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap;border-top:1px solid var(--line);padding:.65rem 0}
-#workshopTasks li>div{min-width:0;flex:1 1 11rem;overflow-wrap:anywhere}
-#workshopTasks li small{display:block;color:var(--muted)}
-#workshopTasks button{padding:.45rem .7rem;font-size:.86rem}
-#workshopTasks details summary{color:var(--accent);font-weight:650;cursor:pointer;padding:.4rem 0}
-#workshopTasks .overdue{color:#8c4316}
-#workshopTasks p{margin-bottom:0}
+.workshop-tasks h3{margin:1rem 0 .4rem;color:var(--muted);font-size:1rem}
+.workshop-tasks ul{list-style:none;padding:0;margin:0}
+.workshop-tasks li{display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap;border-top:1px solid var(--line);padding:.65rem 0}
+.workshop-tasks li>div{min-width:0;flex:1 1 11rem;overflow-wrap:anywhere}
+.workshop-tasks li small{display:block;color:var(--muted)}
+.workshop-tasks button{padding:.45rem .7rem;font-size:.86rem}
+.workshop-tasks details summary{color:var(--accent);font-weight:650;cursor:pointer;padding:.4rem 0}
+.workshop-tasks .overdue{color:#8c4316}
+.workshop-tasks p{margin-bottom:0}
 .booking-review{border-inline-start:.26rem solid #b7712f;overflow-wrap:anywhere}
 .booking-review h2{margin-bottom:.55rem}
 .booking-review h3{font-size:1rem;margin:1rem 0 .3rem}
@@ -85,7 +85,7 @@ dialog::backdrop{background:#0b293a88}
 #toast[data-tone],.chip[data-tone]:not([data-tone=""]){background:var(--tone-paper);color:var(--tone-ink);border-inline-start:3px solid var(--tone-edge)}
 .event[data-tone]:not([data-tone=""]),.workshop-card[data-tone]{border-inline-start:4px solid var(--tone-edge)}
 .event[data-tone]:not([data-tone=""])>small:first-child{color:var(--tone-ink);font-weight:700}
-#workshopTasks h3 .state-badge{font-size:.92rem}
+.workshop-tasks h3 .state-badge{font-size:.92rem}
 #openDefectPreview .state-badge{margin:.2rem .25rem 0 0}
 </style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="werkstatt">Werkstatt</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="dashboard">
   <h1>Übersicht</h1>
@@ -103,8 +103,8 @@ dialog::backdrop{background:#0b293a88}
         <div id="defectWarningRows"></div><p id="defectWarningError" hidden></p>
       </section>
       <section class="card" id="workshopAlerts" aria-labelledby="workshopTasksTitle">
-        <div class="panel-heading"><h2 id="workshopTasksTitle">Werkstattplanung</h2><a href="#werkstatt">Zur Werkstatt</a></div>
-        <div id="workshopTasks"><p>Termine werden geladen …</p></div>
+        <div class="panel-heading"><h2 id="workshopTasksTitle">Werkstattplanung</h2><a id="allWorkshopTasks" href="#werkstatt">Alle ansehen</a></div>
+        <div id="workshopTasks" class="workshop-tasks"><p>Termine werden geladen …</p></div>
       </section>
       <section class="card" aria-labelledby="openDefectsHeading">
         <div class="panel-heading"><h2 id="openDefectsHeading">Offene Mängel</h2><a href="#defects" data-all-open id="allOpenDefects">Alle ansehen</a></div>
@@ -134,6 +134,7 @@ dialog::backdrop{background:#0b293a88}
 <section id="replan" class="notice" hidden><h2>Buchungen gesperrter Fahrzeuge</h2><div id="replanList"></div></section><div id="defectList"></div></section>
 <section id="werkstatt" class="hidden"><div class="row"><h1>Werkstatt</h1><div class="toolbar"><button type="button" id="planVisit">Werkstatttermin planen</button><button type="button" class="secondary" id="addWorkshop">Werkstatt anlegen</button></div></div>
 <details class="card"><summary>Werkstattverzeichnis</summary><ul id="workshopDirectoryList"></ul></details>
+<section id="missingVisitTasks" class="card workshop-tasks" hidden><h2>Werkstatttermin fehlt</h2><ul id="missingVisitList"></ul></section>
 <div id="workshopList"></div><details id="workshopArchive"><summary>Abgeschlossene und abgesagte Termine</summary><div id="workshopHistory"></div></details></section>
 <section id="fleet" class="hidden">
   <h1>Fahrzeuge verwalten</h1>
