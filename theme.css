@@ -1,4 +1,4 @@
-:root{color-scheme:light;--ink:#152f39;--muted:#506974;--accent:#125d65;--strong:#0c474e;--line:#cad9da;--paper:#fff;--wash:#f1f6f6;font:16px/1.45 system-ui,sans-serif;color:var(--ink);background:var(--wash)}
+:root{color-scheme:light;--ink:#192637;--muted:#576676;--accent:#284e78;--strong:#1f3855;--line:#d7dfe7;--paper:#fff;--wash:#f3f5f8;font:16px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:var(--wash)}
 *{box-sizing:border-box}
 body{margin:0}
 h1,h2,h3,legend,.brand{line-height:1.15;letter-spacing:-.035em}
@@ -10,11 +10,11 @@ button,input,select,textarea{font:inherit}
 button{background:var(--accent);color:white;border:1px solid transparent;border-radius:.55rem;padding:.65rem .95rem;cursor:pointer;font-weight:650}
 button:hover{filter:brightness(.94)}
 button:disabled{opacity:.55;cursor:default}
-input,textarea,select{border:1px solid #9db3b7;border-radius:.5rem;padding:.65rem .75rem;background:white;color:var(--ink);min-width:0;max-width:100%}
-:focus-visible{outline:3px solid #31878e;outline-offset:3px}
+input,textarea,select{border:1px solid #a9b5c3;border-radius:.5rem;padding:.65rem .75rem;background:white;color:var(--ink);min-width:0;max-width:100%}
+:focus-visible{outline:3px solid #4274a5;outline-offset:3px}
 a{color:var(--accent)}
-.secondary,button.secondary{background:#e8f1f1;color:var(--strong)}
-.card,form#requestForm{background:var(--paper);border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,2.2vw,1.65rem);box-shadow:0 3px 12px #14373d08}
+.secondary,button.secondary{background:#eaf0f6;color:var(--strong)}
+.card,form#requestForm{background:var(--paper);border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,2.2vw,1.65rem);box-shadow:0 3px 12px #1a324909}
 .brand{font-size:1.65rem;font-weight:800}
 [hidden],.hidden{display:none!important}
 
@@ -29,3 +29,15 @@ a{color:var(--accent)}
 
 label.all-day-option {grid-column:1/-1;justify-self:start;display:inline-flex;align-items:center;gap:.45rem;margin:0 0 .45rem;min-height:1.75rem;font-size:.9rem;font-weight:500;cursor:pointer}
 .all-day-option input.all-day {appearance:auto;width:1rem;height:1rem;margin:0;padding:0;accent-color:var(--accent);cursor:pointer}
+
+.site-name {display:inline-flex;align-items:center;gap:.65rem;letter-spacing:-.025em;font-size:1.04rem;font-weight:720;color:var(--ink)}
+.site-name::before {content:"";width:1.4rem;height:1.25rem;background:linear-gradient(112deg,transparent 0 16%,currentColor 17% 39%,transparent 40% 53%,currentColor 54% 76%,transparent 77%);color:#537496;flex:none}
+.public-page main {width:min(100%,46rem);max-width:46rem;margin:auto;padding:clamp(1rem,4vw,2.5rem) 1rem}
+.public-page .public-mast {margin:0 0 2rem;border-bottom:1px solid var(--line);padding:0 0 1rem;display:flex;align-items:center}
+.public-page h1 {font-weight:730;letter-spacing:-.045em;margin:0 0 .6rem}
+.public-page .description {margin:0 0 1.65rem;max-width:62ch;line-height:1.55}
+.public-page :is(fieldset,input,select,textarea) {min-width:0}
+.public-page .answers label:has(:checked),.public-page .choices label:has(option:checked:not([value="0"])) {color:var(--strong);border-color:#86a3c0;background:#edf3f9}
+.public-page #guideCount {color:var(--accent);font-weight:700}
+.public-page #guideProgress {height:.32rem;border:0;border-radius:1rem}
+.public-page .guideNav {margin-top:1.2rem;padding-top:1rem;border-top:1px solid var(--line)}

@@ -12,7 +12,7 @@
     legend{color:var(--accent);padding:0 .4rem;font-weight:750}
     .period{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:0 .75rem}
     .choices{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}.choices label{margin:0;display:flex;align-items:center;gap:.4rem;padding:.4rem .65rem;border:1px solid var(--line);border-radius:.45rem;font-weight:500}
-    .choices label:has(:checked){background:#e0f0ed;border-color:var(--accent)}input[type=checkbox]{accent-color:var(--accent)}
+    input[type=checkbox]{accent-color:var(--accent)}
     #status:empty{display:none}.receipt-item{border-top:1px solid var(--line);padding:.85rem 0}.receipt-item p{margin:.25rem 0}
     #notificationField{background:var(--wash);border-radius:.65rem;padding:1rem;margin:1rem 0}
     #notificationField label{margin:0 0 .4rem}#notifyEmail{width:100%}#notificationHelp{font-size:.92rem;margin:.55rem 0 0}
@@ -38,11 +38,11 @@
     #review p{white-space:pre-line;overflow-wrap:anywhere}#review button{margin:.25rem .25rem .25rem 0}
   </style>
 </head>
-<body>
+<body class="public-page">
   <main>
-    <header class="brand">Fuhrpark</header>
+    <header class="public-mast"><span class="site-name">Fuhrpark Würzburg</span></header>
     <h1>Fahrzeug anfragen</h1>
-    <p id="intro">Über dieses Portal kannst du Fahrzeuge für einen oder mehrere Termine in Würzburg anfragen und den Stand deiner Anfrage abrufen.</p>
+    <p class="description" id="intro">Über dieses Portal kannst du Fahrzeuge für einen oder mehrere Termine in Würzburg anfragen und den Stand deiner Anfrage abrufen.</p>
     <form id="requestForm">
       <div class="wizard-only">
         <small id="guideCount"></small><progress id="guideProgress" max="4" value="1" aria-label="Fortschritt"></progress>

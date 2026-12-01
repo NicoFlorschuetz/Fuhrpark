@@ -12,7 +12,6 @@ function bookingLinks(report) {
 function renderOpenDefectPreview() {
   const priority=r=>r.blocked?0:r.assessment==='Nein'?1:r.assessment==='Bedingt'?2:3;
   const open=defects.filter(openDefectReport).sort((a,b)=>priority(a)-priority(b) || b.createdAt-a.createdAt || a.id.localeCompare(b.id));
-  $('defectOverview').textContent=open.length;
   $('allOpenDefects').textContent='Alle ansehen ('+open.length+')';
   $('openDefectPreview').innerHTML=open.length?'<ul>'+open.slice(0,3).map(r=>
     '<li><button type="button" data-report="'+esc(r.id)+'">'+esc(r.callsign)+'</button><span class="defect-excerpt">'+esc(r.description)+'</span><small>'+

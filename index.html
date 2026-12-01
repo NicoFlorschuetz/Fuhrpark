@@ -87,16 +87,78 @@ dialog::backdrop{background:#0b293a88}
 .event[data-tone]:not([data-tone=""])>small:first-child{color:var(--tone-ink);font-weight:700}
 .workshop-tasks h3 .state-badge{font-size:.92rem}
 #openDefectPreview .state-badge{margin:.2rem .25rem 0 0}
-</style><aside><div class="brand">Fuhrpark</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="werkstatt">Werkstatt</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="dashboard">
-  <h1>Übersicht</h1>
+aside{background:#1b2a3b;box-shadow:inset -1px 0 #152232;gap:2.1rem}
+aside .site-name{color:#fff;font-size:1.04rem;gap:.45rem;white-space:nowrap}aside .site-name::before{color:#b4cbe1}
+aside nav{gap:.22rem}
+aside nav button{border-radius:.5rem;padding:.65rem .85rem;color:#d4deea;font-weight:550}
+aside nav button.active{background:#344a61;color:white;box-shadow:inset 3px 0 #b1cce7}
+aside a{font-size:.9rem;color:#d5e0eb;text-underline-offset:.2rem}
+main>header{letter-spacing:.04em}
+.dashboard-title{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem 1rem;flex-wrap:wrap;margin-bottom:1.15rem}
+#dashboard .dashboard-title h1{margin:0}.dashboard-title time{color:var(--muted);font-size:.95rem}
+#dashboard .stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:.9rem;background:none;border:0;border-radius:0;overflow:visible}
+#dashboard .stats .stat{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:.65rem;border:1px solid var(--line);border-radius:.85rem;padding:1rem 1.15rem;background:#fff;box-shadow:0 2px 6px #20334706}
+#dashboard .stat span{font-size:.91rem;color:var(--muted)}
+#dashboard .stat strong{font-size:clamp(1.7rem,3vw,2.4rem);line-height:1;font-weight:700;letter-spacing:-.05em}
+#dashboard .stats .stat:hover{border-color:#9bb2c9;background:#f8fafc}
+.overview-grid{grid-template-areas:"requests" "tasks"}
+#dashboard .card h2{font-size:1.23rem;letter-spacing:-.025em}
+.panel-heading{padding-bottom:.65rem;border-bottom:1px solid var(--line)}
+.panel-heading a{text-underline-offset:.22rem}
+th{color:#47566a;background:#f1f4f8;text-align:left}
+#requestList{container-type:inline-size}
+#requestList .link{font-weight:620}
+#requestList td small{margin-top:.18rem}
+#requestList tr:last-child>td{border-bottom:0}
+#requestList tr:focus-within{background:#f6f9fc}
+#requests :is(b,strong),#vehicleRows td:first-child,.workshop-tasks strong,#openDefectPreview button,.defect-entry h3{font-weight:690;font-variant-numeric:tabular-nums;letter-spacing:-.012em}
+#openDefectPreview button{text-align:start;color:var(--strong)}
+#monthAgenda,#calendarMode{display:none}
+#monthAgenda h2{font-size:1.05rem;margin:1.35rem 0 .4rem}
+#monthAgenda ul{list-style:none;padding:0;margin:0}
+#monthAgenda li{display:grid;grid-template-columns:5.7rem minmax(0,1fr);gap:.6rem;padding:.7rem 0;border-top:1px solid var(--line)}
+#monthAgenda li time{font-variant-numeric:tabular-nums;color:var(--strong);font-size:.88rem}
+#monthAgenda li strong,#monthAgenda li small{display:block;overflow-wrap:anywhere}
+#monthAgenda li small{margin-top:.2rem}
+@media(min-width:1180px){.overview-grid{grid-template-columns:minmax(0,1.9fr) minmax(19rem,1fr);grid-template-areas:"requests tasks"}}
+@container(max-width:40rem){
+  #requestList table,#requestList tbody{display:block}
+  #requestList thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #requestList tbody>tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.32rem .75rem;padding:.85rem 0;border-top:1px solid var(--line);align-items:start}
+  #requestList tbody>tr>td{display:block;padding:0;border:0;min-width:0;overflow-wrap:anywhere}
+  #requestList tbody>tr>td:first-child{grid-column:1;grid-row:1}
+  #requestList tbody>tr>td:nth-child(2){grid-column:1;grid-row:2;color:var(--muted);font-size:.9rem}
+  #requestList tbody>tr>td:nth-child(2) small{display:inline;margin-left:.3rem}
+  #requestList tbody>tr>td:nth-child(3){grid-column:1;grid-row:3;color:var(--muted);font-size:.9rem}
+  #requestList tbody>tr>td:nth-child(4){grid-column:2;grid-row:1;text-align:right;max-width:9rem}
+  #requestList tbody>tr>td:nth-child(5){grid-column:1/-1;justify-self:end}
+  #requestList tbody>tr>td[colspan]{grid-column:1/-1}
+}
+@media(max-width:760px){
+ aside{gap:.55rem;padding:.85rem 1rem}
+ aside nav{flex-wrap:nowrap;overflow-x:auto;min-width:0;scrollbar-width:thin}
+ aside nav button{flex:none;padding:.55rem .7rem}
+ main{padding:1.1rem .85rem}
+ .dashboard-title time{font-size:.88rem}
+ #dashboard .stats{gap:.4rem}
+ #dashboard .stats .stat{padding:.75rem .55rem;gap:.55rem}
+ #dashboard .stat span{font-size:.86rem}
+ #calendarMode,#monthAgenda{display:block}
+ #calendar:not(.mobile-grid) :is(#monthGrid,#dayTitle,#events),#calendar.mobile-grid #monthAgenda{display:none}
+ #calendar .toolbar{gap:.5rem;align-items:end}
+ #calendar .toolbar label{max-width:100%}
+ .group-vehicle{grid-template-columns:1fr}
+}
+</style><aside><div class="site-name">Fuhrpark Würzburg</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="werkstatt">Werkstatt</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="dashboard">
+  <div class="dashboard-title"><h1>Übersicht</h1><time id="dashboardDate"></time></div>
   <div class="stats" id="stats">
-    <button class="stat" type="button" data-view="Offen"><strong id="openTotal">–</strong><span>Offene Anfragen</span></button>
-    <button class="stat" type="button" data-view="Freigegeben"><strong id="approvedTotal">–</strong><span>Freigegebene Buchungen</span></button>
-    <button class="stat" type="button" data-view="fleet"><strong id="fleetTotal">–</strong><span>Fahrzeuge</span></button>
-    <a class="stat" href="#defects" data-all-open><strong id="defectOverview">–</strong><span>Offene Mängel</span></a>
+    <button class="stat" type="button" data-fleet="ready"><span>Einsatzklare Fahrzeuge</span><strong id="readyTotal">–</strong></button>
+    <button class="stat" type="button" data-view="Offen"><span>Offene Anfragen</span><strong id="openTotal">–</strong></button>
+    <button class="stat" type="button" data-fleet="blocked"><span>Gesperrte Fahrzeuge</span><strong id="blockedTotal">–</strong></button>
   </div>
   <section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section>
   <div class="overview-grid">
+    <div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" aria-label="Fahrzeuganfragen durchsuchen" placeholder="Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" aria-label="Anfragestatus" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div>
     <div class="overview-tasks">
       <section id="defectWarning" class="card booking-review" aria-live="polite" hidden>
         <h2 id="defectWarningTitle">Belegungen prüfen</h2>
@@ -111,7 +173,7 @@ dialog::backdrop{background:#0b293a88}
         <div id="openDefectPreview"></div>
       </section>
     </div>
-    <div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" aria-label="Fahrzeuganfragen durchsuchen" placeholder="⌕  Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" aria-label="Anfragestatus" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div></div>
+</div>
   <footer class="overview-connections">
     <a href="#settings">Kalenderanbindung</a><span id="dashboardCalendarState"></span>
     <a href="#mail">E-Mail-Versand</a><span id="dashboardMailState">Status wird geladen …</span>
@@ -124,8 +186,9 @@ dialog::backdrop{background:#0b293a88}
       <label>Monat <input id="calendarMonth" type="month" placeholder="JJJJ-MM" aria-describedby="calendarStatus"></label>
       <button id="nextMonth" class="secondary" type="button">Weiter</button><button class="secondary" id="today" type="button">Heute</button>
     </div>
+    <button class="link" id="calendarMode" type="button" aria-pressed="false">Monatsraster anzeigen</button>
     <p id="calendarStatus" role="status"></p>
-    <div class="month-grid" id="monthGrid" aria-label="Monatsübersicht"></div><h2 id="dayTitle"></h2><div class="calendar" id="events"></div>
+    <div id="monthAgenda" aria-label="Terminliste nach Tagen"></div><div class="month-grid" id="monthGrid" aria-label="Monatsübersicht"></div><h2 id="dayTitle"></h2><div class="calendar" id="events"></div>
   </div>
 </section>
 <section id="defects" class="hidden"><div class="row"><h1>Mängel</h1><div class="toolbar"><button type="button" id="createDefect" disabled>Mangel anlegen</button><a href="/maengelmeldung" target="_blank" rel="noopener">Meldeformular öffnen</a></div></div>
@@ -157,6 +220,7 @@ dialog::backdrop{background:#0b293a88}
         <button type="button" class="secondary hidden" id="cancelVehicleEdit">Bearbeitung abbrechen</button>
       </div>
     </form>
+    <div class="toolbar" id="fleetInventory"><label>Fahrzeugliste<select id="fleetFilter"><option value="">Alle Fahrzeuge</option><option value="ready">Einsatzklar</option><option value="limited">Einsatzfähigkeit prüfen</option><option value="blocked">Gesperrt oder in der Werkstatt</option></select></label></div>
     <div class="tablewrap"><table>
       <thead><tr><th>Name</th><th>Typ</th><th>Status</th><th>Nächster TÜV-Termin</th><th>Tachostand</th><th>Aktion</th></tr></thead>
       <tbody id="vehicleRows"></tbody>
@@ -258,6 +322,14 @@ function show(p){for(const id of ['dashboard','calendar','fleet','defects','werk
 }
 window.addEventListener('hashchange',routeAdmin);
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.page});$('stats').addEventListener('click', event => {
+  const fleetButton=event.target.closest('[data-fleet]');
+  if (fleetButton) {
+    $('fleetFilter').value=fleetButton.dataset.fleet;
+    renderFleet();
+    location.hash='fleet';
+    requestAnimationFrame(()=>$('fleetFilter').focus());
+    return;
+  }
   const button = event.target.closest('[data-view]');
   if (!button) return;
   const view = button.dataset.view;
@@ -356,10 +428,12 @@ async function loadListSuggestions(rows,results) {
 const fmt=s=>new Date(s).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});function overlaps(r){return data.filter(x=>x.id!==r.id&&x.status==='Freigegeben'&&vehicleKey(x)===vehicleKey(r)&&r.start<x.end&&r.end>x.start)}function read(form){if(!form.reportValidity())return null;let r={...Object.fromEntries(new FormData(form)),...requestPeriodInput(form)};if(r.end<=r.start){dialogError('Das Ende muss nach dem Beginn liegen.');return null}return r}function render(){
   const groups=requestGroups(data);
   const open=groups.filter(rows=>rows.some(r=>r.status==='Offen')).length;
-  const approved=data.filter(r=>r.status==='Freigegeben').length;
   $('openTotal').textContent=open;
-  $('approvedTotal').textContent=approved;
-  $('fleetTotal').textContent=vehicles.length;
+  const now=berlinClock.format(new Date()).replace(' ','T').slice(0,16);
+  const states=vehicles.map(v=>vehicleReadiness(v,now));
+  $('readyTotal').textContent=states.filter(x=>x==='ready').length;
+  $('blockedTotal').textContent=states.filter(x=>x==='blocked').length;
+  $('dashboardDate').textContent=dayLabel.format(new Date(now.slice(0,10)+'T00:00:00Z'));
   $('dashboardCalendarState').textContent=connection?.calendarCheck?.status==='ok'?'Zugriff geprüft':connection?.calendarCheck?.status==='error'?'Zugriff fehlgeschlagen':connection?.connected?'Autorisiert, Prüfung ausstehend':connection?.configured?'Anmeldung ausstehend':'Einrichtung ausstehend';
   const q=$('search').value.trim().toLowerCase(),status=$('filter').value;
   const visible=groups.filter(group=>group.some(r=>(!status || r.status===status) &&
@@ -372,7 +446,7 @@ function requestStatusLabel(r) {
   return `${badge(r.status,statusTone(r.status))}${r.cancelledInGoogle?'<small>Im Google-Kalender gelöscht</small>':''}${r.syncState==='pending'?'<small style="color:#b63046">Kalenderabgleich ausstehend</small>':r.syncState==='synced'?'<small>Mit Google synchronisiert</small>':''}${overlaps(r).length&&r.status!=='Abgelehnt'?'<small style="color:#b63046">Belegungskonflikt</small>':''}`;
 }
 function singleRequest(r) {
-  return `<tr><td>${listVehicle(r)}${r.quantity>1?'<small>Position '+r.position+' von '+r.quantity+'</small>':''}<small>${esc(r.purpose)}</small>${r.reference ? '<small>Anfrage '+esc(r.reference)+'</small>' : ''}</td><td>${requestPeriod(r).allDay ? bookingPeriodLabel(requestPeriod(r),calendarTime) : fmt(requestPeriod(r).start)+'<small>bis '+fmt(requestPeriod(r).end)+'</small>'}</td><td>${esc(r.name)}<small>${esc(r.location)}</small></td><td>${requestStatusLabel(r)}</td><td><button class="link" data-id="${esc(r.id)}">Prüfen →</button></td></tr>`;
+  return `<tr><td>${listVehicle(r)}${r.quantity>1?'<small>Position '+r.position+' von '+r.quantity+'</small>':''}<small>${esc(r.purpose)}</small>${r.reference ? '<small>Anfrage '+esc(r.reference)+'</small>' : ''}</td><td>${requestPeriod(r).allDay ? bookingPeriodLabel(requestPeriod(r),calendarTime) : fmt(requestPeriod(r).start)+'<small>bis '+fmt(requestPeriod(r).end)+'</small>'}</td><td>${esc(r.name)}<small>${esc(r.location)}</small></td><td>${requestStatusLabel(r)}</td><td><button class="link" data-id="${esc(r.id)}">Prüfen</button></td></tr>`;
 }
 function groupRequest(group) {
   const row=group[0],key=row.requestGroup,dates=groupDates(group);
@@ -726,12 +800,22 @@ $('activateClient').onclick=async()=>{
 function eventData(){return data.find(x=>x.id===current)}function utc(s){return new Date(s).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'')}function google(){let r=eventData(),p=new URLSearchParams({action:'TEMPLATE',text:r.vehicle+' · '+r.purpose,dates:r.allDay?[r.start,r.end].map(s=>s.slice(0,10).replaceAll('-','')).join('/'):utc(r.start)+'/'+utc(r.end),ctz:'Europe/Berlin',location:r.location,details:'Anfrage von '+r.name+'\n'+r.notes});window.open('https://calendar.google.com/calendar/render?'+p,'_blank','noopener,noreferrer')}function ics(){let r=eventData(),clean=s=>String(s).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');let contents=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Fuhrpark//DE','BEGIN:VEVENT','UID:'+r.id+'@fuhrpark-demo.local','DTSTAMP:'+utc(new Date().toISOString()),...(r.allDay?['DTSTART;VALUE=DATE:'+r.start.slice(0,10).replaceAll('-',''),'DTEND;VALUE=DATE:'+r.end.slice(0,10).replaceAll('-','')]:['DTSTART:'+utc(r.start),'DTEND:'+utc(r.end)]),'SUMMARY:'+clean(r.vehicle+' · '+r.purpose),'LOCATION:'+clean(r.location),'DESCRIPTION:'+clean('Anfrage von '+r.name+'\n'+r.notes),'END:VEVENT','END:VCALENDAR'].join('\r\n');let a=document.createElement('a'),url=URL.createObjectURL(new Blob([contents],{type:'text/calendar;charset=utf-8'}));a.href=url;a.download='Fahrzeugreservierung.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}let editingVehicle;
 const vehicleForm = $('vehicleForm');
 
+function vehicleReadiness(vehicle,now) {
+  const inWorkshop=visits.some(v=>v.vehicle_id===vehicle.id && (v.status==='In der Werkstatt' ||
+    (v.status==='Geplant' && v.start<=now && (!v.finish || now<v.finish))));
+  if (vehicle.defectBlocked || vehicle.workshop || inWorkshop) return 'blocked';
+  if (defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r) && ['Bedingt','Nein','Unsicher'].includes(r.assessment))) return 'limited';
+  return 'ready';
+}
+$('fleetFilter').onchange=renderFleet;
 function renderFleet() {
-  $('vehicleRows').innerHTML = vehicles.map(vehicle => {
+  const view=$('fleetFilter').value,now=berlinClock.format(new Date()).replace(' ','T').slice(0,16);
+  $('vehicleRows').innerHTML = vehicles.filter(v=>!view || vehicleReadiness(v,now)===view).map(vehicle => {
+    const readiness=vehicleReadiness(vehicle,now);
     const inspection = vehicle.inspectionDate?.split('-').reverse().join('.') || 'Offen';
-    return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.type)}</td><td>${badge(workshopFleetStatus(vehicle),fleetTone(vehicle))}</td><td>${esc(inspection)}</td><td>${vehicle.type==='Anhänger'?'–':vehicle.odometer==null?'Noch nicht erfasst':vehicle.odometer.toLocaleString('de-DE')+' km'}</td>
+    return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.type)}</td><td>${badge(readiness==='limited'?'Einsatzfähigkeit prüfen':workshopFleetStatus(vehicle,now),readiness==='limited'?'pending':fleetTone(vehicle))}</td><td>${esc(inspection)}</td><td>${vehicle.type==='Anhänger'?'–':vehicle.odometer==null?'Noch nicht erfasst':vehicle.odometer.toLocaleString('de-DE')+' km'}</td>
       <td><button class="link" data-vehicle-id="${esc(vehicle.id)}">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
-  }).join('') || '<tr><td colspan="6">Keine Fahrzeuge hinterlegt.</td></tr>';
+  }).join('') || '<tr><td colspan="6">Keine passenden Fahrzeuge.</td></tr>';
 }
 
 function vehicleExtras(vehicle) {
@@ -854,10 +938,25 @@ function drawMonth() {
   if (!selectedDay.startsWith(month+'-')) selectedDay=today.startsWith(month+'-')?today:month+'-01';
   const cells=['Mo','Di','Mi','Do','Fr','Sa','So'].map(day=>'<div class="weekday">'+day+'</div>');
   const blanks=count=>Array(count).fill('<div class="blank" aria-hidden="true"></div>');
+  const agenda=[];
   cells.push(...blanks(offset));
   for (let n=1;n<=last;n++) {
     const date=month+'-'+String(n).padStart(2,'0'), entries=onDay(date);
     const label=dayLabel.format(new Date(date+'T00:00:00Z'))+', '+entries.length+' Termine';
+    if (entries.length) {
+      const rows=entries.map(event=>{
+        const start=event.localStart.slice(11,16),end=event.localEnd.slice(11,16);
+        const first=event.localStart.startsWith(date),last=event.localEnd.startsWith(date);
+        let time='Ganztägig';
+        if (event.start.length>10) {
+          if (first && last) time=start+'–'+end;
+          else if (first) time='Ab '+start;
+          else if (last) time='Bis '+end;
+        }
+        return '<li><time>'+esc(time)+'</time><div><strong>'+esc(event.title)+'</strong><small>'+esc(event.source)+'</small></div></li>';
+      }).join('');
+      agenda.push('<section><h2>'+esc(dayLabel.format(new Date(date+'T00:00:00Z')))+'</h2><ul>'+rows+'</ul></section>');
+    }
     const previews=entries.slice(0,2).map(event=>{
       const time=event.start.length>10 && event.localStart.startsWith(date)?event.localStart.slice(11,16)+' ':'';
       return `<span data-tone="${event.tone || ''}" class="chip ${event.source==='Google Kalender'?'google':''}">${time}${esc(event.title)}</span>`;
@@ -867,6 +966,7 @@ function drawMonth() {
       ${entries.length?`<span class="daycount">${entries.length}×</span>`:''}</button>`);
   }
   cells.push(...blanks((7-(offset+last)%7)%7));
+  $('monthAgenda').innerHTML=agenda.join('') || '<p>Keine Termine in diesem Monat.</p>';
   $('monthGrid').innerHTML=cells.join('');
   $('dayTitle').textContent=dayLabel.format(new Date(selectedDay+'T00:00:00Z'));
   const entries=onDay(selectedDay);
@@ -876,6 +976,11 @@ function drawMonth() {
     ${event.location?`<small>${esc(event.location)}</small>`:''}
     </article>`).join('') || '<p>Keine Termine an diesem Tag.</p>';
 }
+$('calendarMode').onclick=()=>{
+  const grid=$('calendar').classList.toggle('mobile-grid');
+  $('calendarMode').setAttribute('aria-pressed',String(grid));
+  $('calendarMode').textContent=grid?'Terminliste anzeigen':'Monatsraster anzeigen';
+};
 $('monthGrid').addEventListener('click',event=>{
   const button=event.target.closest('button[data-date]');
   if (!button) return;
@@ -893,6 +998,7 @@ async function loadCalendar() {
   const load = ++calendarLoad;
   monthEntries=[];
   $('monthGrid').replaceChildren();
+  $('monthAgenda').replaceChildren();
   $('dayTitle').textContent='';
   $('events').replaceChildren();
   $('calendarStatus').textContent = 'Kalender wird geladen …';

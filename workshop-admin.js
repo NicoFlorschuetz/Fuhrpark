@@ -74,9 +74,11 @@ function fleetTone(vehicle) {
   if (vehicle.workshop || visits.some(v=>v.vehicle_id===vehicle.id && v.status==='In der Werkstatt')) return 'working';
   return visits.some(v=>v.vehicle_id===vehicle.id && v.status==='Geplant')?'planned':'success';
 }
-function workshopFleetStatus(vehicle) {
+function workshopFleetStatus(vehicle,now) {
   const relevant=visits.filter(v=>v.vehicle_id===vehicle.id && visitOpen(v)).sort((a,b)=>a.start.localeCompare(b.start));
   const current=relevant.find(v=>v.status==='In der Werkstatt');
+  const activePlan=relevant.find(v=>v.status==='Geplant' && v.start<=now && (!v.finish || v.finish>now));
+  if (activePlan && !vehicle.defectBlocked && !current) return 'Werkstattzeitraum · '+activePlan.shop;
   const manual=vehicle.defectBlocked?'Mängelsperre':vehicle.workshop?'Werkstatt':'Einsatzbereit';
   if (current) return (vehicle.defectBlocked?'Mängelsperre · ':'')+'In der Werkstatt · '+current.shop+' · '+(current.finish?'voraussichtlich bis '+calendarTime(plannedFinish(current)):'Rückgabe offen');
   return manual+(relevant.length?' · Werkstatt geplant ab '+calendarTime(plannedStart(relevant[0])):'');
@@ -108,7 +110,7 @@ function renderWorkshop() {
   tasks.innerHTML=[
     workshopTaskGroup('due','Rückgabe überfällig',due.map(v=>workshopTaskRow(v.callsign,v.shop+' · Rückgabe war am '+calendarTime(plannedFinish(v))+' vorgesehen',workshopButton('return',v.id,'Rücknahme erfassen')))),
     workshopTaskGroup('missing','Werkstatttermin fehlt',missingRows),
-    workshopTaskGroup('planned','Termin vereinbart',visits.filter(v=>v.status==='Geplant').sort((a,b)=>a.start.localeCompare(b.start)).map(v=>workshopTaskRow(v.callsign,calendarTime(plannedStart(v))+' · '+v.shop,workshopButton('edit',v.id,'Termin bearbeiten')))),
+    workshopTaskGroup('planned','Termin vereinbart',visits.filter(v=>v.status==='Geplant').sort((a,b)=>a.start.localeCompare(b.start)).map(v=>workshopTaskRow(v.callsign,[v.defects.map(d=>d.description).join(', '),calendarTime(plannedStart(v)),v.shop].filter(Boolean).join(' · '),workshopButton('edit',v.id,'Termin bearbeiten')))),
     workshopTaskGroup('inside','In der Werkstatt',inside.map(v=>workshopTaskRow(v.callsign,v.shop+' · '+(v.finish?'Rückgabe geplant für '+calendarTime(plannedFinish(v)):'Rückgabe offen'))))
   ].join('') || '<p>Keine offenen Werkstattaufgaben.</p>';
   $('planVisit').disabled=!vehicles.length;

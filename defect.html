@@ -5,7 +5,7 @@ form{display:grid;gap:1.15rem}label{display:grid;gap:.4rem;font-weight:650}field
 #newDetails{display:grid;gap:1.15rem;min-width:0}#knownList{list-style:none;padding:0;margin:0}#knownList li{border-top:1px solid var(--line);padding:.7rem 0;display:grid;gap:.45rem;justify-items:start;overflow-wrap:anywhere}
 #known h2,#followUp h2{font-size:1.15rem;margin:0 0 .45rem}#known p,#followUp p{margin:.4rem 0}
 #followUp{padding:.8rem;background:var(--wash);border-radius:.5rem}#followUp button{margin-top:.65rem}
-</style></head><body><main><header><p>Fuhrpark Würzburg</p><h1>Mangel melden</h1><p>Was ist dir am Fahrzeug aufgefallen? Deine Meldung geht direkt an die Fuhrparkverwaltung.</p></header>
+</style></head><body class="public-page"><main><header class="public-mast"><span class="site-name">Fuhrpark Würzburg</span></header><h1>Mangel melden</h1><p class="description">Was ist dir am Fahrzeug aufgefallen? Deine Meldung geht direkt an die Fuhrparkverwaltung.</p>
 <form class="card" id="report"><label>Fahrzeug<select id="vehicle" required><option value="">Funkrufnamen wählen</option></select></label>
 <section id="known" aria-labelledby="knownHeading" hidden>
 <h2 id="knownHeading">Schon gemeldet?</h2><p id="knownStatus" role="status"></p><ul id="knownList"></ul>
