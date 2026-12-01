@@ -149,6 +149,10 @@ th{color:#47566a;background:#f1f4f8;text-align:left}
  #calendar .toolbar label{max-width:100%}
  .group-vehicle{grid-template-columns:1fr}
 }
+[data-tile]{cursor:pointer}
+[data-tile].card:hover,[data-tile].card:focus-within{border-color:#9bb2c9}
+button.state-badge{text-align:start}
+button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 .fleet-status{display:grid;justify-items:start;gap:.3rem}
 </style><aside><div class="site-name">Fuhrpark Würzburg</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="werkstatt">Werkstatt</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="dashboard">
   <div class="dashboard-title"><h1>Übersicht</h1><time id="dashboardDate"></time></div>
@@ -157,19 +161,19 @@ th{color:#47566a;background:#f1f4f8;text-align:left}
     <button class="stat" type="button" data-view="Offen"><span>Offene Anfragen</span><strong id="openTotal">–</strong></button>
     <button class="stat" type="button" data-fleet="blocked"><span>Gesperrte Fahrzeuge</span><strong id="blockedTotal">–</strong></button>
   </div>
-  <section id="revisions" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section>
+  <section id="revisions" data-tile="button" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section>
   <div class="overview-grid">
-    <div class="card" id="requestList"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" aria-label="Fahrzeuganfragen durchsuchen" placeholder="Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" aria-label="Anfragestatus" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div>
+    <div class="card" id="requestList" data-tile="#search"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" aria-label="Fahrzeuganfragen durchsuchen" placeholder="Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" aria-label="Anfragestatus" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div>
     <div class="overview-tasks">
-      <section id="defectWarning" class="card booking-review" aria-live="polite" hidden>
+      <section id="defectWarning" data-tile=".warning-link" class="card booking-review" aria-live="polite" hidden>
         <h2 id="defectWarningTitle">Belegungen prüfen</h2>
-        <div id="defectWarningRows"></div><p id="defectWarningError" hidden></p>
+        <a class="warning-link" href="#defects" data-all-open>Offene Mängel ansehen</a><div id="defectWarningRows"></div><p id="defectWarningError" hidden></p>
       </section>
-      <section class="card" id="workshopAlerts" aria-labelledby="workshopTasksTitle">
+      <section class="card" id="workshopAlerts" data-tile="#allWorkshopTasks" aria-labelledby="workshopTasksTitle">
         <div class="panel-heading"><h2 id="workshopTasksTitle">Werkstattplanung</h2><a id="allWorkshopTasks" href="#werkstatt">Alle ansehen</a></div>
         <div id="workshopTasks" class="workshop-tasks"><p>Termine werden geladen …</p></div>
       </section>
-      <section class="card" aria-labelledby="openDefectsHeading">
+      <section class="card" data-tile="#allOpenDefects" aria-labelledby="openDefectsHeading">
         <div class="panel-heading"><h2 id="openDefectsHeading">Offene Mängel</h2><a href="#defects" data-all-open id="allOpenDefects">Alle ansehen</a></div>
         <div id="openDefectPreview"></div>
       </section>
@@ -221,7 +225,7 @@ th{color:#47566a;background:#f1f4f8;text-align:left}
         <button type="button" class="secondary hidden" id="cancelVehicleEdit">Bearbeitung abbrechen</button>
       </div>
     </form>
-    <div class="toolbar" id="fleetInventory"><label>Fahrzeugliste<select id="fleetFilter"><option value="">Alle Fahrzeuge</option><option value="ready">Einsatzklar</option><option value="limited">Einsatzfähigkeit prüfen</option><option value="blocked">Gesperrt oder in der Werkstatt</option></select></label></div>
+    <div class="toolbar" id="fleetInventory"><label>Fahrzeugliste<select id="fleetFilter"><option value="">Alle Fahrzeuge</option><option value="ready">Einsatzklar</option><option value="limited">Bedingt einsetzbar oder Prüfung offen</option><option value="blocked">Gesperrt oder in der Werkstatt</option></select></label></div>
     <div class="tablewrap"><table>
       <thead><tr><th>Name</th><th>Typ</th><th>Status</th><th>Nächster TÜV-Termin</th><th>Tachostand</th><th>Aktion</th></tr></thead>
       <tbody id="vehicleRows"></tbody>
@@ -278,7 +282,7 @@ th{color:#47566a;background:#f1f4f8;text-align:left}
 <form id="directoryForm"><label>Name der Werkstatt<input id="directoryName" maxlength="120" required></label>
 <label>Art der Werkstatt<input id="directoryKind" list="directoryKinds" maxlength="100" required><datalist id="directoryKinds"><option>Kfz-Werkstatt</option><option>Aufbauhersteller</option><option>Funktechnik</option></datalist></label>
 <p id="directoryError" role="alert"></p><div class="toolbar"><button id="directorySubmit">Werkstatt speichern</button><button class="secondary" type="button" data-visit-close>Abbrechen</button></div></form></dialog>
-<dialog id="visitDialog" aria-labelledby="visitHeading"><h2 id="visitHeading">Werkstatttermin planen</h2>
+<dialog id="visitDetails" aria-labelledby="visitDetailTitle"><h2 id="visitDetailTitle"></h2><p class="defect-text" id="visitDetailText"></p><form method="dialog"><button class="secondary">Schließen</button></form></dialog><dialog id="visitDialog" aria-labelledby="visitHeading"><h2 id="visitHeading">Werkstatttermin planen</h2>
 <form id="visitForm"><label>Fahrzeug<select id="visitVehicle" required></select></label>
 <label>Werkstatt<select id="visitDirectory" required></select></label><button class="link" id="visitAddWorkshop" type="button">Neue Werkstatt anlegen</button>
 <div class="grid"><label>Abgabe<input id="visitStart" type="date" required></label>
@@ -299,7 +303,7 @@ th{color:#47566a;background:#f1f4f8;text-align:left}
 <label>Foto (optional)<input type="file" id="newDefectPhoto" accept="image/*"></label>
 <p id="newDefectMessage" class="feedback" role="status"></p><div class="row"><button id="newDefectSave">Mangel speichern</button><button type="button" id="newDefectCancel" class="secondary">Abbrechen</button></div></form></dialog><dialog id="defectDialog"><div class="row"><h2 id="defectHeading">Mangel</h2><button type="button" class="secondary" onclick="this.closest('dialog').close()">Schließen</button></div>
 <p class="defect-text" id="defectInfo"></p><p id="defectWorkshopState"></p><p><a id="defectPhoto" target="_blank" rel="noopener">Foto ansehen</a></p>
-<form id="defectReview"><label>Kurzbeschreibung für das öffentliche Meldeformular<input id="publicDefectTitle" maxlength="120" placeholder="z. B. Schiebetür lässt sich von außen schwer öffnen"><small>Nur den Defekt beschreiben. Ohne Eintrag erscheint eine allgemeine Bezeichnung mit Meldedatum.</small></label><label>Bearbeitungsstand<select id="defectProgress"><option>Neu</option><option>Bekannt</option><option>In Prüfung</option><option>Behoben</option></select></label>
+<form id="defectReview"><label>Einsatzfähigkeit laut Verwaltung<select id="reviewedAssessment"><option value="">Noch nicht beurteilt</option><option value="Ja">Einsatzbereit</option><option value="Bedingt">Bedingt einsetzbar</option><option value="Nein">Nicht einsetzbar</option><option value="Unsicher">Weitere Prüfung nötig</option></select><small>„Nicht einsetzbar“ sperrt das Fahrzeug für Zuteilungen.</small></label><label>Kurzbeschreibung für das öffentliche Meldeformular<input id="publicDefectTitle" maxlength="120" placeholder="z. B. Schiebetür lässt sich von außen schwer öffnen"><small>Nur den Defekt beschreiben. Ohne Eintrag erscheint eine allgemeine Bezeichnung mit Meldedatum.</small></label><label>Bearbeitungsstand<select id="defectProgress"><option>Neu</option><option>Bekannt</option><option>In Prüfung</option><option>Behoben</option></select></label>
 <label>Werkstattbedarf<select id="workshopRequired"><option value="undecided">Bedarf ungeklärt</option><option value="required">Werkstatt erforderlich</option><option value="waived">Kein Termin nötig</option></select></label>
 <label class="block-toggle"><input type="checkbox" id="defectBlock">Fahrzeug wegen dieses Mangels für Zuteilungen sperren</label>
 <p id="defectReleaseHint" hidden>Mit dem Speichern endet die Sperre durch diesen Mangel.</p>
@@ -321,6 +325,15 @@ function show(p){for(const id of ['dashboard','calendar','fleet','defects','werk
   const target=location.hash.slice(1);
   show(['calendar','fleet','defects','werkstatt','mail','settings'].includes(target)?target:'dashboard');
 }
+document.addEventListener('click',event=>{
+  if (event.defaultPrevented || busy || event.target.closest('button,a,input,select,textarea,label,summary,form') || window.getSelection()?.toString()) return;
+  const tile=event.target.closest('[data-tile]');
+  if (!tile) return;
+  const target=tile.querySelector(tile.dataset.tile);
+  if (!target || target.disabled) return;
+  if (target.matches('input,select')) target.focus();
+  else target.click();
+});
 window.addEventListener('hashchange',routeAdmin);
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.page});$('stats').addEventListener('click', event => {
   const fleetButton=event.target.closest('[data-fleet]');
@@ -447,7 +460,7 @@ function requestStatusLabel(r) {
   return `${badge(r.status,statusTone(r.status))}${r.cancelledInGoogle?'<small>Im Google-Kalender gelöscht</small>':''}${r.syncState==='pending'?'<small style="color:#b63046">Kalenderabgleich ausstehend</small>':r.syncState==='synced'?'<small>Mit Google synchronisiert</small>':''}${overlaps(r).length&&r.status!=='Abgelehnt'?'<small style="color:#b63046">Belegungskonflikt</small>':''}`;
 }
 function singleRequest(r) {
-  return `<tr><td>${listVehicle(r)}${r.quantity>1?'<small>Position '+r.position+' von '+r.quantity+'</small>':''}<small>${esc(r.purpose)}</small>${r.reference ? '<small>Anfrage '+esc(r.reference)+'</small>' : ''}</td><td>${requestPeriod(r).allDay ? bookingPeriodLabel(requestPeriod(r),calendarTime) : fmt(requestPeriod(r).start)+'<small>bis '+fmt(requestPeriod(r).end)+'</small>'}</td><td>${esc(r.name)}<small>${esc(r.location)}</small></td><td>${requestStatusLabel(r)}</td><td><button class="link" data-id="${esc(r.id)}">Prüfen</button></td></tr>`;
+  return `<tr data-tile="button[data-id]"><td>${listVehicle(r)}${r.quantity>1?'<small>Position '+r.position+' von '+r.quantity+'</small>':''}<small>${esc(r.purpose)}</small>${r.reference ? '<small>Anfrage '+esc(r.reference)+'</small>' : ''}</td><td>${requestPeriod(r).allDay ? bookingPeriodLabel(requestPeriod(r),calendarTime) : fmt(requestPeriod(r).start)+'<small>bis '+fmt(requestPeriod(r).end)+'</small>'}</td><td>${esc(r.name)}<small>${esc(r.location)}</small></td><td>${requestStatusLabel(r)}</td><td><button class="link" data-id="${esc(r.id)}">Prüfen</button></td></tr>`;
 }
 function groupRequest(group) {
   const row=group[0],key=row.requestGroup,dates=groupDates(group);
@@ -455,14 +468,14 @@ function groupRequest(group) {
   const counts=new Map();
   for (const r of group) counts.set(r.status,(counts.get(r.status)||0)+1);
   const status=[...counts].map(([label,n])=>n+' '+esc(label.toLowerCase())).join(' · ');
-  const summary=`<tr><td><b>Sammelanfrage</b><small>${esc(row.purpose)}</small><small>${esc(row.reference)}</small></td>
+  const summary=`<tr data-tile="button[data-group]"><td><b>Sammelanfrage</b><small>${esc(row.purpose)}</small><small>${esc(row.reference)}</small></td>
     <td>${dates.length} ${dates.length===1?'Termin':'Termine'} · ${group.length} Fahrzeugpositionen<small>Ab ${fmt(dates[0].start)}</small></td>
     <td>${esc(row.name)}</td><td>${status}</td><td><button type="button" class="link" data-group="${esc(key)}" aria-expanded="${expanded}">${expanded?'Termine ausblenden':'Termine anzeigen'}</button><button type="button" class="link" data-delete-group="${esc(key)}">Sammelanfrage löschen</button></td></tr>`;
   if (!expanded) return summary;
   const sections=dates.map(({start,end,rows})=>`<section class="group-date"><h3>${rows.every(r=>requestPeriod(r).allDay)?bookingPeriodLabel({...requestPeriod(rows[0]),start,end},calendarTime):fmt(start)+' bis '+fmt(end)}</h3>
     ${[...rows].sort((a,b)=>String(a.requestedType||a.vehicle).localeCompare(String(b.requestedType||b.vehicle)) || (a.position||1)-(b.position||1)).map(r=>{
       const concrete=r.status==='Offen' && !openType(r);
-      return `<div class="group-vehicle"><div>${listVehicle(r)}${concrete?'<small data-suggestion="'+esc(r.id)+'">'+esc(listSuggestions.get(r.id)||'Verfügbarkeit wird geprüft …')+'</small>':''}
+      return `<div class="group-vehicle" data-tile="button[data-id]"><div>${listVehicle(r)}${concrete?'<small data-suggestion="'+esc(r.id)+'">'+esc(listSuggestions.get(r.id)||'Verfügbarkeit wird geprüft …')+'</small>':''}
         ${r.quantity>1?'<small>Position '+r.position+' von '+r.quantity+'</small>':''}</div><div>${requestStatusLabel(r)}${r.proposal?'<small>Änderung zur Prüfung</small>':''}</div>
         <button type="button" class="link" data-id="${esc(r.id)}">Prüfen</button></div>`;
     }).join('')}</section>`).join('');
@@ -805,7 +818,7 @@ function vehicleReadiness(vehicle,now) {
   const inWorkshop=visits.some(v=>v.vehicle_id===vehicle.id && (v.status==='In der Werkstatt' ||
     (v.status==='Geplant' && v.start<=now && (!v.finish || now<v.finish))));
   if (vehicle.defectBlocked || vehicle.workshop || inWorkshop) return 'blocked';
-  if (defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r) && ['Bedingt','Nein','Unsicher'].includes(r.assessment))) return 'limited';
+  if (defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r) && ['Bedingt','Nein','Unsicher'].includes(r.reviewedAssessment || r.assessment))) return 'limited';
   return 'ready';
 }
 $('fleetFilter').onchange=renderFleet;
@@ -815,7 +828,7 @@ function renderFleet() {
     const readiness=vehicleReadiness(vehicle,now);
     const inspection = vehicle.inspectionDate?.split('-').reverse().join('.') || 'Offen';
     return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.type)}</td><td>${fleetStatusBadges(vehicle,readiness)}</td><td>${esc(inspection)}</td><td>${vehicle.type==='Anhänger'?'–':vehicle.odometer==null?'Noch nicht erfasst':vehicle.odometer.toLocaleString('de-DE')+' km'}</td>
-      <td><button class="link" data-vehicle-id="${esc(vehicle.id)}">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
+      <td><button class="link" data-vehicle-id="${esc(vehicle.id)}">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> ${defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r))?'<button class="link" data-readiness data-vehicle-id="'+esc(vehicle.id)+'">Einsatzfähigkeit bearbeiten</button>':''} <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
   }).join('') || '<tr><td colspan="6">Keine passenden Fahrzeuge.</td></tr>';
 }
 
@@ -841,9 +854,21 @@ function editVehicle(vehicle) {
 
 $('vehicleRows').addEventListener('click', async event => {
   const button = event.target.closest('button[data-vehicle-id]');
+  const appointment=event.target.closest('button[data-fleet-visit]');
+  if (appointment) {
+    const visit=visits.find(v=>v.id===appointment.dataset.fleetVisit);
+    if (visit?.status==='Geplant') openVisit(visit);
+    else if (visit) {location.hash='werkstatt';requestAnimationFrame(()=>$('workshopList').querySelector('[data-id="'+CSS.escape(visit.id)+'"]')?.focus())}
+    return;
+  }
   if (!button) return;
   const vehicle = vehicles.find(row => row.id === button.dataset.vehicleId);
   if (!vehicle) return;
+  if (button.hasAttribute('data-readiness')) {
+    const reports=defects.filter(r=>r.vehicleId===vehicle.id && openDefectReport(r));
+    if (reports.length===1) {openDefect(reports[0].id);$('reviewedAssessment').focus();return}
+    if (reports.length) {location.hash='defects';$('defectVehicle').value=vehicle.id;$('defectStatus').value='offen';renderDefects();return}
+  }
   if (button.hasAttribute('data-history')) {location.hash='defects';$('defectVehicle').value=vehicle.id;$('defectStatus').value='alle';renderDefects();return}
   if (button.hasAttribute('data-delete')) {
     if (!confirm('„'+vehicle.name+'“ aus der Fahrzeugauswahl löschen? Bestehende Anfragen und Reservierungen bleiben erhalten.')) return;

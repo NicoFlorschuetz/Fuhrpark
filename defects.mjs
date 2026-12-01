@@ -92,7 +92,7 @@ async function addDefectObservation(db,input) {
 }
 
 async function defectList(db) {
-  const {results}=await db.prepare(`SELECT id,vehicle_id AS vehicleId,callsign,description,assessment,contact,
+  const {results}=await db.prepare(`SELECT id,vehicle_id AS vehicleId,callsign,description,assessment,reviewed_assessment AS reviewedAssessment,contact,
     public_title AS publicTitle,photo_key IS NOT NULL AS hasPhoto,created_at AS createdAt,status,blocked,workshop_required AS workshopRequired,history,version FROM vehicle_defects ORDER BY created_at DESC`).all();
   return results.map(r=>({...r,workshopDecision:r.workshopRequired===1?'required':r.workshopRequired===-1?'waived':'undecided',workshopRequired:r.workshopRequired===1,history:JSON.parse(r.history)}));
 }
@@ -101,17 +101,19 @@ async function reviewDefect(db,input) {
   const {id,version,status}=input;
   const note=defectText(input.note ?? '',1500);
   if (!['Neu','Bekannt','In Prüfung','Behoben'].includes(status) || typeof input.blocked!=='boolean') throw Error('Bitte die Bearbeitung prüfen.');
-  const blocked=status!=='Behoben' && input.blocked;
-  const old=await db.prepare('SELECT status,blocked,version,workshop_required,public_title FROM vehicle_defects WHERE id=?').bind(id).first();
+  const old=await db.prepare('SELECT status,blocked,version,workshop_required,public_title,reviewed_assessment FROM vehicle_defects WHERE id=?').bind(id).first();
   if (!old || old.version!==version || old.status==='Wird gelöscht') throw Error('Die Meldung hat sich geändert. Bitte die Ansicht aktualisieren.');
+  const reviewed=input.reviewedAssessment===undefined?old.reviewed_assessment:input.reviewedAssessment;
+  if (reviewed!==null && !['Ja','Bedingt','Nein','Unsicher'].includes(reviewed)) throw Error('Bitte die Einsatzfähigkeit prüfen.');
+  const blocked=status!=='Behoben' && (input.blocked || reviewed==='Nein');
   if (status==='Behoben' && old.status!==status && !note) throw Error('Bitte dokumentiere kurz, wie der Mangel behoben wurde.');
   if (old.blocked && !blocked && status!=='Behoben') throw Error('Bitte zuerst die Behebung dokumentieren, bevor du diese Sperre aufhebst.');
   const required=status==='Behoben'?0:readWorkshopDecision(input,old.workshop_required);
   const publicTitle=input.publicTitle===undefined?old.public_title:defectText(input.publicTitle,120);
-  if (publicTitle===old.public_title && old.workshop_required===required && old.status===status && Boolean(old.blocked)===blocked && !note) throw Error('Bitte einen Vermerk oder eine Änderung eintragen.');
-  const entry={at:Date.now(),status,blocked,note};
-  const result=await db.prepare(`UPDATE vehicle_defects SET status=?,blocked=?,workshop_required=?,public_title=?,history=json_insert(history,'$[#]',json(?)),version=version+1
-    WHERE id=? AND version=? AND status<>'Wird gelöscht'`).bind(status,Number(blocked),required,publicTitle,JSON.stringify(entry),id,version).run();
+  if (reviewed===old.reviewed_assessment && publicTitle===old.public_title && old.workshop_required===required && old.status===status && Boolean(old.blocked)===blocked && !note) throw Error('Bitte einen Vermerk oder eine Änderung eintragen.');
+  const entry={at:Date.now(),status,blocked,note,...(reviewed!==old.reviewed_assessment?{reviewedAssessment:reviewed}:{})};
+  const result=await db.prepare(`UPDATE vehicle_defects SET status=?,blocked=?,workshop_required=?,public_title=?,reviewed_assessment=?,history=json_insert(history,'$[#]',json(?)),version=version+1
+    WHERE id=? AND version=? AND status<>'Wird gelöscht'`).bind(status,Number(blocked),required,publicTitle,reviewed,JSON.stringify(entry),id,version).run();
   if (!result.meta.changes) throw Error('Die Meldung wurde gerade geändert. Bitte erneut öffnen.');
 }
 

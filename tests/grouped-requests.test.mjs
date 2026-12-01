@@ -28,7 +28,7 @@ test('A group expands into dates with independent vehicle checks and decisions',
   };
   vm.runInContext('data=rows;call=lookup;render()',ctx);
   const view=doc.getElementById('requests');
-  assert.equal((view.innerHTML.match(/<tr>/g)||[]).length,2);
+  assert.equal((view.innerHTML.match(/<tr\b/g)||[]).length,2);
   assert.equal(doc.getElementById('count').textContent,'2 offen');
   assert.match(view.innerHTML,/2 Termine · 4 Fahrzeugpositionen/);
   await vm.runInContext('loadListSuggestions(data,listSuggestions)',ctx);
