@@ -48,13 +48,20 @@ $('directoryForm').onsubmit=async e=>{
 const visitOpen=v=>v.status==='Geplant' || v.status==='In der Werkstatt';
 const openDefectReport=r=>r.status!=='Behoben' && r.status!=='Wird gelöscht';
 const visitForReport=id=>visits.find(v=>visitOpen(v) && v.defects.some(d=>d.id===id));
+function lastWorkshopDay(v) {
+  if (!v.finish) return '';
+  const day=v.finish.slice(0,10);
+  return v.all_day?new Date(Date.parse(day+'T00:00:00Z')-86400000).toISOString().slice(0,10):day;
+}
+const plannedStart=v=>v.all_day?v.start.slice(0,10):v.start;
+const plannedFinish=v=>v.all_day?lastWorkshopDay(v):v.finish;
 function missingWorkshopVisit(r) {
   return openDefectReport(r) && r.workshopDecision!=='waived' && !visitForReport(r.id);
 }
 function reportWorkshopLabel(r) {
   if (!openDefectReport(r)) return '';
   const visit=visitForReport(r.id);
-  if (visit) return visit.status==='In der Werkstatt'?'In der Werkstatt · '+visit.shop:'Werkstatttermin am '+calendarTime(visit.start);
+  if (visit) return visit.status==='In der Werkstatt'?'In der Werkstatt · '+visit.shop:'Werkstatttermin am '+calendarTime(plannedStart(visit));
   if (r.workshopDecision==='waived') return 'Kein Werkstatttermin nötig';
   return 'Werkstatttermin fehlt'+(r.workshopRequired?'':' · Bedarf ungeklärt');
 }
@@ -62,8 +69,8 @@ function workshopFleetStatus(vehicle) {
   const relevant=visits.filter(v=>v.vehicle_id===vehicle.id && visitOpen(v)).sort((a,b)=>a.start.localeCompare(b.start));
   const current=relevant.find(v=>v.status==='In der Werkstatt');
   const manual=vehicle.defectBlocked?'Mängelsperre':vehicle.workshop?'Werkstatt':'Einsatzbereit';
-  if (current) return 'In der Werkstatt · '+current.shop+' · '+(current.finish?'voraussichtlich bis '+calendarTime(current.finish):'Rückgabe offen');
-  return manual+(relevant.length?' · Werkstatt geplant ab '+calendarTime(relevant[0].start):'');
+  if (current) return 'In der Werkstatt · '+current.shop+' · '+(current.finish?'voraussichtlich bis '+calendarTime(plannedFinish(current)):'Rückgabe offen');
+  return manual+(relevant.length?' · Werkstatt geplant ab '+calendarTime(plannedStart(relevant[0])):'');
 }
 function workshopButton(action,id,label) {
   return '<button type="button" class="secondary" data-work-action="'+action+'" data-id="'+esc(id)+'">'+label+'</button>';
@@ -86,9 +93,9 @@ function renderWorkshop() {
   const tasks=$('workshopTasks');
   const open=new Set(Array.from(tasks.querySelectorAll('details[open]'),el=>el.dataset.taskGroup));
   tasks.innerHTML=[
-    workshopTaskGroup('due','Rückgabe überfällig',due.map(v=>workshopTaskRow(v.callsign,v.shop+' · Rückgabe war am '+calendarTime(v.finish)+' vorgesehen',workshopButton('return',v.id,'Rücknahme erfassen'))),open),
+    workshopTaskGroup('due','Rückgabe überfällig',due.map(v=>workshopTaskRow(v.callsign,v.shop+' · Rückgabe war am '+calendarTime(plannedFinish(v))+' vorgesehen',workshopButton('return',v.id,'Rücknahme erfassen'))),open),
     workshopTaskGroup('missing','Werkstatttermin fehlt',missing.map(r=>workshopTaskRow(r.callsign,(r.workshopRequired?'':'Bedarf ungeklärt · ')+r.description,workshopButton('review',r.id,'Mangel prüfen')+workshopButton('plan',r.id,'Termin planen'))),open),
-    workshopTaskGroup('inside','In der Werkstatt',inside.map(v=>workshopTaskRow(v.callsign,v.shop+' · '+(v.finish?'Rückgabe geplant für '+calendarTime(v.finish):'Rückgabe offen'))),open)
+    workshopTaskGroup('inside','In der Werkstatt',inside.map(v=>workshopTaskRow(v.callsign,v.shop+' · '+(v.finish?'Rückgabe geplant für '+calendarTime(plannedFinish(v)):'Rückgabe offen'))),open)
   ].join('') || '<p>Keine offenen Werkstattaufgaben.</p>';
   $('planVisit').disabled=!vehicles.length;
   function card(v) {
@@ -97,7 +104,7 @@ function renderWorkshop() {
     if (v.status==='In der Werkstatt') buttons.push(workshopButton('return',v.id,'Fahrzeug zurücknehmen'));
     if (v.synced!==v.version) buttons.push(workshopButton('sync',v.id,'Kalenderabgleich wiederholen'));
     const repairs=v.defects.map(d=>'<li>'+esc(d.description)+(d.note?' · '+(d.fixed===true?'Behoben · ':d.fixed===false?'Weiter offen · ':'')+esc(d.note):'')+'</li>').join('');
-    return '<article class="card defect-entry"><div class="row"><h3>'+esc(v.callsign)+'</h3><strong>'+esc(v.status)+'</strong></div><p>'+esc(v.shop)+' · '+esc(v.kind)+'</p><p>Abgabe '+esc(calendarTime(v.dropped || v.start))+' · '+(v.returned?'Zurück seit '+esc(calendarTime(v.returned)):v.finish?'Geplante Rückgabe '+esc(calendarTime(v.finish)):'Rückgabe offen')+'</p>'+
+    return '<article class="card defect-entry"><div class="row"><h3>'+esc(v.callsign)+'</h3><strong>'+esc(v.status)+'</strong></div><p>'+esc(v.shop)+' · '+esc(v.kind)+'</p><p>Abgabe '+esc(calendarTime(v.dropped || plannedStart(v)))+' · '+(v.returned?'Zurück seit '+esc(calendarTime(v.returned)):v.finish?'Geplante Rückgabe '+esc(calendarTime(plannedFinish(v))):'Rückgabe offen')+'</p>'+
       (repairs?'<ul>'+repairs+'</ul>':'')+(v.synced!==v.version?'<p role="status">Google-Kalenderabgleich ausstehend. '+esc(v.sync_error)+'</p>':'')+'<div class="toolbar">'+buttons.join('')+'</div></article>';
   }
   $('workshopList').innerHTML=visits.filter(visitOpen).sort((a,b)=>a.start.localeCompare(b.start)).map(card).join('') || '<p>Keine offenen Werkstatttermine.</p>';
@@ -108,7 +115,7 @@ function renderWorkshop() {
 function visitFields() {
   const w=directory.get($('visitDirectory').value);
   return {...visitDraft,vehicleId:$('visitVehicle').value,shop:w?.name || '',kind:w?.kind || '',
-    start:$('visitStart').value,finish:$('visitFinish').value,defectIds:[...$('visitDefects').querySelectorAll('input:checked')].map(i=>i.value)};
+    start:$('visitStart').value,finish:$('visitOpenEnd').checked?'':$('visitFinish').value,defectIds:[...$('visitDefects').querySelectorAll('input:checked')].map(i=>i.value)};
 }
 function populateVisitDefects(selected) {
   const reports=defects.filter(r=>r.vehicleId===$('visitVehicle').value && openDefectReport(r) && (!visitForReport(r.id) || visitForReport(r.id).id===visitDraft.id));
@@ -141,14 +148,29 @@ function openVisit(v=null,r=null) {
   select.value=v?.vehicle_id || r?.vehicleId || '';
   select.disabled=Boolean(v);
   fillWorkshopSelect(v?workshopKey(v.shop,v.kind):'');
-  $('visitStart').value=v?.start || '';$('visitFinish').value=v?.finish || '';
+  $('visitStart').value=v?.start.slice(0,10) || '';
+  $('visitFinish').value=v?lastWorkshopDay(v):'';
+  $('visitFinish').min=$('visitStart').value;
+  $('visitOpenEnd').checked=Boolean(v && !v.finish);
+  $('visitFinish').disabled=$('visitOpenEnd').checked;
   $('visitHeading').textContent=v?'Werkstatttermin bearbeiten':'Werkstatttermin planen';
   $('visitError').textContent='';
   populateVisitDefects(v?v.defects.map(d=>d.id):r?[r.id]:[]);
   $('visitDialog').showModal();void previewVisit();
 }
 $('visitVehicle').onchange=()=>{populateVisitDefects([]);void previewVisit()};
-$('visitStart').onchange=$('visitFinish').onchange=previewVisit;
+$('visitStart').onchange=()=>{
+  const first=$('visitStart').value;
+  $('visitFinish').min=first;
+  if (!$('visitFinish').value || $('visitFinish').value<first) $('visitFinish').value=first;
+  void previewVisit();
+};
+$('visitOpenEnd').onchange=()=>{
+  $('visitFinish').disabled=$('visitOpenEnd').checked;
+  if (!$('visitFinish').value) $('visitFinish').value=$('visitStart').value;
+  void previewVisit();
+};
+$('visitFinish').onchange=previewVisit;
 $('planVisit').onclick=()=>openVisit();
 $('visitFromDefect').onclick=()=>{
   const report=defects.find(r=>r.id===editingDefect.id),v=visitForReport(report.id);

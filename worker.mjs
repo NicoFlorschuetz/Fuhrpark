@@ -165,10 +165,8 @@ async function suggestions(db,input) {
   const options=inventory.map(vehicle=>{
     const local=occupied.results.find(item=>item.vehicle===vehicle.id);
     const event=matchingGoogleEvent(events,{vehicle:vehicle.name,vehicleId:vehicle.id,eventKey:row.eventKey});
-    const {id,name,odometer,initialOdometer}=vehicle;
-    const distance=odometer!=null && initialOdometer!=null?odometer-initialOdometer:null;
-    return {id,name,odometer,distance,reason:local?conflictLabel(local):event?'Google-Kalendertermin · '+(event.summary || 'Ohne Titel'):''};
-  }).sort((a,b)=>(a.distance ?? Infinity)-(b.distance ?? Infinity) || a.name.localeCompare(b.name,'de'));
+    return {id:vehicle.id,name:vehicle.name,reason:local?conflictLabel(local):event?'Google-Kalendertermin · '+(event.summary || 'Ohne Titel'):''};
+  }).sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true}));
   const byId=new Map(inventory.map(v=>[v.id,v]));
   return options.filter(v=>!type || byId.get(v.id).type===type).map(item=>{
     const asset=byId.get(item.id);
@@ -682,10 +680,10 @@ export default {async fetch(request,env,ctx) {
     const input=JSON.parse(raw);
     if (observe) return await addDefectObservation(db,input);
     if (report) return await reportDefect(env,input);
-    if (path==='/api/workshop/check') return json(await workshopCheck(db,input));
+    if (path==='/api/workshop/check') return json(await workshopCheck(db,wholeDayVisit(input)));
     if (path==='/api/workshop/register') {await registerWorkshop(db,input);return await state()}
     if (path==='/api/workshop/save') {
-      const result=await saveWorkshop(db,input);
+      const result=await saveWorkshop(db,wholeDayVisit(input));
       if (result) return json({review:result});
       return await state();
     }

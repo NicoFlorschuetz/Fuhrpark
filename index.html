@@ -141,7 +141,7 @@ dialog::backdrop{background:#0b293a88}
           <option value="">Bitte auswählen</option><option>KTW</option><option>RTW</option>
           <option>MTW</option><option>ELW</option><option>GW</option><option>Kommandowagen</option><option>Anhänger</option>
         </select></label>
-        <label id="mileageField">Tachostand (km)<input name="odometer" type="number" step="1" min="0" max="99999999" placeholder="Noch nicht erfasst"><small id="mileageHint">Der erste Eintrag ist der Startwert für den Kilometervergleich.</small></label>
+        <label id="mileageField">Tachostand (km)<input name="odometer" type="number" step="1" min="0" max="99999999" placeholder="Noch nicht erfasst"></label>
         <fieldset id="towConfig" hidden><legend>Passende Zugfahrzeuge</legend><div id="towChecks"></div></fieldset>
         <label>Fahrzeugstatus <select name="workshop"><option value="0">Einsatzbereit</option><option value="1">Werkstatt</option></select></label>
         <label>Nächster TÜV-Termin <input name="inspectionDate" type="date"></label>
@@ -210,8 +210,8 @@ dialog::backdrop{background:#0b293a88}
 <dialog id="visitDialog" aria-labelledby="visitHeading"><h2 id="visitHeading">Werkstatttermin planen</h2>
 <form id="visitForm"><label>Fahrzeug<select id="visitVehicle" required></select></label>
 <label>Werkstatt<select id="visitDirectory" required></select></label><button class="link" id="visitAddWorkshop" type="button">Neue Werkstatt anlegen</button>
-<div class="grid"><label>Geplante Abgabe<input id="visitStart" type="datetime-local" required></label>
-<label>Geplante Rückgabe (leer bei offener Rückgabe)<input id="visitFinish" type="datetime-local"></label></div>
+<div class="grid"><label>Erster Werkstatttag<input id="visitStart" type="date" required></label>
+<label>Letzter Werkstatttag (einschließlich)<input id="visitFinish" type="date" required></label></div><label class="block-toggle"><input type="checkbox" id="visitOpenEnd">Rückgabetag noch offen</label>
 <fieldset><legend>Mängel für diesen Besuch</legend><div id="visitDefects"></div></fieldset>
 <div class="notice" id="visitCheck" role="status" hidden></div>
 <label id="visitAckLabel" hidden><input type="checkbox" id="visitAck" style="width:auto"> Termin mit diesen Hinweisen eintragen</label>
@@ -256,10 +256,6 @@ function fields(where,r){
   $(where).innerHTML=`<label>Fahrzeug<select name="vehicleId" disabled><option value="">Verfügbarkeit wird geprüft …</option></select></label><label>Anlass<input name="purpose" required maxlength="150" placeholder="z. B. Sanitätsdienst" value="${esc(r.purpose||'')}"></label><label>Beginn<input name="start" type="datetime-local" required value="${esc(r.start)}"></label><label>Ende<input name="end" type="datetime-local" required value="${esc(r.end)}"></label><label>Name<input name="name" required maxlength="100" value="${esc(r.name||'')}"></label><label class="full">Einsatzort<input name="location" maxlength="200" value="${esc(r.location||'')}"></label><label class="full">Hinweise<textarea name="notes" rows="3" maxlength="2000">${esc(r.notes||'')}</textarea></label><label class="full">Interner Vermerk / Ablehnungsgrund<textarea name="admin" rows="2">${esc(r.admin||'')}</textarea></label>`}
 let listSuggestions = new Map();
 
-function optionLabel(v) {
-  if (v.towOptions || v.odometer===undefined) return v.name;
-  return v.name+' · '+(v.odometer==null?'Tachostand fehlt':v.odometer.toLocaleString('de-DE')+' km ('+(v.distance ?? 0).toLocaleString('de-DE')+' km seit Ersterfassung)');
-}
 function openType(row) {
   return row.status === 'Offen' && (row.proposal?.requestedType || row.requestedType);
 }
@@ -323,7 +319,7 @@ async function loadListSuggestions(rows,results) {
               proposed.push({id:match.id,start,end});
               const tow=match.towOptions?.find(t=>unused(t.id));
               if (tow) proposed.push({id:tow.id,start,end});
-              label=typed?'Vorschlag: '+optionLabel(match)+(tow?' + '+optionLabel(tow):''):'Im Zeitraum verfügbar';
+              label=typed?'Vorschlag: '+match.name+(tow?' + '+tow.name:''):'Im Zeitraum verfügbar';
             } else if (free.length) label='Kein weiteres Fahrzeug für diese Sammelanfrage frei';
             else label=typed==='Anhänger'?'Kein freies Gespann für diesen Zeitraum':typed?'Kein Fahrzeug dieses Typs frei':'Im Zeitraum nicht verfügbar';
           } catch {label='Verfügbarkeit konnte nicht geprüft werden'}
@@ -569,13 +565,13 @@ function refreshHold() {
     const selected=free.some(v=>v.id===input.vehicleId)?input.vehicleId:'';
     session.selectedId=selected;
     resetSelect(free.length?'Fahrzeug wählen':'Kein Fahrzeug im Zeitraum frei');
-    for (const vehicle of free) select.add(new Option(optionLabel(vehicle),vehicle.id));
+    for (const vehicle of free) select.add(new Option(vehicle.name,vehicle.id));
     const towChoices=free.find(v=>v.id===selected)?.towOptions;
     const tow=form.towVehicleId;
     $('towSelection').hidden=!towChoices;
     tow.disabled=!towChoices;
     tow.replaceChildren(new Option('Zugfahrzeug wählen',''));
-    for (const v of towChoices || []) tow.add(new Option(optionLabel(v),v.id));
+    for (const v of towChoices || []) tow.add(new Option(v.name,v.id));
     session.towId=towChoices?.some(v=>v.id===session.towId)?session.towId:(towChoices?.length===1?towChoices[0].id:'');
     tow.value=session.towId;
     select.value=selected;
@@ -605,7 +601,7 @@ function showSuggestions(items,input) {
   if (!free.length) list.append('Für diesen Zeitraum ist kein passendes Fahrzeug frei.');
   for (const v of free) {
     const button=document.createElement('button');
-    button.type='button';button.className='secondary';button.textContent=optionLabel(v);
+    button.type='button';button.className='secondary';button.textContent=v.name;
     button.setAttribute('aria-pressed',String(v.id===input.vehicleId));
     button.onclick=()=>{editSession.selectedId=v.id;dialogError('');refreshHold()};
     list.append(button);
@@ -733,7 +729,6 @@ function editVehicle(vehicle) {
   vehicleForm.elements.workshop.value=String(vehicle?.workshop ?? 0);
   vehicleForm.elements.inspectionDate.value = vehicle?.inspectionDate || '';
   vehicleForm.elements.odometer.value=vehicle?.odometer ?? '';
-  $('mileageHint').textContent=vehicle?.initialOdometer!=null?'Startwert: '+vehicle.initialOdometer.toLocaleString('de-DE')+' km. Bei Bedarf den aktuellen Tachostand eintragen.':'Der erste Eintrag ist der Startwert für den Kilometervergleich.';
   vehicleExtras(vehicle);
   $('saveVehicle').textContent = vehicle ? 'Änderungen speichern' : 'Fahrzeug anlegen';
   $('cancelVehicleEdit').classList.toggle('hidden', !vehicle);
@@ -892,8 +887,8 @@ async function loadCalendar() {
         ...(row.google || {}),
         source: row.google ? 'Freigegeben · Google Kalender' : 'Freigegeben · Fuhrpark'
       })),
-      ...visits.filter(v=>v.status!=='Abgesagt').map(v=>({title:v.callsign+' · '+v.shop,start:v.dropped || v.start,
-        end:v.returned || (v.status==='In der Werkstatt' || !v.finish?nextMonth.toISOString().slice(0,10)+'T00:00':v.finish),
+      ...visits.filter(v=>v.status!=='Abgesagt').map(v=>({title:v.callsign+' · '+v.shop,start:v.all_day?(v.dropped || v.start).slice(0,10):v.dropped || v.start,
+        end:v.all_day?(v.returned?nextDay(v.returned.slice(0,10)):v.status==='In der Werkstatt' || !v.finish?nextMonth.toISOString().slice(0,10):v.finish.slice(0,10)):v.returned || (v.status==='In der Werkstatt' || !v.finish?nextMonth.toISOString().slice(0,10)+'T00:00':v.finish),
         source:'Werkstatt · '+v.status,location:v.kind,openEnd:!v.returned && (!v.finish || v.status==='In der Werkstatt')})),
       ...result.events.map(event => ({...event,source:'Google Kalender'}))
     ].map(event=>({...event,localStart:localStamp(event.start),localEnd:localStamp(event.end)}))

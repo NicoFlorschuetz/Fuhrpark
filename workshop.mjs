@@ -1,4 +1,4 @@
-const visitOverlaps="status IN ('Geplant','In der Werkstatt') AND coalesce(dropped,start)<? AND (status='In der Werkstatt' OR finish IS NULL OR finish>?)";
+const visitOverlaps="status IN ('Geplant','In der Werkstatt') AND (CASE WHEN all_day=1 AND dropped IS NOT NULL THEN substr(dropped,1,10)||'T00:00' ELSE coalesce(dropped,start) END)<? AND (status='In der Werkstatt' OR finish IS NULL OR finish>?)";
 const noVisitInPeriod='NOT EXISTS(SELECT 1 FROM workshop_visits WHERE vehicle_id=vehicles.id AND '+visitOverlaps+')';
 const berlinMinute=date=>berlin.format(date).replace(' ','T');
 
@@ -12,6 +12,26 @@ async function registerWorkshop(db,input) {
   const name=clean(input.name,120),kind=clean(input.kind,100);
   await db.prepare(`INSERT INTO workshop_directory(name_key,kind_key,name,kind) VALUES(?,?,?,?)
     ON CONFLICT(name_key,kind_key) DO NOTHING`).bind(name.toLocaleLowerCase('de-DE'),kind.toLocaleLowerCase('de-DE'),name,kind).run();
+}
+
+function shiftVisitDay(day,offset) {
+  const d=new Date(day+'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate()+offset);
+  return d.toISOString().slice(0,10);
+}
+// Form dates are inclusive. Persist a half-open local interval for all availability checks.
+function wholeDayVisit(input) {
+  function day(value) {
+    if (typeof value!=='string') throw Error('Bitte ein gültiges Datum wählen.');
+    if (value.includes('T')) instant(value);
+    const date=value.slice(0,10);
+    if ((!value.includes('T') && value!==date) || !validDate(date) || date>'9998-12-31') throw Error('Bitte ein gültiges Datum wählen.');
+    return date;
+  }
+  const first=day(input.start);
+  const last=input.finish?day(input.finish):null;
+  if (last && last<first) throw Error('Der letzte Werkstatttag liegt vor der Abgabe.');
+  return {...input,start:first+'T00:00',finish:last?shiftVisitDay(last,1)+'T00:00':null};
 }
 
 function visitPeriod(input) {
@@ -94,10 +114,10 @@ async function saveWorkshop(db,input) {
       WHERE w.id!=? AND w.status IN ('Geplant','In der Werkstatt') AND json_extract(j.value,'$.id') IN (SELECT value FROM json_each(?)))`;
   const guards=[input.vehicleId,selected,input.vehicleId,input.id,JSON.stringify(ids)];
   const args=[shop,kind,input.start,input.finish || null,selected];
-  const saved=old?await db.prepare(`UPDATE workshop_visits SET shop=?,kind=?,start=?,finish=?,defects=?,version=version+1,sync_error=''
+  const saved=old?await db.prepare(`UPDATE workshop_visits SET all_day=1,shop=?,kind=?,start=?,finish=?,defects=?,version=version+1,sync_error=''
     WHERE id=? AND version=? AND status='Geplant' AND sync_until<=? AND ${guard}`).bind(...args,input.id,input.version,Date.now(),...guards).run():
-    await db.prepare(`INSERT INTO workshop_visits(shop,kind,start,finish,defects,id,vehicle_id,callsign,status)
-      SELECT ?,?,?,?,?,?,?,?,'Geplant' WHERE ${guard}`).bind(...args,input.id,input.vehicleId,vehicle.name,...guards).run();
+    await db.prepare(`INSERT INTO workshop_visits(shop,kind,start,finish,defects,id,vehicle_id,callsign,status,all_day)
+      SELECT ?,?,?,?,?,?,?,?,'Geplant',1 WHERE ${guard}`).bind(...args,input.id,input.vehicleId,vehicle.name,...guards).run();
   if (!saved.meta.changes) throw Error('Termin oder Mängelzuordnung inzwischen geändert. Bitte neu öffnen.');
   await syncWorkshop(db,input.id);
 }
@@ -164,16 +184,24 @@ async function syncWorkshop(db,id) {
     if (v.status==='Abgesagt') {
       try {await eventAPI(token,path,'DELETE')} catch(e){if (![404,410].includes(e.status)) throw e}
     } else {
-      const start=instant(v.dropped || v.start);
       const open=v.status==='In der Werkstatt' || (!v.finish && !v.returned);
-      const nextDay=new Date(Date.parse((v.dropped || v.start).slice(0,10)+'T00:00:00Z')+86400000).toISOString().slice(0,10);
-      let end=open?nextDay+(v.dropped || v.start).slice(10):v.returned || v.finish;
-      let endUtc;
-      try {endUtc=instant(end)} catch(e){if(!open) throw e;endUtc=new Date(Date.parse(start)+86400000).toISOString()}
-      if (endUtc<=start) endUtc=new Date(Date.parse(start)+60000).toISOString();
+      const first=(v.dropped || v.start);
+      const firstDay=first.slice(0,10);
+      let range;
+      if (v.all_day) {
+        const endDay=open?shiftVisitDay(firstDay,1):v.returned?shiftVisitDay(v.returned.slice(0,10),1):v.finish.slice(0,10);
+        range={start:{date:firstDay},end:{date:endDay}};
+      } else {
+        const start=instant(first);
+        const end=open?shiftVisitDay(firstDay,1)+first.slice(10):v.returned || v.finish;
+        let endUtc;
+        try {endUtc=instant(end)} catch(e){if(!open) throw e;endUtc=new Date(Date.parse(start)+86400000).toISOString()}
+        if (endUtc<=start) endUtc=new Date(Date.parse(start)+60000).toISOString();
+        range={start:{dateTime:start,timeZone:'Europe/Berlin'},end:{dateTime:endUtc,timeZone:'Europe/Berlin'}};
+      }
       const event={summary:v.callsign+' · Werkstatt '+v.shop,location:v.shop,
-        description:v.kind+' · '+v.status+(v.finish?' · Geplante Rückgabe '+periodLabel(v.finish):' · Rückgabe offen'),
-        start:{dateTime:start,timeZone:'Europe/Berlin'},end:{dateTime:endUtc,timeZone:'Europe/Berlin'},
+        description:v.kind+' · '+v.status+(v.finish?' · Geplante Rückgabe '+periodLabel(v.all_day?shiftVisitDay(v.finish.slice(0,10),-1):v.finish):' · Rückgabe offen'),
+        ...range,
         extendedProperties:{private:{fuhrparkWorkshop:id,vehicleId:v.vehicle_id,vehicle:v.callsign}}};
       if (open) event.recurrence=['RRULE:FREQ=DAILY'];
       try {await eventAPI(token,path,'PUT',event)} catch(e) {
