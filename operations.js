@@ -50,12 +50,12 @@ function taskQueue(){
   const groups=[[],[],[]],now=boardNow();
   for(const rows of requestGroups(openRequests())){
     const r=rows[0],change=rows.some(x=>x.proposal);
-    groups[0].push({action:'group',id:r.requestGroup || r.id,when:(r.proposal || r).start,
+    groups[0].push({action:'group',id:r.requestGroup || r.id,when:(r.proposal || r).start,revision:rows.length+'-'+rows.reduce((sum,row)=>sum+(row.version || 0),0),
       label:change?'Änderung prüfen':rows.length>1?'Sammelanfrage prüfen':(r.requestedType || r.vehicle)+'-Anfrage prüfen',
       detail:r.purpose+' · '+calendarTime((r.proposal || r).start)+(rows.length>1?' · '+rows.length+' Positionen':'')});
   }
   for(const d of defects.filter(d=>openDefectReport(d) && inType(d.vehicleId))){
-    const task={id:d.id,detail:d.callsign+' · '+d.description,when:''};
+    const task={id:d.id,revision:String(d.version),detail:d.callsign+' · '+d.description,when:''};
     if(!d.reviewedAssessment && d.assessment!=='Ja')groups[0].push({...task,action:'defect',label:'Einsatzfähigkeit beurteilen'});
     if(missingWorkshopVisit(d)){
       if(d.workshopRequired)groups[1].push({...task,action:'plan',label:'Werkstatttermin vereinbaren'});
@@ -63,7 +63,7 @@ function taskQueue(){
     }
   }
   for(const w of visits.filter(w=>inType(w.vehicle_id) && visitOpen(w))){
-    const task={id:w.id,detail:w.callsign+' · '+visitText(w),when:w.start};
+    const task={id:w.id,revision:String(w.version),detail:w.callsign+' · '+visitText(w),when:w.start};
     if(w.status==='In der Werkstatt'){
       const due=w.finish && w.finish<=now;
       groups[due?0:2].push({...task,action:'return',label:due?'Rücknahme bestätigen':'Rückmeldung der Werkstatt'});
@@ -73,9 +73,44 @@ function taskQueue(){
   groups.forEach(items=>items.sort((a,b)=>a.when.localeCompare(b.when) || a.detail.localeCompare(b.detail,'de')));
   return groups;
 }
+let taskChecks=new Map();
+const savingChecks=new Set();
+let completedExpanded=false;
+function taskKey(t){return [t.id,t.action,t.label].join('/')}
+function isChecked(t){return taskChecks.get(taskKey(t))===t.revision}
 function taskRow(t){
-  return '<button class="task-row" type="button" data-op="'+t.action+'" data-key="'+esc(t.id)+'"><strong>'+esc(t.label)+'</strong><span>'+esc(t.detail)+'</span></button>';
+  const key=taskKey(t), checked=isChecked(t);
+  return '<div class="check-row"><label class="check-control"><input type="checkbox" data-task-check="'+esc(key)+'" data-revision="'+esc(t.revision)+'" aria-label="'+esc(t.label+' · '+t.detail)+'"'+(checked?' checked':'')+(savingChecks.has(key)?' disabled':'')+'></label>'+
+    '<button class="task-row" type="button" data-op="'+t.action+'" data-key="'+esc(t.id)+'"><strong>'+esc(t.label)+'</strong><span>'+esc(t.detail)+'</span></button></div>';
 }
+function renderChecklist(){
+  const groups=taskQueue(),all=groups.flat();
+  const checked=all.filter(isChecked),open=groups.map(g=>g.filter(t=>!isChecked(t)));
+  $('phoneCount').textContent=open[0].length;
+  $('taskProgress').textContent=all.length?checked.length+' von '+all.length+' abgehakt':'Keine Aufgaben in dieser Auswahl.';
+  $('taskPreview').innerHTML=open.flat().slice(0,3).map(taskRow).join('') || '<p>Keine offenen Aufgaben.</p>';
+  const sections=open.map((items,i)=>items.length?'<details class="card task-group" data-group-index="'+i+'"'+(collapsedTasks.has(i)?'':' open')+'><summary>'+taskNames[i]+' ('+items.length+')</summary>'+items.map(taskRow).join('')+'</details>':'');
+  if(checked.length)sections.push('<details class="card task-group completed-tasks"'+(completedExpanded?' open':'')+'><summary>Abgehakt ('+checked.length+')</summary>'+checked.map(taskRow).join('')+'</details>');
+  $('taskGroups').innerHTML=sections.join('');
+}
+document.addEventListener('change',async event=>{
+  const box=event.target.closest('[data-task-check]');if(!box)return;
+  const {taskCheck:key,revision}=box.dataset,checked=box.checked;
+  if(savingChecks.has(key))return;
+  savingChecks.add(key);
+  for(const item of document.querySelectorAll('[data-task-check]'))if(item.dataset.taskCheck===key)item.disabled=true;
+  const container=box.closest('#taskGroups,#taskPreview');
+  try{
+    await call('/api/task-check',{key,revision,checked});
+    if(checked)taskChecks.set(key,revision);else taskChecks.delete(key);
+    $('checkNotice').textContent=checked?'Aufgabe abgehakt.':'Aufgabe wieder offen.';
+  }catch(e){$('checkNotice').textContent='Checkliste konnte nicht gespeichert werden. '+e.message}
+  finally{
+    savingChecks.delete(key);renderChecklist();
+    const next=[...container.querySelectorAll('details[open] input,input')].find(el=>el.offsetWidth && !el.disabled);
+    (next || container.querySelector('summary') || $('taskProgress')).focus({preventScroll:true});
+  }
+});
 function renderOperations(){
   const types=[...new Set(vehicles.map(v=>v.type))].sort((a,b)=>a.localeCompare(b,'de'));
   if(!types.includes(boardType))boardType='';
@@ -83,14 +118,12 @@ function renderOperations(){
   renderBoard();
   const record=vehicleById($('recordDialog').dataset.vehicle);
   if(record && $('recordDialog').open)showRecord(record);
-  const groups=taskQueue();
-  $('phoneCount').textContent=groups[0].length;
-  $('taskPreview').innerHTML=groups.flat().slice(0,3).map(taskRow).join('') || '<p>Keine offenen Aufgaben.</p>';
-  $('taskGroups').innerHTML=groups.map((items,i)=>'<details class="card task-group" data-group-index="'+i+'"'+(collapsedTasks.has(i)?'':' open')+'><summary>'+taskNames[i]+' ('+items.length+')</summary>'+(items.map(taskRow).join('') || '<p>Keine offenen Aufgaben.</p>')+'</details>').join('');
+  renderChecklist();
   if(location.hash==='#woche')loadWeek();
 }
 $('taskGroups').addEventListener('toggle',event=>{
   const el=event.target;
+  if(el.matches('.completed-tasks') && el.isConnected)completedExpanded=el.open;
   if(!el.matches('details[data-group-index]') || !el.isConnected)return;
   if(el.open)collapsedTasks.delete(Number(el.dataset.groupIndex));else collapsedTasks.add(Number(el.dataset.groupIndex));
 },true);
@@ -170,9 +203,7 @@ function weekEvents(){
       allDay:g?g.start.length===10:r.allDay,assets:requestAssets(r).map(v=>v.id)};
   });
   for(const w of visits.filter(w=>w.status!=='Abgesagt')){
-    let start=w.dropped || w.start,end=w.returned || (w.status==='In der Werkstatt'?null:w.finish);
-    if(w.all_day){start=start.slice(0,10);end=end?(w.returned?nextDay(end.slice(0,10)):end.slice(0,10)):null}
-    list.push({assets:[w.vehicle_id],start,end,title:w.shop,kind:'Werkstatt',tone:'working',allDay:!!w.all_day,action:visitOpen(w)?'visit':'record',id:visitOpen(w)?w.id:w.vehicle_id});
+    list.push({assets:[w.vehicle_id],...w.calendarRange,title:w.shop,kind:'Werkstatt',tone:'working',allDay:!!w.all_day,action:visitOpen(w)?'visit':'record',id:visitOpen(w)?w.id:w.vehicle_id});
   }
   for(const g of weekData?.events || [])list.push({assets:g.assetIds || [],start:g.start,end:g.end,title:g.title,kind:'Google Kalender',tone:'muted',allDay:g.start.length===10});
   return list;
@@ -182,7 +213,7 @@ function wallMinute(value){
   return Date.parse(stamp+'Z')/60000;
 }
 function weekRange(event){
-  if(!event.end)return calendarTime(event.start)+' · Ende offen';
+  if(event.openEnd)return calendarTime(event.start)+' · Rückgabe offen';
   if(event.allDay)return bookingPeriodLabel({allDay:true,start:event.start,end:event.end},calendarTime);
   return calendarTime(event.start)+' – '+calendarTime(event.end);
 }
@@ -191,6 +222,12 @@ function segment(start,end,begin){
   if(right<=left)return null;
   return 'left:'+(100*left/length)+'%;width:'+(100*(right-left)/length)+'%';
 }
+let agendaDay='';
+$('weekDayView').onclick=event=>{
+  const btn=event.target.closest('[data-agenda-day]');if(!btn)return;
+  agendaDay=btn.dataset.agendaDay;drawWeek();
+  $('weekDayView').querySelector('[aria-pressed=true]').focus({preventScroll:true});
+};
 function drawWeek(){
   const start=weekOf+'T00:00',end=moveBookingDay(weekOf,7)+'T00:00',begin=wallMinute(start);
   $('weekDate').value=weekOf;
@@ -200,17 +237,41 @@ function drawWeek(){
   const matching=new Set(chosen?requestedVehicles(chosen).map(v=>v.id):[]);
   $('weekSelection').innerHTML=chosen?'<div class="selected-period"><div><strong>Angefragter Zeitraum · '+esc(chosen.purpose)+'</strong><p>'+esc(intervalLabel(selected))+'</p></div>'+actionButton('edit',chosen.id,'Anfrage prüfen','secondary')+actionButton('clear-week','','Markierung aufheben','link')+'</div>':'';
   const display=weekEvents().map(x=>({...x,bar:segment(x.start,x.end,begin)})).filter(x=>x.bar).sort((a,b)=>wallMinute(a.start)-wallMinute(b.start));
-  const days=Array.from({length:7},(_,i)=>new Date(moveBookingDay(weekOf,i)+'T12:00:00Z').toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',timeZone:'UTC'}));
-  const rows=viewVehicles().map(v=>{
-    const events=display.filter(e=>e.assets.includes(v.id));
-    const mark=selected && matching.has(v.id)?segment(selected.start,selected.end,begin):null;
-    const tracks=events.map(e=>{
-      const text=e.kind+' · '+e.title+' · '+weekRange(e);
-      return '<div class="week-track"><span class="time-bar" data-tone="'+e.tone+'" style="'+e.bar+'"></span></div><div class="bar-label">'+(e.action?actionButton(e.action,e.id,text,'link'):esc(text))+'</div>';
+  const days=Array.from({length:7},(_,i)=>moveBookingDay(weekOf,i));
+  const dayName=(d,part)=>new Date(d+'T12:00Z').toLocaleDateString('de-DE',{...part,timeZone:'UTC'});
+  const header=days.map(d=>'<span'+(d===todayKey()?' class="current-day"':'')+'>'+dayName(d,{weekday:'short'})+'<small>'+d.slice(8)+'.'+d.slice(5,7)+'.</small></span>').join('');
+  const vehiclesShown=viewVehicles();
+  function eventElement(e,body,style=''){
+    const label=e.kind+' · '+e.title+' · '+weekRange(e),attrs=' class="week-item" data-tone="'+e.tone+'" title="'+esc(label)+'" aria-label="'+esc(label)+'" style="'+style+'"';
+    return e.action?'<button type="button" data-op="'+e.action+'" data-key="'+esc(e.id)+'"'+attrs+'>'+body+'</button>':'<span'+attrs+' tabindex="0">'+body+'</span>';
+  }
+  const shortTime=e=>{
+    if(e.openEnd)return 'Rückgabe offen';
+    if(e.allDay)return 'Ganztägig';
+    const a=localStamp(e.start),b=localStamp(e.end);
+    return a.slice(11,16)+(a.slice(0,10)===b.slice(0,10)?'–'+b.slice(11,16):'');
+  };
+  const rows=vehiclesShown.map(v=>{
+    const ends=[];
+    const spans=display.filter(e=>e.assets.includes(v.id)).map(e=>{
+      const left=Math.max(0,wallMinute(e.start)-begin),right=Math.min(10080,wallMinute(e.end)-begin);
+      const first=Math.floor(left/1440),last=Math.ceil(right/1440);
+      let lane=ends.findIndex(x=>x<=first);if(lane===-1)lane=ends.length;ends[lane]=last;
+      return eventElement(e,'<b>'+esc(shortTime(e))+'</b><span>'+esc(e.title || e.kind)+'</span>','grid-column:'+(first+1)+'/'+(last+1)+';grid-row:'+(lane+1));
     }).join('');
-    return '<div class="week-row"><div class="week-vehicle">'+actionButton('record',v.id,v.name,'asset-name')+'<small>'+esc(v.type)+'</small></div><div class="week-lanes">'+(mark?'<div class="marked-range" style="'+mark+'" title="Angefragter Zeitraum"></div>':'')+(tracks || '<span class="week-empty">Keine Einträge</span>')+'</div></div>';
+    const mark=selected && matching.has(v.id)?segment(selected.start,selected.end,begin):null;
+    return '<div class="week-row"><div class="week-vehicle">'+actionButton('record',v.id,v.name,'asset-name')+'<small>'+esc(v.type)+'</small></div><div class="week-lanes">'+(mark?'<div class="marked-range" style="'+mark+'" title="Angefragter Zeitraum"></div>':'')+spans+'</div></div>';
   }).join('');
-  $('weekGrid').innerHTML='<div class="week-inner"><div class="week-row week-head"><strong>Fahrzeug</strong><div>'+days.map(d=>'<span>'+esc(d)+'</span>').join('')+'</div></div>'+rows+'</div>';
+  $('weekGrid').innerHTML='<div class="week-inner"><div class="week-row week-head"><strong>Fahrzeug</strong><div>'+header+'</div></div>'+rows+'</div>';
+  if(!days.includes(agendaDay))agendaDay=days.includes(todayKey())?todayKey():weekOf;
+  const agenda=vehiclesShown.map(v=>{
+    const events=display.filter(e=>e.assets.includes(v.id) && localStamp(e.start)<nextDay(agendaDay)+'T00:00:00' && localStamp(e.end)>agendaDay+'T00:00:00');
+    const matches=selected && matching.has(v.id) && selected.start<nextDay(agendaDay)+'T00:00' && selected.end>agendaDay+'T00:00';
+    if(!events.length && !matches)return '';
+    return '<section>'+actionButton('record',v.id,v.name,'asset-name')+(matches?'<p class="agenda-mark">Angefragter Zeitraum</p>':'')+events.map(e=>eventElement(e,'<strong>'+esc(e.title)+'</strong><span>'+esc(e.kind+' · '+weekRange(e))+'</span>')).join('')+'</section>';
+  }).join('');
+  $('weekDayView').innerHTML='<div class="agenda-days">'+days.map(d=>'<button type="button" data-agenda-day="'+d+'" aria-pressed="'+(agendaDay===d)+'">'+dayName(d,{weekday:'short'})+'<small>'+d.slice(8)+'.</small></button>').join('')+'</div><h3>'+esc(dayName(agendaDay,{weekday:'long',day:'numeric',month:'long'}))+'</h3>'+(agenda || '<p>Keine Einträge für diesen Tag.</p>');
+
   const other=display.filter(e=>!e.assets.length);
   $('weekOther').innerHTML=other.length?'<details><summary>Ohne Fahrzeugzuordnung ('+other.length+')</summary><ul>'+other.map(e=>'<li>'+esc(e.title+' · '+weekRange(e))+'</li>').join('')+'</ul></details>':'';
   const relevant=pending.filter(r=>{const p=r.proposal || r;return p.start<end && p.end>start});

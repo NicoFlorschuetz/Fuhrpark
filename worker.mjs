@@ -635,7 +635,8 @@ export default {async fetch(request,env,ctx) {
       const pending=await setting(db,'oauthMigration');
       const migration=pending?{id:pending.id,calendarReady:!!pending.tokens,mailReady:!!pending.mailTokens}:null;
       const directory=(await db.prepare('SELECT name,kind FROM workshop_directory ORDER BY name,kind').all()).results;
-      return json({directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
+      const checkmarks=(await db.prepare('SELECT task_key,revision FROM task_checkmarks').all()).results;
+      return json({checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
     if (request.method==='GET' && path==='/api/defect-occupancy') return json(await defectOccupancy(db));
@@ -681,6 +682,13 @@ export default {async fetch(request,env,ctx) {
     const input=JSON.parse(raw);
     if (observe) return await addDefectObservation(db,input);
     if (report) return await reportDefect(env,input);
+    if(path==='/api/task-check') {
+      const {key,revision,checked}=input;
+      if(typeof key!=='string' || key.length>256 || !key || typeof revision!=='string' || revision.length>160 || typeof checked!=='boolean') throw Error('Ungültiger Checklistenpunkt.');
+      if(checked) await db.prepare('INSERT INTO task_checkmarks(task_key,revision) VALUES(?,?) ON CONFLICT(task_key) DO UPDATE SET revision=excluded.revision').bind(key,revision).run();
+      else await db.prepare('DELETE FROM task_checkmarks WHERE task_key=? AND revision=?').bind(key,revision).run();
+      return json({checked});
+    }
     if (path==='/api/workshop/check') return json(await workshopCheck(db,workshopInput(input)));
     if (path==='/api/workshop/register') {await registerWorkshop(db,input);return await state()}
     if (path==='/api/workshop/save') {
@@ -725,7 +733,7 @@ export default {async fetch(request,env,ctx) {
       if (!result.meta.changes) throw Error('Anfrage nicht gefunden.');
       return json({path:'/status#edit.'+key});
     }
-    if(path==='/api/calendar/reconcile') {const result=await reconcileDeletedEvents(db,input.cursor);if (result.changed) await flush();return json(result)}
+    if(path==='/api/calendar/reconcile') {if(!input.cursor) await repairWorkshopCalendar(db);const result=await reconcileDeletedEvents(db,input.cursor);if (result.changed) await flush();return json(result)}
     if(path==='/api/vehicle-suggestions') return json(await suggestions(db,input));
     if(path==='/api/edit-hold') return json(await editHold(db,input));
     if(path==='/api/config') {

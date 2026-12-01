@@ -189,11 +189,11 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 
     <div class="card" id="requestList" data-tile="#search"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" aria-label="Fahrzeuganfragen durchsuchen" placeholder="Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" aria-label="Anfragestatus" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div>
 </section>
-<section id="aufgaben" class="hidden"><h1>Aufgaben</h1><div id="taskGroups"></div></section>
+<section id="aufgaben" class="hidden"><h1>Aufgaben</h1><p id="taskProgress" tabindex="-1"></p><p id="checkNotice" role="status"></p><div id="taskGroups"></div></section>
 <section id="woche" class="hidden"><div class="dashboard-title"><h1>Wochenplan</h1><a href="#calendar">Monatskalender öffnen</a></div>
 <div class="toolbar"><button type="button" class="secondary" id="weekPrev">Vorwoche</button><label>Woche wählen<input type="date" id="weekDate"></label><button type="button" class="secondary" id="weekNext">Folgewoche</button><button type="button" class="secondary" id="weekToday">Diese Woche</button></div>
 <h2 id="weekTitle"></h2><p id="weekNotice" role="status"></p><div id="weekSelection"></div>
-<div class="week-layout"><div><div id="weekGrid" tabindex="0" aria-label="Belegungen nach Fahrzeug und Wochentag"></div><div id="weekOther"></div></div><section class="card"><h2>Offene Anfragen der Woche</h2><div id="weekRequests"></div></section></div>
+<div class="week-key"><span class="book">Buchung</span><span class="shop">Werkstatt</span><span class="external">Google Kalender</span></div><div class="week-layout"><div><div id="weekGrid" tabindex="0" aria-label="Belegungen nach Fahrzeug und Wochentag"></div><div id="weekDayView"></div><div id="weekOther"></div></div><section class="card"><h2>Offene Anfragen der Woche</h2><div id="weekRequests"></div></section></div>
 </section><section id="calendar" class="hidden">
   <div class="dashboard-title"><h1>Kalenderübersicht</h1><a href="#woche">Wochenplan öffnen</a></div>
   <div class="card">
@@ -538,7 +538,7 @@ async function call(path,body){const res=await fetch(path,{method:body===undefin
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
   listSuggestions=new Map();
-  visits=state.visits || [];loadWorkshopDirectory(state.directory || [],visits);defects=state.defects || [];renderWorkshop();render();renderFleet();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();
+  taskChecks=new Map((state.checkmarks || []).map(x=>[x.task_key,x.revision]));visits=state.visits || [];loadWorkshopDirectory(state.directory || [],visits);defects=state.defects || [];renderWorkshop();render();renderFleet();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();
   void loadListSuggestions(data,listSuggestions);
   const pending=state.migration;
   $('clientMigration').hidden=!pending;
@@ -1012,7 +1012,7 @@ function drawMonth() {
   const entries=onDay(selectedDay);
   $('events').innerHTML=entries.map(event=>`<article class="event" data-tone="${event.tone || ''}">
     <small>${esc(event.source)}</small><br><b>${esc(event.title)}</b>
-    <p>${esc(event.openEnd?calendarTime(event.start)+' · bis zur Rücknahme':calendarRange(event.start,event.end))}</p>
+    <p>${esc(event.openEnd?calendarTime(event.start)+' · Rückgabe offen':calendarRange(event.start,event.end))}</p>
     ${event.location?`<small>${esc(event.location)}</small>`:''}
     </article>`).join('') || '<p>Keine Termine an diesem Tag.</p>';
 }
@@ -1045,17 +1045,14 @@ async function loadCalendar() {
   try {
     const result = await call('/api/calendar?month='+encodeURIComponent(calendarMonth.value));
     if (load !== calendarLoad) return;
-    const nextMonth=new Date(calendarMonth.value+'-01T00:00:00Z');
-    nextMonth.setUTCMonth(nextMonth.getUTCMonth()+1);
     monthEntries = [
       ...result.reservations.map(row => ({
         ...row,
         ...(row.google || {}),
         source: row.google ? 'Freigegeben · Google Kalender' : 'Freigegeben · Fuhrpark'
       })),
-      ...visits.filter(v=>v.status!=='Abgesagt').map(v=>({title:v.callsign+' · '+v.shop,start:v.all_day?(v.dropped || v.start).slice(0,10):v.dropped || v.start,
-        end:v.all_day?(v.returned?nextDay(v.returned.slice(0,10)):v.status==='In der Werkstatt' || !v.finish?nextMonth.toISOString().slice(0,10):v.finish.slice(0,10)):v.returned || (v.status==='In der Werkstatt' || !v.finish?nextMonth.toISOString().slice(0,10)+'T00:00':v.finish),
-        source:'Werkstatt · '+v.status,tone:statusTone(v.status),location:v.kind,openEnd:!v.returned && (!v.finish || v.status==='In der Werkstatt')})),
+      ...visits.filter(v=>v.status!=='Abgesagt').map(v=>({title:v.callsign+' · '+v.shop,...v.calendarRange,
+        source:'Werkstatt · '+v.status+(v.calendarRange.openEnd?' · Rückgabe offen':''),tone:statusTone(v.status),location:v.kind})),
       ...result.events.map(event => ({...event,source:'Google Kalender'}))
     ].map(event=>({...event,localStart:localStamp(event.start),localEnd:localStamp(event.end)}))
       .sort((a,b)=>a.localStart.localeCompare(b.localStart));

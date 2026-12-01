@@ -46,3 +46,30 @@ body:has(#aufgaben:not(.hidden)) dialog[open],#recordDialog[open]{margin:0 0 0 a
 }
 
 .asset-card .next-section{border-top:1px solid var(--line);padding-top:.6rem;margin-top:.7rem}.global-heading{margin:1.75rem 0 .75rem}
+.check-row{display:flex;align-items:center;gap:.45rem;border-bottom:1px solid var(--line);min-width:0}
+.check-row:last-child{border-bottom:0}
+.check-control{display:grid;place-items:center;flex:0 0 2.5rem;min-height:2.75rem;margin:0;cursor:pointer}
+.check-control input{width:1.2rem;height:1.2rem;padding:0;margin:0;accent-color:var(--accent);cursor:pointer}
+.check-row .task-row{border:0;min-width:0}
+.completed-tasks strong{text-decoration:line-through;color:var(--muted)}
+#checkNotice:empty,#weekNotice:empty{display:none}
+.week-key{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem 1.1rem;margin:.75rem 0;color:var(--muted);font-size:.875rem}
+.week-key span:before{content:'';display:inline-block;width:.72rem;height:.72rem;border-radius:.2rem;margin-inline-end:.4rem;background:var(--key)}
+.week-key .book{--key:#3978a7}.week-key .shop{--key:#805aa4}.week-key .external{--key:#738991}
+.week-layout{grid-template-columns:1fr}
+.week-inner{min-width:0}.week-row{grid-template-columns:minmax(8rem,14%) minmax(0,1fr)}
+.week-head>div>span{padding:.45rem .15rem}.week-head small{display:block;color:var(--muted);font-weight:500}
+.week-head .current-day{background:#dce8f4;box-shadow:inset 0 -3px var(--accent)}
+.week-lanes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-content:center;row-gap:.22rem;background-color:#fff;background-image:repeating-linear-gradient(to right,#dce3eb 0 1px,transparent 1px calc(100% / 7)),linear-gradient(to right,transparent 71.4286%,#f6f8fa 71.4286%)}
+.week-item{position:relative;display:grid;align-content:center;min-width:0;margin:0 .18rem;padding:.24rem .4rem;text-align:left;background:var(--tone-paper);border:0;border-left:3px solid var(--tone-edge);border-radius:.32rem;color:var(--tone-ink);line-height:1.23}
+.week-item b,.week-item span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.week-item b{font-size:.8rem}.week-item span{font-size:.9rem}
+#weekDayView{display:none}
+@media(max-width:760px){
+ #weekGrid{display:none}#weekDayView{display:block;border:1px solid var(--line);background:white;border-radius:.75rem;padding:.75rem}
+ .agenda-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.15rem}
+ .agenda-days button{padding:.45rem .1rem;color:var(--muted);background:#f0f3f6;font-size:.88rem}
+ .agenda-days small{display:block}.agenda-days [aria-pressed=true]{color:white;background:var(--strong)}
+ #weekDayView h3{margin:1rem 0 .45rem}#weekDayView section{padding:.4rem 0;border-top:1px solid var(--line)}
+ #weekDayView .week-item{width:100%;margin:.3rem 0;padding:.5rem}.week-item span{white-space:normal}
+ .agenda-mark{background:#fff2cf;padding:.35rem}
+}

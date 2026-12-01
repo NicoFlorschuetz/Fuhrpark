@@ -4,7 +4,7 @@ const berlinMinute=date=>berlin.format(date).replace(' ','T');
 
 async function workshopVisits(db) {
   const {results}=await db.prepare('SELECT * FROM workshop_visits ORDER BY start DESC').all();
-  return results.map(v=>({...v,defects:JSON.parse(v.defects)}));
+  return results.map(v=>({...v,calendarRange:workshopCalendarRange(v),defects:JSON.parse(v.defects)}));
 }
 
 async function registerWorkshop(db,input) {
@@ -19,6 +19,28 @@ function shiftVisitDay(day,offset) {
   d.setUTCDate(d.getUTCDate()+offset);
   return d.toISOString().slice(0,10);
 }
+// Calendar visibility is separate from the open-ended availability hold.
+function workshopCalendarRange(v) {
+  const first=v.dropped || v.start, day=first.slice(0,10);
+  const openEnd=!v.returned && !v.finish;
+  const start=v.all_day ? day : first;
+  let end;
+  if (openEnd) end=shiftVisitDay(day,3)+(v.all_day?'':'T00:00');
+  else if (v.all_day) end=v.returned?shiftVisitDay(v.returned.slice(0,10),1):v.finish.slice(0,10);
+  else end=v.returned || v.finish;
+  // A late drop-off can already be past the planned return.
+  if(end<=start) end=v.all_day?shiftVisitDay(day,1):new Date(Date.parse(instant(start))+60000).toISOString();
+  return {start,end,openEnd};
+}
+
+async function repairWorkshopCalendar(db) {
+  const now=Date.now();
+  const due=await db.prepare(`UPDATE workshop_visits SET calendar_repair_after=? WHERE id IN
+    (SELECT id FROM workshop_visits WHERE calendar_repair_after<=? AND sync_until<=? ORDER BY calendar_repair_after,id LIMIT 3)
+    RETURNING id`).bind(now+600000,now,now).all();
+  for(const visit of due.results) await syncWorkshop(db,visit.id);
+}
+
 // Form dates are inclusive. Persist a half-open local interval for all availability checks.
 function workshopInput(input) {
   if (input.allDay===false) return input;
@@ -185,32 +207,20 @@ async function syncWorkshop(db,id) {
     if (v.status==='Abgesagt') {
       try {await eventAPI(token,path,'DELETE')} catch(e){if (![404,410].includes(e.status)) throw e}
     } else {
-      const open=v.status==='In der Werkstatt' || (!v.finish && !v.returned);
-      const first=(v.dropped || v.start);
-      const firstDay=first.slice(0,10);
-      let range;
-      if (v.all_day) {
-        const endDay=open?shiftVisitDay(firstDay,1):v.returned?shiftVisitDay(v.returned.slice(0,10),1):v.finish.slice(0,10);
-        range={start:{date:firstDay},end:{date:endDay}};
-      } else {
-        const start=instant(first);
-        const end=open?shiftVisitDay(firstDay,1)+first.slice(10):v.returned || v.finish;
-        let endUtc;
-        try {endUtc=instant(end)} catch(e){if(!open) throw e;endUtc=new Date(Date.parse(start)+86400000).toISOString()}
-        if (endUtc<=start) endUtc=new Date(Date.parse(start)+60000).toISOString();
-        range={start:{dateTime:start,timeZone:'Europe/Berlin'},end:{dateTime:endUtc,timeZone:'Europe/Berlin'}};
-      }
+      const shown=workshopCalendarRange(v);
+      const time=value=>value.endsWith('Z')?value:instant(value);
+      const range=v.all_day?{start:{date:shown.start},end:{date:shown.end}}:
+        {start:{dateTime:time(shown.start),timeZone:'Europe/Berlin'},end:{dateTime:time(shown.end),timeZone:'Europe/Berlin'}};
       const event={summary:v.callsign+' · Werkstatt '+v.shop,location:v.shop,
         description:v.kind+' · '+v.status+(v.finish?' · Geplante Rückgabe '+periodLabel(v.all_day?shiftVisitDay(v.finish.slice(0,10),-1):v.finish):' · Rückgabe offen'),
         ...range,
         extendedProperties:{private:{fuhrparkWorkshop:id,vehicleId:v.vehicle_id,vehicle:v.callsign}}};
-      if (open) event.recurrence=['RRULE:FREQ=DAILY'];
       try {await eventAPI(token,path,'PUT',event)} catch(e) {
         if (e.status!==404) throw e;
         try {await eventAPI(token,'','POST',{...event,id:key})} catch(insert){if(insert.status!==409) throw insert;await eventAPI(token,path,'PUT',event)}
       }
     }
   } catch(e) {error=e.message}
-  await db.prepare('UPDATE workshop_visits SET synced=?,sync_until=0,sync_error=? WHERE id=? AND version=? AND sync_until=?')
-    .bind(error?v.synced:v.version,error,v.id,v.version,now+90000).run();
+  await db.prepare('UPDATE workshop_visits SET synced=?,sync_until=0,sync_error=?,calendar_repair_after=CASE WHEN length(?)=0 THEN NULL ELSE calendar_repair_after END WHERE id=? AND version=? AND sync_until=?')
+    .bind(error?v.synced:v.version,error,error,v.id,v.version,now+90000).run();
 }
