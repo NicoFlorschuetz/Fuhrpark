@@ -69,19 +69,23 @@ function reportWorkshopTone(report) {
   const visit=visitForReport(report.id);
   return visit?statusTone(visit.status):report.workshopDecision==='waived'?'muted':'pending';
 }
-function fleetTone(vehicle) {
-  if (vehicle.defectBlocked) return 'error';
-  if (vehicle.workshop || visits.some(v=>v.vehicle_id===vehicle.id && v.status==='In der Werkstatt')) return 'working';
-  return visits.some(v=>v.vehicle_id===vehicle.id && v.status==='Geplant')?'planned':'success';
-}
-function workshopFleetStatus(vehicle,now) {
-  const relevant=visits.filter(v=>v.vehicle_id===vehicle.id && visitOpen(v)).sort((a,b)=>a.start.localeCompare(b.start));
-  const current=relevant.find(v=>v.status==='In der Werkstatt');
-  const activePlan=relevant.find(v=>v.status==='Geplant' && v.start<=now && (!v.finish || v.finish>now));
-  if (activePlan && !vehicle.defectBlocked && !current) return 'Werkstattzeitraum · '+activePlan.shop;
-  const manual=vehicle.defectBlocked?'Mängelsperre':vehicle.workshop?'Werkstatt':'Einsatzbereit';
-  if (current) return (vehicle.defectBlocked?'Mängelsperre · ':'')+'In der Werkstatt · '+current.shop+' · '+(current.finish?'voraussichtlich bis '+calendarTime(plannedFinish(current)):'Rückgabe offen');
-  return manual+(relevant.length?' · Werkstatt geplant ab '+calendarTime(plannedStart(relevant[0])):'');
+function fleetStatusBadges(vehicle,readiness) {
+  const appointments=visits.filter(v=>v.vehicle_id===vehicle.id && visitOpen(v))
+    .sort((a,b)=>a.start.localeCompare(b.start));
+  const labels=[];
+  if (vehicle.defectBlocked) labels.push(badge('Mängelsperre','error'));
+  if (vehicle.workshop && !appointments.some(v=>v.status==='In der Werkstatt')) labels.push(badge('Werkstatt','working'));
+  if (readiness==='limited') labels.push(badge('Einsatzfähigkeit prüfen','pending'));
+  if (readiness==='ready') labels.push(badge('Einsatzbereit','success'));
+  for (const visit of appointments) {
+    if (visit.status==='Geplant') {
+      labels.push(badge('Werkstatt geplant · '+calendarTime(plannedStart(visit))+' · '+visit.shop,'planned'));
+    } else {
+      const finish=visit.finish?'Rückgabe geplant für '+calendarTime(plannedFinish(visit)):'Rückgabe offen';
+      labels.push(badge('In der Werkstatt · '+visit.shop+' · '+finish,'working'));
+    }
+  }
+  return '<div class="fleet-status">'+labels.join('')+'</div>';
 }
 function workshopButton(action,id,label) {
   return '<button type="button" class="secondary" data-work-action="'+action+'" data-id="'+esc(id)+'">'+label+'</button>';

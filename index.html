@@ -149,6 +149,7 @@ th{color:#47566a;background:#f1f4f8;text-align:left}
  #calendar .toolbar label{max-width:100%}
  .group-vehicle{grid-template-columns:1fr}
 }
+.fleet-status{display:grid;justify-items:start;gap:.3rem}
 </style><aside><div class="site-name">Fuhrpark Würzburg</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Übersicht</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="werkstatt">Werkstatt</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="dashboard">
   <div class="dashboard-title"><h1>Übersicht</h1><time id="dashboardDate"></time></div>
   <div class="stats" id="stats">
@@ -813,7 +814,7 @@ function renderFleet() {
   $('vehicleRows').innerHTML = vehicles.filter(v=>!view || vehicleReadiness(v,now)===view).map(vehicle => {
     const readiness=vehicleReadiness(vehicle,now);
     const inspection = vehicle.inspectionDate?.split('-').reverse().join('.') || 'Offen';
-    return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.type)}</td><td>${badge(readiness==='limited'?'Einsatzfähigkeit prüfen':workshopFleetStatus(vehicle,now),readiness==='limited'?'pending':fleetTone(vehicle))}</td><td>${esc(inspection)}</td><td>${vehicle.type==='Anhänger'?'–':vehicle.odometer==null?'Noch nicht erfasst':vehicle.odometer.toLocaleString('de-DE')+' km'}</td>
+    return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.type)}</td><td>${fleetStatusBadges(vehicle,readiness)}</td><td>${esc(inspection)}</td><td>${vehicle.type==='Anhänger'?'–':vehicle.odometer==null?'Noch nicht erfasst':vehicle.odometer.toLocaleString('de-DE')+' km'}</td>
       <td><button class="link" data-vehicle-id="${esc(vehicle.id)}">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
   }).join('') || '<tr><td colspan="6">Keine passenden Fahrzeuge.</td></tr>';
 }
