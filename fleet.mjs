@@ -1,15 +1,15 @@
-const vehicleTypes = ['KTW', 'RTW', 'MTW', 'ELW', 'GW', 'Kommandowagen'];
+const vehicleTypes = ['KTW', 'RTW', 'MTW', 'ELW', 'GW', 'Kommandowagen', 'Anhänger'];
 
 async function fleet(db, includeInspection = false) {
-  const columns = includeInspection ? 'id, name, type, workshop, inspection_date AS inspectionDate, '+defectBlock+' AS defectBlocked' : 'id, name, type';
+  const columns = includeInspection ? 'id, name, type, workshop, inspection_date AS inspectionDate, odometer, initial_odometer AS initialOdometer, tow_ids AS towIds, '+defectBlock+' AS defectBlocked' : 'id, name, type';
   const where = includeInspection ? '' : ' WHERE '+vehicleReady+" AND NOT EXISTS(SELECT 1 FROM workshop_visits WHERE vehicle_id=vehicles.id AND status='In der Werkstatt')";
-  const {results} = await db.prepare('SELECT ' + columns + ' FROM vehicles' + where + ' ORDER BY name COLLATE NOCASE').all();
-  return results;
+  const {results} = await db.prepare('SELECT ' + columns + ' FROM fleet_assets AS vehicles' + where + ' ORDER BY name COLLATE NOCASE').all();
+  return includeInspection?results.map(v=>({...v,towIds:JSON.parse(v.towIds || '[]')})):results;
 }
 
 async function vehicleFor(db, id, existing) {
   if (typeof id !== 'string' || !id || id.length > 100) throw Error('Bitte ein Fahrzeug auswählen.');
-  const vehicle = await db.prepare('SELECT id,name FROM vehicles WHERE id=?').bind(id).first();
+  const vehicle = await db.prepare('SELECT id,name FROM fleet_assets AS vehicles WHERE id=?').bind(id).first();
   if (vehicle) return vehicle;
   if (existing && id === (existing.vehicleId || existing.vehicle)) return {id, name: existing.vehicle};
   throw Error('Dieses Fahrzeug steht nicht zur Auswahl.');
@@ -21,20 +21,38 @@ async function saveVehicle(db, input) {
   if (!name || name.length > 100 || !vehicleTypes.includes(type)) throw Error('Bitte Name und Fahrzeugtyp angeben.');
   if (inspectionDate !== '' && !validDate(inspectionDate)) throw Error('Bitte ein gültiges TÜV-Datum angeben.');
   if (id !== undefined && (typeof id !== 'string' || !id || id.length > 100)) throw Error('Ungültiges Fahrzeug.');
-  const duplicate = await db.prepare('SELECT id FROM vehicles WHERE name=? COLLATE NOCASE AND id!=?').bind(name,id ?? '').first();
+  const duplicate = await db.prepare('SELECT id FROM fleet_assets AS vehicles WHERE name=? COLLATE NOCASE AND id!=?').bind(name,id ?? '').first();
   if (duplicate) throw Error('Ein Fahrzeug mit diesem Namen ist bereits hinterlegt.');
   if (input.workshop !== undefined && !['0','1'].includes(input.workshop)) throw Error('Ungültiger Fahrzeugstatus.');
-  const values = [name,type,inspectionDate || null,input.workshop ?? null,id ?? random()];
-  const sql = id === undefined
-    ? 'INSERT INTO vehicles(name,type,inspection_date,workshop,id) VALUES(?,?,?,coalesce(?,0),?)'
-    : 'UPDATE vehicles SET name=?,type=?,inspection_date=?,workshop=coalesce(?,workshop) WHERE id=?';
-  try {
-    const result = await db.prepare(sql).bind(...values).run();
-    if (!result.meta.changes) throw Error('Fahrzeug wurde nicht gefunden.');
-  } catch (error) {
-    if (error.message.includes('UNIQUE constraint failed')) throw Error('Ein Fahrzeug mit diesem Namen ist bereits hinterlegt.');
-    throw error;
+  const assetId=id ?? random();
+  const trailer=type==='Anhänger';
+  const existing=id && await db.prepare('SELECT type FROM fleet_assets WHERE id=?').bind(id).first();
+  if (id && (!existing || (existing.type==='Anhänger')!==trailer)) throw Error('Motorfahrzeuge und Anhänger bitte getrennt anlegen.');
+  const table=trailer?'trailers':'vehicles';
+  const extra=trailer?'tow_ids':'odometer';
+  let value=null;
+  if (trailer && input.towIds!==undefined) {
+    if (!Array.isArray(input.towIds) || input.towIds.some(x=>typeof x!=='string')) throw Error('Ungültige Zugfahrzeuge.');
+    const ids=[...new Set(input.towIds)];
+    const {results}=await db.prepare("SELECT id FROM vehicles WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all();
+    if (ids.length!==results.length) throw Error('Ein Zugfahrzeug existiert nicht mehr.');
+    value=JSON.stringify(ids);
+  } else if (!trailer && input.odometer!==undefined && input.odometer!=='') {
+    if (!/^\d{1,8}$/.test(String(input.odometer))) throw Error('Bitte einen gültigen Tachostand in ganzen Kilometern eingeben.');
+    value=Number(input.odometer);
   }
+  const base=[name,inspectionDate || null,input.workshop ?? null];
+  const typeArgs=trailer?[]:[type];
+  const values=id?[...base,...typeArgs,value,...(trailer?[]:[value]),id,...(trailer?[]:[value,value])]:
+    [...base,...typeArgs,value,...(trailer?[]:[value]),assetId];
+  const sql=id?`UPDATE ${table} SET name=?,inspection_date=?,workshop=coalesce(?,workshop),${trailer?'':'type=?,'}
+      ${extra}=coalesce(?,${extra})${trailer?'':',initial_odometer=coalesce(initial_odometer,?)'} WHERE id=?
+      ${trailer?'':'AND (? IS NULL OR odometer IS NULL OR odometer<=?)'}`:
+    `INSERT INTO ${table}(name,inspection_date,workshop,${trailer?'':'type,'}${extra},${trailer?'':'initial_odometer,'}id)
+      VALUES(?,?,coalesce(?,0),${trailer?"coalesce(?,'[]')":"?,?,?"},?)`;
+  const result=await db.prepare(sql).bind(...values).run();
+  if (!result.meta.changes) throw Error('Fahrzeug fehlt oder Tachostand liegt unter dem bereits gespeicherten Wert.');
+
 }
 
 function validDate(value) {
@@ -55,7 +73,7 @@ async function calendarMonth(db, month) {
     ORDER BY json_extract(data,'$.start')`).bind(end+'T00:00',start+'T00:00').all();
   const reservations = results.map(({data})=>{
     const row = JSON.parse(data);
-    return {id:row.id, googleEventId:row.googleEventId, title:row.vehicle+' · '+row.purpose,
+    return {id:row.id, googleEventId:row.googleEventId, title:assignedName(row)+' · '+row.purpose,
       start:row.start, end:row.end, location:row.location, syncState:row.syncState};
   });
   const result = {reservations, events:[], googleError:''};

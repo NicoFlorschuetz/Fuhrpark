@@ -2,7 +2,7 @@ let defects=[],editingDefect=null;
 const defectDate=ms=>new Date(ms).toLocaleString('de-DE',{timeZone:'Europe/Berlin',dateStyle:'short',timeStyle:'short'});
 function affectedBookings(report) {
   const now=berlinClock.format(new Date()).replace(' ','T').slice(0,16);
-  return data.filter(r=>r.status==='Freigegeben' && r.end>now && (r.vehicleId===report.vehicleId || (!r.vehicleId && r.vehicle===report.callsign))).sort((a,b)=>a.start.localeCompare(b.start));
+  return data.filter(r=>r.status==='Freigegeben' && r.end>now && (r.towVehicleId===report.vehicleId || r.vehicleId===report.vehicleId || (!r.vehicleId && r.vehicle===report.callsign))).sort((a,b)=>a.start.localeCompare(b.start));
 }
 function bookingLinks(report) {
   const rows=affectedBookings(report);
@@ -152,7 +152,7 @@ function renderDefectWarning(active,{entries,error},now=Date.now()) {
   const sections=[];
   for (const [id,reports] of groups) {
     const name=vehicles.find(v=>v.id===id)?.name || reports[0].callsign;
-    const matches=r=>r.vehicleId?r.vehicleId===id:r.vehicle===name || reports.some(d=>d.callsign===r.vehicle);
+    const matches=r=>r.towVehicleId===id || (r.vehicleId?r.vehicleId===id:r.vehicle===name || reports.some(d=>d.callsign===r.vehicle));
     const bookings=data.filter(r=>(r.status==='Freigegeben' || r.syncState==='pending') && matches(r) && overlaps(r));
     const slots=bookings.map(r=>({start:r.start,end:r.end,title:r.purpose,requestId:r.id}));
     for (const e of entries) {

@@ -36,7 +36,7 @@ async function reportDefect(env,input,fromAdmin=false) {
   const id=await digest(JSON.stringify(identity));
   const db=env.DB;
   if (await db.prepare('SELECT 1 FROM vehicle_defects WHERE id=?').bind(id).first()) return json({received:true});
-  const vehicle=await db.prepare('SELECT name FROM vehicles WHERE id=?').bind(vehicleId).first();
+  const vehicle=await db.prepare('SELECT name FROM fleet_assets AS vehicles WHERE id=?').bind(vehicleId).first();
   if (!vehicle) throw Error('Das Fahrzeug ist nicht mehr angelegt. Bitte lade das Formular neu.');
   let photoKey=null;
   if (photo) {
@@ -146,7 +146,7 @@ async function defectOccupancy(db) {
   const now=Date.now(), end=now+14*86400000;
   const local=ms=>berlin.format(new Date(ms)).replace(' ','T');
   const reports=(await db.prepare(`SELECT DISTINCT d.vehicle_id AS id,d.callsign,v.name
-    FROM vehicle_defects d LEFT JOIN vehicles v ON v.id=d.vehicle_id
+    FROM vehicle_defects d LEFT JOIN fleet_assets v ON v.id=d.vehicle_id
     WHERE d.status NOT IN ('Behoben','Wird gelöscht')`).all()).results;
   const entries=[];
   if (!reports.length) return {entries};

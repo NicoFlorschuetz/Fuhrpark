@@ -108,7 +108,7 @@
         count.setAttribute('aria-label','Anzahl '+type);
         for (let n=0;n<=total;n++) count.add(new Option(String(n),String(n)));
         count.value=String(copyFrom?.get(type) || 0);
-        label.append(type,count);
+        label.append(type==='Anhänger'?'Anhänger mit Zugfahrzeug':type,count);
         slot.querySelector('.choices').append(label);
       }
       slot.querySelector('button').onclick=()=>{

@@ -23,11 +23,11 @@ test('Calendar conflicts across suggestions, editor and approval', async t => {
         first() {
           if (sql.includes('FROM settings')) return connected?{value:JSON.stringify({access_token:'test',expiresAt:Date.now()+600000})}:null;
           if (sql.includes('FROM requests')) return {data:JSON.stringify(row),version:1};
-          if (sql.includes('FROM vehicles')) return first;
+          if (sql.includes('FROM fleet_assets')) return first;
           throw Error(sql);
         },
         all() {
-          if (sql.startsWith('SELECT id,name FROM vehicles')) return {results:[first,second]};
+          if (sql.includes('FROM fleet_assets AS vehicles') && !sql.includes('FROM edit_holds')) return {results:[first,second].map(v=>({...v,type:'RTW'}))};
           if (sql.includes('FROM edit_holds')) return {results:[]};
           throw Error(sql);
         }

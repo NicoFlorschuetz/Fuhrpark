@@ -65,7 +65,7 @@ async function describeJobs(db,jobs) {
       const event=job.event_data?JSON.parse(job.event_data):row;
       const detail=job.kind==='revision' && event.proposal?event.proposal:event;
       const info=admin?detail.name+' · '+detail.purpose:event.status+(event.changeDecision?' · '+event.changeDecision:'');
-      sections.get(title).items.set(row.id,[detail.vehicle,periodLabel(detail.start)+' bis '+periodLabel(detail.end),info].join(' · '));
+      sections.get(title).items.set(row.id,[assignedName(detail),periodLabel(detail.start)+' bis '+periodLabel(detail.end),info].join(' · '));
     }
   }
   return sections;

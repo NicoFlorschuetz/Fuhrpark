@@ -23,12 +23,12 @@ function visitPeriod(input) {
 
 async function workshopCheck(db,input) {
   const {start,end}=visitPeriod(input);
-  const vehicle=await db.prepare('SELECT name FROM vehicles WHERE id=?').bind(input.vehicleId).first();
+  const vehicle=await db.prepare('SELECT name FROM fleet_assets AS vehicles WHERE id=?').bind(input.vehicleId).first();
   if (!vehicle) throw Error('Bitte ein angelegtes Fahrzeug wählen.');
   const until=input.finish || '9999-12-31T23:59';
   const hits=[];
   const {results}=await db.prepare(`SELECT data FROM requests r WHERE ${occupied} AND
-    (${reservedVehicle}=? OR (coalesce(json_extract(data,'$.vehicleId'),'')='' AND json_extract(data,'$.vehicle')=?))
+    (${occupiedByVehicle} OR (coalesce(json_extract(data,'$.vehicleId'),'')='' AND json_extract(data,'$.vehicle')=?))
     AND json_extract(data,'$.start')<? AND json_extract(data,'$.end')>?`)
     .bind(input.vehicleId,vehicle.name,until,input.start).all();
   const linked=new Map();
@@ -74,7 +74,7 @@ async function workshopCheck(db,input) {
 async function saveWorkshop(db,input) {
   if (!/^[a-f0-9]{32}$/.test(input.id)) throw Error('Bitte die Werkstattplanung erneut öffnen.');
   const shop=defectText(input.shop,120,true),kind=defectText(input.kind,100,true);
-  const vehicle=await db.prepare('SELECT name FROM vehicles WHERE id=?').bind(input.vehicleId).first();
+  const vehicle=await db.prepare('SELECT name FROM fleet_assets AS vehicles WHERE id=?').bind(input.vehicleId).first();
   if (!vehicle) throw Error('Fahrzeug nicht gefunden.');
   const old=await db.prepare('SELECT * FROM workshop_visits WHERE id=?').bind(input.id).first();
   if (old && (old.version!==input.version || old.vehicle_id!==input.vehicleId || old.status!=='Geplant')) throw Error('Der Termin wurde bereits gespeichert oder geändert. Bitte neu öffnen.');
@@ -87,7 +87,7 @@ async function saveWorkshop(db,input) {
     AND id IN (SELECT value FROM json_each(?))`).bind(input.vehicleId,JSON.stringify(ids)).all();
   if (results.length!==ids.length) throw Error('Die Mängelauswahl hat sich geändert. Bitte neu öffnen.');
   const selected=JSON.stringify(results);
-  const guard=`EXISTS(SELECT 1 FROM vehicles WHERE id=?)
+  const guard=`EXISTS(SELECT 1 FROM fleet_assets AS vehicles WHERE id=?)
     AND NOT EXISTS(SELECT 1 FROM json_each(?) j LEFT JOIN vehicle_defects d ON d.id=json_extract(j.value,'$.id')
       WHERE d.vehicle_id IS NOT ? OR d.status IN ('Behoben','Wird gelöscht'))
     AND NOT EXISTS(SELECT 1 FROM workshop_visits w,json_each(w.defects) j

@@ -139,8 +139,10 @@ dialog::backdrop{background:#0b293a88}
         <label>Name <input name="name" maxlength="100" required></label>
         <label>Fahrzeugtyp <select name="type" required>
           <option value="">Bitte auswählen</option><option>KTW</option><option>RTW</option>
-          <option>MTW</option><option>ELW</option><option>GW</option><option>Kommandowagen</option>
+          <option>MTW</option><option>ELW</option><option>GW</option><option>Kommandowagen</option><option>Anhänger</option>
         </select></label>
+        <label id="mileageField">Tachostand (km)<input name="odometer" type="number" step="1" min="0" max="99999999" placeholder="Noch nicht erfasst"><small id="mileageHint">Der erste Eintrag ist der Startwert für den Kilometervergleich.</small></label>
+        <fieldset id="towConfig" hidden><legend>Passende Zugfahrzeuge</legend><div id="towChecks"></div></fieldset>
         <label>Fahrzeugstatus <select name="workshop"><option value="0">Einsatzbereit</option><option value="1">Werkstatt</option></select></label>
         <label>Nächster TÜV-Termin <input name="inspectionDate" type="date"></label>
       </div>
@@ -150,7 +152,7 @@ dialog::backdrop{background:#0b293a88}
       </div>
     </form>
     <div class="tablewrap"><table>
-      <thead><tr><th>Name</th><th>Typ</th><th>Status</th><th>Nächster TÜV-Termin</th><th>Aktion</th></tr></thead>
+      <thead><tr><th>Name</th><th>Typ</th><th>Status</th><th>Nächster TÜV-Termin</th><th>Tachostand</th><th>Aktion</th></tr></thead>
       <tbody id="vehicleRows"></tbody>
     </table></div>
   </div>
@@ -232,7 +234,7 @@ dialog::backdrop{background:#0b293a88}
 <p id="defectReleaseHint" hidden>Mit dem Speichern endet die Sperre durch diesen Mangel.</p>
 <label>Bearbeitungsvermerk<textarea id="defectNote" maxlength="1500" rows="3" placeholder="Prüfung, Maßnahme oder Behebung dokumentieren"></textarea></label>
 <p id="defectResult" role="status"></p><div class="row"><button id="defectSave">Änderungen speichern</button><button type="button" class="secondary" id="defectDelete">Meldung löschen</button></div></form>
-<p><button class="secondary" id="visitFromDefect" type="button">Werkstatttermin planen</button></p><h3>Freigegebene Buchungen</h3><div id="defectBookings"></div><h3>Verlauf</h3><div id="defectLog"></div></dialog><dialog id="detail"><div class="row"><h2>Anfrage bearbeiten</h2><button class="secondary" onclick="document.getElementById('detail').close()">✕</button></div><p class="notice" id="revisionNote" hidden></p><form id="editform"><div class="grid" id="editfields"></div><section id="suggestions" hidden aria-label="Fahrzeugvorschläge"><h3>Verfügbare Fahrzeuge</h3><p id="demandTitle"></p><div class="toolbar" id="vehicleSuggestions"></div></section><div class="notice" id="conflicts" role="status"></div><div class="notice collision" id="dialogError" role="alert" hidden></div><div class="row" style="margin-top:20px;flex-wrap:wrap"><button type="submit" class="secondary">Änderungen speichern</button><button type="button" onclick="decide('Storniert')" class="secondary">Stornieren</button><button type="button" onclick="decide('Abgelehnt')" class="secondary">Ablehnen</button><button type="button" id="approve" onclick="decide('Freigegeben')">Freigeben</button></div></form><div class="toolbar"><button id="dismissRevision" hidden class="secondary">Nur Änderungswunsch ablehnen</button><button id="issueLink" class="secondary">Bearbeitungslink erstellen</button><button class="link" id="deleteRequest">Anfrage löschen</button></div><input id="issuedLink" readonly hidden aria-label="Persönlicher Bearbeitungslink" style="width:100%"><div id="calendarActions" class="hidden"><hr style="border:0;border-top:1px solid #eee;margin:25px 0"><p><span id="syncDetail"></span></p><button onclick="google()">Manueller Kalenderexport ↗</button> <button class="secondary" onclick="ics()">.ics herunterladen</button></div></dialog><div id="toast" class="hidden" role="status"></div><script>
+<p><button class="secondary" id="visitFromDefect" type="button">Werkstatttermin planen</button></p><h3>Freigegebene Buchungen</h3><div id="defectBookings"></div><h3>Verlauf</h3><div id="defectLog"></div></dialog><dialog id="detail"><div class="row"><h2>Anfrage bearbeiten</h2><button class="secondary" onclick="document.getElementById('detail').close()">✕</button></div><p class="notice" id="revisionNote" hidden></p><form id="editform"><div class="grid" id="editfields"></div><label id="towSelection" hidden>Zugfahrzeug<select name="towVehicleId"></select></label><section id="suggestions" hidden aria-label="Fahrzeugvorschläge"><h3>Verfügbare Fahrzeuge</h3><p id="demandTitle"></p><div class="toolbar" id="vehicleSuggestions"></div></section><div class="notice" id="conflicts" role="status"></div><div class="notice collision" id="dialogError" role="alert" hidden></div><div class="row" style="margin-top:20px;flex-wrap:wrap"><button type="submit" class="secondary">Änderungen speichern</button><button type="button" onclick="decide('Storniert')" class="secondary">Stornieren</button><button type="button" onclick="decide('Abgelehnt')" class="secondary">Ablehnen</button><button type="button" id="approve" onclick="decide('Freigegeben')">Freigeben</button></div></form><div class="toolbar"><button id="dismissRevision" hidden class="secondary">Nur Änderungswunsch ablehnen</button><button id="issueLink" class="secondary">Bearbeitungslink erstellen</button><button class="link" id="deleteRequest">Anfrage löschen</button></div><input id="issuedLink" readonly hidden aria-label="Persönlicher Bearbeitungslink" style="width:100%"><div id="calendarActions" class="hidden"><hr style="border:0;border-top:1px solid #eee;margin:25px 0"><p><span id="syncDetail"></span></p><button onclick="google()">Manueller Kalenderexport ↗</button> <button class="secondary" onclick="ics()">.ics herunterladen</button></div></dialog><div id="toast" class="hidden" role="status"></div><script>
 let vehicles=[], data=[];let connection=null;let current=null;const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function toast(s){$('toast').textContent=s;$('toast').classList.remove('hidden');setTimeout(()=>$('toast').classList.add('hidden'),4500)}function show(p){for(const id of ['dashboard','calendar','fleet','defects','werkstatt','mail','settings'])$(id).classList.toggle('hidden',id!==p);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));if(p==='calendar')loadCalendar()}function routeAdmin() {
   const target=location.hash.slice(1);
   show(['calendar','fleet','defects','werkstatt','mail','settings'].includes(target)?target:'dashboard');
@@ -254,13 +256,17 @@ function fields(where,r){
   $(where).innerHTML=`<label>Fahrzeug<select name="vehicleId" disabled><option value="">Verfügbarkeit wird geprüft …</option></select></label><label>Anlass<input name="purpose" required maxlength="150" placeholder="z. B. Sanitätsdienst" value="${esc(r.purpose||'')}"></label><label>Beginn<input name="start" type="datetime-local" required value="${esc(r.start)}"></label><label>Ende<input name="end" type="datetime-local" required value="${esc(r.end)}"></label><label>Name<input name="name" required maxlength="100" value="${esc(r.name||'')}"></label><label class="full">Einsatzort<input name="location" maxlength="200" value="${esc(r.location||'')}"></label><label class="full">Hinweise<textarea name="notes" rows="3" maxlength="2000">${esc(r.notes||'')}</textarea></label><label class="full">Interner Vermerk / Ablehnungsgrund<textarea name="admin" rows="2">${esc(r.admin||'')}</textarea></label>`}
 let listSuggestions = new Map();
 
+function optionLabel(v) {
+  if (v.towOptions || v.odometer===undefined) return v.name;
+  return v.name+' · '+(v.odometer==null?'Tachostand fehlt':v.odometer.toLocaleString('de-DE')+' km ('+(v.distance ?? 0).toLocaleString('de-DE')+' km seit Ersterfassung)');
+}
 function openType(row) {
   return row.status === 'Offen' && (row.proposal?.requestedType || row.requestedType);
 }
 
 function listVehicle(row) {
   const type = openType(row);
-  if (!type) return '<b>'+esc(row.vehicle)+'</b>';
+  if (!type) return '<b>'+esc(row.vehicle+(row.towVehicle?' + '+row.towVehicle:''))+'</b>';
   const suggestion = listSuggestions.get(row.id) || 'Verfügbarkeit wird geprüft …';
   return '<b data-suggestion="'+esc(row.id)+'">'+esc(suggestion)+'</b><small>'+esc(type)+'</small>';
 }
@@ -311,12 +317,15 @@ async function loadListSuggestions(rows,results) {
             const vehicle=requestPeriod(row);
             const candidates=typed?items:items.filter(v=>v.id===vehicleKey(vehicle) || v.name===vehicle.vehicle);
             const free=candidates.filter(v=>!v.reason);
-            const match=free.find(v=>!proposed.some(p=>p.id===v.id && p.start<end && p.end>start));
+            const unused=id=>!proposed.some(p=>p.id===id && p.start<end && p.end>start);
+            const match=free.find(v=>unused(v.id) && (!v.towOptions || v.towOptions.some(t=>unused(t.id))));
             if (match) {
               proposed.push({id:match.id,start,end});
-              label=typed?'Vorschlag: '+match.name:'Im Zeitraum verfügbar';
+              const tow=match.towOptions?.find(t=>unused(t.id));
+              if (tow) proposed.push({id:tow.id,start,end});
+              label=typed?'Vorschlag: '+optionLabel(match)+(tow?' + '+optionLabel(tow):''):'Im Zeitraum verfügbar';
             } else if (free.length) label='Kein weiteres Fahrzeug für diese Sammelanfrage frei';
-            else label=typed?'Kein Fahrzeug dieses Typs frei':'Im Zeitraum nicht verfügbar';
+            else label=typed==='Anhänger'?'Kein freies Gespann für diesen Zeitraum':typed?'Kein Fahrzeug dieses Typs frei':'Im Zeitraum nicht verfügbar';
           } catch {label='Verfügbarkeit konnte nicht geprüft werden'}
           if (results!==listSuggestions) return;
           results.set(row.id,label);
@@ -560,7 +569,15 @@ function refreshHold() {
     const selected=free.some(v=>v.id===input.vehicleId)?input.vehicleId:'';
     session.selectedId=selected;
     resetSelect(free.length?'Fahrzeug wählen':'Kein Fahrzeug im Zeitraum frei');
-    for (const vehicle of free) select.add(new Option(vehicle.name,vehicle.id));
+    for (const vehicle of free) select.add(new Option(optionLabel(vehicle),vehicle.id));
+    const towChoices=free.find(v=>v.id===selected)?.towOptions;
+    const tow=form.towVehicleId;
+    $('towSelection').hidden=!towChoices;
+    tow.disabled=!towChoices;
+    tow.replaceChildren(new Option('Zugfahrzeug wählen',''));
+    for (const v of towChoices || []) tow.add(new Option(optionLabel(v),v.id));
+    session.towId=towChoices?.some(v=>v.id===session.towId)?session.towId:(towChoices?.length===1?towChoices[0].id:'');
+    tow.value=session.towId;
     select.value=selected;
     select.disabled=!free.length;
     if (!$('suggestions').hidden) showSuggestions(items,input);
@@ -572,7 +589,8 @@ function refreshHold() {
     }
     $('conflicts').textContent='Für diese Bearbeitung geblockt.';
     $('conflicts').classList.remove('collision');
-    $('approve').disabled=false;
+    $('approve').disabled=Boolean(towChoices && !session.towId);
+    if (towChoices) $('conflicts').textContent=session.towId?'Gespann verfügbar. Beide Fahrzeuge werden bei Freigabe gemeinsam gebucht.':'Bitte ein passendes Zugfahrzeug auswählen.';
   }).catch(error=>{if (editSession===session && revision===session.revision) {
     resetSelect('Verfügbarkeit konnte nicht geprüft werden');
     $('conflicts').textContent='Verfügbarkeit konnte nicht geprüft werden.';
@@ -587,7 +605,7 @@ function showSuggestions(items,input) {
   if (!free.length) list.append('Für diesen Zeitraum ist kein passendes Fahrzeug frei.');
   for (const v of free) {
     const button=document.createElement('button');
-    button.type='button';button.className='secondary';button.textContent=v.name;
+    button.type='button';button.className='secondary';button.textContent=optionLabel(v);
     button.setAttribute('aria-pressed',String(v.id===input.vehicleId));
     button.onclick=()=>{editSession.selectedId=v.id;dialogError('');refreshHold()};
     list.append(button);
@@ -599,7 +617,8 @@ function showSuggestions(items,input) {
 function startHold() {
   const row=data.find(r=>r.id===current);
   const initial={...row,...row.proposal};
-  editSession={version:row.version,selectedId:initial.requestedType?(initial.vehicleId || ''):vehicleKey(initial),token:crypto.randomUUID().replaceAll('-',''),revision:0};
+  $('towSelection').hidden=true;
+  editSession={towId:row.towVehicleId || '',version:row.version,selectedId:initial.requestedType?(initial.vehicleId || ''):vehicleKey(initial),token:crypto.randomUUID().replaceAll('-',''),revision:0};
   const type=row.proposal?.requestedType || row.requestedType;
   $('suggestions').hidden=!type;
   $('demandTitle').textContent=type?'Angefragt: '+type+(row.quantity>1?' · Fahrzeug '+row.position+' von '+row.quantity:''):'';
@@ -616,6 +635,7 @@ function endHold() {
 }
 $('detail').addEventListener('close',endHold);
 $('editform').addEventListener('input',event=>{
+  if (event.target.name==='towVehicleId') {editSession.towId=event.target.value;refreshHold();return}
   if (['vehicleId','start','end'].includes(event.target.name)) {
     if (event.target.name==='vehicleId') editSession.selectedId=event.target.value;
     dialogError('');
@@ -693,17 +713,28 @@ const vehicleForm = $('vehicleForm');
 function renderFleet() {
   $('vehicleRows').innerHTML = vehicles.map(vehicle => {
     const inspection = vehicle.inspectionDate?.split('-').reverse().join('.') || 'Offen';
-    return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.type)}</td><td><span class="pill ${vehicle.workshop || vehicle.defectBlocked || visits.some(v=>v.vehicle_id===vehicle.id && v.status==='In der Werkstatt') ? 'no' : 'ok'}">${esc(workshopFleetStatus(vehicle))}</span></td><td>${esc(inspection)}</td>
+    return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.type)}</td><td><span class="pill ${vehicle.workshop || vehicle.defectBlocked || visits.some(v=>v.vehicle_id===vehicle.id && v.status==='In der Werkstatt') ? 'no' : 'ok'}">${esc(workshopFleetStatus(vehicle))}</span></td><td>${esc(inspection)}</td><td>${vehicle.type==='Anhänger'?'–':vehicle.odometer==null?'Noch nicht erfasst':vehicle.odometer.toLocaleString('de-DE')+' km'}</td>
       <td><button class="link" data-vehicle-id="${esc(vehicle.id)}">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
-  }).join('') || '<tr><td colspan="5">Keine Fahrzeuge hinterlegt.</td></tr>';
+  }).join('') || '<tr><td colspan="6">Keine Fahrzeuge hinterlegt.</td></tr>';
 }
 
+function vehicleExtras(vehicle) {
+  const trailer=vehicleForm.elements.type.value==='Anhänger';
+  $('mileageField').hidden=trailer;vehicleForm.elements.odometer.disabled=trailer;
+  $('towConfig').hidden=!trailer;
+  $('towChecks').innerHTML=vehicles.filter(v=>v.type!=='Anhänger' && v.id!==editingVehicle).map(v=>
+    '<label class="block-toggle"><input type="checkbox" name="tow" value="'+esc(v.id)+'"'+(vehicle?.towIds?.includes(v.id)?' checked':'')+'>'+esc(v.name)+'</label>').join('') || '<p>Zuerst ein Motorfahrzeug anlegen.</p>';
+}
+vehicleForm.addEventListener('change',event=>{if (event.target.name==='type') vehicleExtras(vehicles.find(v=>v.id===editingVehicle))});
 function editVehicle(vehicle) {
   editingVehicle = vehicle?.id;
   vehicleForm.elements.name.value = vehicle?.name || '';
   vehicleForm.elements.type.value = vehicle?.type || '';
   vehicleForm.elements.workshop.value=String(vehicle?.workshop ?? 0);
   vehicleForm.elements.inspectionDate.value = vehicle?.inspectionDate || '';
+  vehicleForm.elements.odometer.value=vehicle?.odometer ?? '';
+  $('mileageHint').textContent=vehicle?.initialOdometer!=null?'Startwert: '+vehicle.initialOdometer.toLocaleString('de-DE')+' km. Bei Bedarf den aktuellen Tachostand eintragen.':'Der erste Eintrag ist der Startwert für den Kilometervergleich.';
+  vehicleExtras(vehicle);
   $('saveVehicle').textContent = vehicle ? 'Änderungen speichern' : 'Fahrzeug anlegen';
   $('cancelVehicleEdit').classList.toggle('hidden', !vehicle);
 }
@@ -736,6 +767,8 @@ vehicleForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (!requireBackend() || $('saveVehicle').disabled) return;
   const input = Object.fromEntries(new FormData(vehicleForm));
+  if (input.type==='Anhänger') input.towIds=new FormData(vehicleForm).getAll('tow');
+  delete input.tow;
   if (editingVehicle) input.id = editingVehicle;
   $('saveVehicle').disabled = true;
   try {

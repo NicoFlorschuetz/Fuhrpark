@@ -137,7 +137,7 @@ function matchingGoogleEvent(events,row) {
     if ((row.eventKey && event.id===row.eventKey) || event.status==='cancelled' || event.transparency==='transparent') return false;
     const details=event.extendedProperties?.private;
     if (details?.fuhrparkWorkshop) return false;
-    if (details?.vehicleId===row.vehicleId && row.vehicleId) return true;
+    if (row.vehicleId && [details?.vehicleId,details?.towVehicleId].includes(row.vehicleId)) return true;
     return [details?.vehicle,event.summary,event.description,event.location].some(field=>field && namePattern.test(calendarText(field)));
   });
 }
@@ -150,21 +150,31 @@ async function checkGoogleCollision(db,row) {
   }
 }
 
+function assignedName(row) {
+  return row.towVehicle?row.vehicle+' + '+row.towVehicle:row.vehicle;
+}
 async function suggestions(db,input) {
   const record=await db.prepare('SELECT data FROM requests WHERE id=?').bind(input.requestId).first();
   if (!record) throw Error('Die Anfrage existiert nicht mehr.');
   const row=JSON.parse(record.data);
   const type=row.proposal?.requestedType || row.requestedType;
   if ((type && !vehicleTypes.includes(type)) || instant(input.end)<=instant(input.start)) throw Error('Bitte Fahrzeugtyp und Zeitraum prüfen.');
-  const candidates=type
-    ? (await db.prepare('SELECT id,name FROM vehicles WHERE type=? ORDER BY name COLLATE NOCASE').bind(type).all()).results
-    : await fleet(db,true);
+  const inventory=await fleet(db,true);
   const occupied=await conflictQuery(db,input.token || '',input.requestId,input.start,input.end,Date.now()).all();
   const events=await googleEventsForPeriod(db,input.start,input.end);
-  return candidates.map(vehicle=>{
+  const options=inventory.map(vehicle=>{
     const local=occupied.results.find(item=>item.vehicle===vehicle.id);
     const event=matchingGoogleEvent(events,{vehicle:vehicle.name,vehicleId:vehicle.id,eventKey:row.eventKey});
-    return {id:vehicle.id,name:vehicle.name,reason:local?conflictLabel(local):event?'Google-Kalendertermin · '+(event.summary || 'Ohne Titel'):''};
+    const {id,name,odometer,initialOdometer}=vehicle;
+    const distance=odometer!=null && initialOdometer!=null?odometer-initialOdometer:null;
+    return {id,name,odometer,distance,reason:local?conflictLabel(local):event?'Google-Kalendertermin · '+(event.summary || 'Ohne Titel'):''};
+  }).sort((a,b)=>(a.distance ?? Infinity)-(b.distance ?? Infinity) || a.name.localeCompare(b.name,'de'));
+  const byId=new Map(inventory.map(v=>[v.id,v]));
+  return options.filter(v=>!type || byId.get(v.id).type===type).map(item=>{
+    const asset=byId.get(item.id);
+    if (asset.type!=='Anhänger') return item;
+    const towOptions=options.filter(v=>byId.get(v.id).type!=='Anhänger' && !v.reason && asset.towIds.includes(v.id));
+    return {...item,towOptions,reason:item.reason || (!towOptions.length?'Kein passendes Zugfahrzeug frei':'')};
   });
 }
 
@@ -181,7 +191,7 @@ async function sync(db,row) {
     return;
   }
   const start=instant(row.start), end=instant(row.end);
-  const event={summary:row.vehicle+' · '+row.purpose,description:'Anfrage von '+row.name+'\n'+row.notes,location:row.location,start:{dateTime:start,timeZone:'Europe/Berlin'},end:{dateTime:end,timeZone:'Europe/Berlin'},extendedProperties:{private:{vehicle:row.vehicle,vehicleId:row.vehicleId,fuhrparkRequest:row.id}}};
+  const event={summary:assignedName(row)+' · '+row.purpose,description:'Anfrage von '+row.name+'\n'+row.notes,location:row.location,start:{dateTime:start,timeZone:'Europe/Berlin'},end:{dateTime:end,timeZone:'Europe/Berlin'},extendedProperties:{private:{vehicle:row.vehicle,vehicleId:row.vehicleId,...(row.towVehicleId?{towVehicleId:row.towVehicleId}:{}),fuhrparkRequest:row.id}}};
   let saved;
   try { saved=await eventAPI(token,'/'+id,'PATCH',event); }
   catch(error) {
@@ -199,6 +209,9 @@ async function sync(db,row) {
 
 const occupied="(json_extract(r.data,'$.status')='Freigegeben' OR json_extract(r.data,'$.syncState')='pending')";
 const reservedVehicle="coalesce(json_extract(r.data,'$.vehicleId'),json_extract(r.data,'$.vehicle'))";
+
+const reservedTow="json_extract(r.data,'$.towVehicleId')";
+const occupiedByVehicle=`? IN (${reservedVehicle},${reservedTow})`;
 
 function periodLabel(value) {
   if (!value) return '';
@@ -220,14 +233,14 @@ function conflictQuery(db,token,requestId,start,end,now) {
       json_extract(r.data,'$.purpose') AS purpose,h.start,h.end,json_extract(r.data,'$.name') AS name
       FROM edit_holds h LEFT JOIN requests r ON r.id=h.request_id
       WHERE h.token!=? AND h.expires>? AND h.start<? AND h.end>?
-    UNION ALL SELECT ${reservedVehicle},
+    UNION ALL SELECT booked.value,
       CASE WHEN json_extract(r.data,'$.status')='Freigegeben' THEN 'Freigegebene Reservierung' ELSE 'Kalenderabgleich ausstehend' END,
       json_extract(r.data,'$.purpose'),json_extract(r.data,'$.start'),json_extract(r.data,'$.end'),json_extract(r.data,'$.name')
-      FROM requests r WHERE r.id!=? AND ${occupied} AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?
+      FROM requests r JOIN json_each(json_array(${reservedVehicle},${reservedTow})) booked ON booked.value IS NOT NULL WHERE r.id!=? AND ${occupied} AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?
     UNION ALL SELECT vehicle_id,'Werkstatttermin',shop,coalesce(dropped,start),finish,NULL
       FROM workshop_visits WHERE ${visitOverlaps}
-    UNION ALL SELECT id,'Fahrzeug in der Werkstatt',NULL,NULL,NULL,NULL FROM vehicles WHERE workshop=1
-    UNION ALL SELECT id,'Wegen Mangel gesperrt',NULL,NULL,NULL,NULL FROM vehicles WHERE ${defectBlock}`)
+    UNION ALL SELECT id,'Fahrzeug in der Werkstatt',NULL,NULL,NULL,NULL FROM fleet_assets AS vehicles WHERE workshop=1
+    UNION ALL SELECT id,'Wegen Mangel gesperrt',NULL,NULL,NULL,NULL FROM fleet_assets AS vehicles WHERE ${defectBlock}`)
     .bind(token,now,end,start,requestId,end,start,end,start);
 }
 
@@ -278,9 +291,9 @@ async function editHold(db,input) {
     db.prepare('DELETE FROM edit_holds WHERE token=? OR expires<=?').bind(token,now),
     db.prepare(`INSERT INTO edit_holds(token,vehicle,start,end,expires,request_id) SELECT ?,?,?,?,?,?
       WHERE EXISTS(SELECT 1 FROM requests WHERE id=?)
-      AND EXISTS(SELECT 1 FROM vehicles WHERE id=? AND ${vehicleReady} AND ${noVisitInPeriod})
+      AND EXISTS(SELECT 1 FROM fleet_assets AS vehicles WHERE id=? AND ${vehicleReady} AND ${noVisitInPeriod})
       AND NOT EXISTS(SELECT 1 FROM edit_holds WHERE vehicle=? AND expires>? AND start<? AND end>?)
-      AND NOT EXISTS(SELECT 1 FROM requests r WHERE r.id!=? AND ${occupied} AND ${reservedVehicle}=?
+      AND NOT EXISTS(SELECT 1 FROM requests r WHERE r.id!=? AND ${occupied} AND ${occupiedByVehicle}
         AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?)`)
       .bind(token,vehicleId,start,end,now+90000,requestId,requestId,vehicleId,end,start,vehicleId,now,end,start,requestId,vehicleId,end,start),
     conflictQuery(db,token,requestId,start,end,now)
@@ -315,7 +328,7 @@ async function update(db,id,input) {
   } else {
     details=await booking(db,input,old);
     if (requestedType) {
-      const match=await db.prepare('SELECT 1 FROM vehicles WHERE id=? AND type=?').bind(input.vehicleId,requestedType).first();
+      const match=await db.prepare('SELECT 1 FROM fleet_assets AS vehicles WHERE id=? AND type=?').bind(input.vehicleId,requestedType).first();
       if (!match) throw Error('Bitte ein Fahrzeug vom angefragten Typ '+requestedType+' wählen.');
     }
   }
@@ -328,21 +341,37 @@ async function update(db,id,input) {
   const needed=row.status==='Freigegeben'||old.syncState==='pending'||Boolean(old.googleEventId);
   if (needed) {row.syncState='pending';row.lockUntil=Date.now()+180000;}
   // Reserve and check overlaps in the same atomic database statement.
+  let towing=false;
   if (row.status==='Freigegeben') {
-    const conflict=await checkGoogleCollision(db,row);
-    if (conflict) throw Error(conflictLabel(conflict));
+    const vehicle=await db.prepare('SELECT type FROM fleet_assets AS vehicles WHERE id=?').bind(row.vehicleId).first();
+    towing=vehicle?.type==='Anhänger';
+    if (towing) {
+      const tow=await db.prepare(`SELECT v.id,v.name FROM trailers t JOIN vehicles v ON v.id IN
+        (SELECT value FROM json_each(t.tow_ids)) WHERE t.id=? AND v.id=?`).bind(row.vehicleId,input.towVehicleId || '').first();
+      if (!tow) throw Error('Bitte ein hinterlegtes Zugfahrzeug auswählen.');
+      row.towVehicleId=tow.id;row.towVehicle=tow.name;
+    } else {delete row.towVehicleId;delete row.towVehicle}
+    const events=await googleEventsForPeriod(db,row.start,row.end);
+    for (const asset of [row,...(towing?[{vehicle:row.towVehicle,vehicleId:row.towVehicleId,eventKey:row.eventKey}]:[])]) {
+      const conflict=matchingGoogleEvent(events,asset);
+      if (conflict) throw Error('Google-Kalendertermin für '+asset.vehicle+' · '+(conflict.summary || 'Ohne Titel'));
+    }
     delete row.cancelledInGoogle;
-  }
+  } else if (row.status==='Offen') {delete row.towVehicleId;delete row.towVehicle}
+  const available=`EXISTS (SELECT 1 FROM fleet_assets AS vehicles WHERE id=? AND ${vehicleReady} AND ${noVisitInPeriod})
+      AND NOT EXISTS (SELECT 1 FROM edit_holds WHERE vehicle=? AND token!=? AND expires>? AND start<? AND end>?)
+      AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.id!=? AND ${occupied} AND ${occupiedByVehicle}
+        AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?)`;
+  const args=vehicle=>[vehicle,row.end,row.start,vehicle,input.editToken || '',Date.now(),row.end,row.start,id,vehicle,row.end,row.start];
   const sql=`UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=? AND
     (? != 'Freigegeben' OR (
-      EXISTS (SELECT 1 FROM vehicles WHERE id=? AND ${vehicleReady} AND ${noVisitInPeriod} AND (? IS NULL OR type=?))
-      AND NOT EXISTS (SELECT 1 FROM edit_holds WHERE vehicle=? AND token!=? AND expires>? AND start<? AND end>?)
-      AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.id!=? AND ${occupied} AND ${reservedVehicle}=?
-        AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?)))`;
-  const saved=await db.prepare(sql).bind(JSON.stringify(row),id,previous.version,row.status,row.vehicleId,row.end,row.start,requestedType || null,requestedType || null,row.vehicleId,input.editToken || '',Date.now(),row.end,row.start,id,row.vehicleId,row.end,row.start).run();
+      EXISTS(SELECT 1 FROM fleet_assets WHERE id=? AND (? IS NULL OR type=?))
+      AND ${available}${towing?' AND '+available+' AND EXISTS(SELECT 1 FROM trailers t,json_each(t.tow_ids) j WHERE t.id=? AND j.value=?)':''}))`;
+  const saved=await db.prepare(sql).bind(JSON.stringify(row),id,previous.version,row.status,row.vehicleId,requestedType || null,requestedType || null,
+    ...args(row.vehicleId),...(towing?[...args(row.towVehicleId),row.vehicleId,row.towVehicleId]:[])).run();
   if (!saved.meta.changes) {
     const {results}=await conflictQuery(db,input.editToken || '',id,row.start,row.end,Date.now()).all();
-    const details=results.filter(item=>item.vehicle===row.vehicleId).map(conflictLabel);
+    const details=results.filter(item=>[row.vehicleId,row.towVehicleId].includes(item.vehicle)).map(conflictLabel);
     throw Error(details.join(' · ') || 'Anfrage oder Fahrzeug inzwischen geändert. Bitte die Übersicht neu laden.');
   }
   if (needed) {
@@ -385,7 +414,7 @@ async function editableStatus(db,grant) {
   if (!results.length) return json({error:'Diese Anfrage existiert nicht mehr.'},404);
   return json({window:bookingWindow(),items:results.map(({data,version})=>{
     const row=JSON.parse(data);
-    return {...publicFields(row),requestedType:row.requestedType,id:row.id,version,vehicle:row.vehicle,status:row.status,reference:row.reference || row.id.slice(0,10).toUpperCase(),
+    return {...publicFields(row),requestedType:row.requestedType,id:row.id,version,vehicle:assignedName(row),status:row.status,reference:row.reference || row.id.slice(0,10).toUpperCase(),
       proposal:row.proposal || null,changeDecision:row.changeDecision || ''};
   })});
 }
@@ -402,7 +431,7 @@ async function propose(db,grant,input) {
     if (!vehicleTypes.includes(input.requestedType)) throw Error('Bitte einen Fahrzeugtyp auswählen.');
     vehicle=input.requestedType===old.requestedType?{id:old.vehicleId,name:old.vehicle}:{id:'',name:input.requestedType+' angefragt'};
   } else {
-    vehicle=await db.prepare(`SELECT id,name FROM vehicles WHERE id=? AND ${vehicleReady} AND ${noVisitInPeriod}`).bind(input.vehicleId,input.end,input.start).first();
+    vehicle=await db.prepare(`SELECT id,name FROM fleet_assets AS vehicles WHERE id=? AND ${vehicleReady} AND ${noVisitInPeriod}`).bind(input.vehicleId,input.end,input.start).first();
     if (!vehicle) throw Error('Dieses Fahrzeug steht nicht zur Verfügung.');
   }
   const changes=bookingDetails(vehicle,input);
@@ -498,7 +527,7 @@ async function submitRequest(db,input) {
         if (!Number.isInteger(item.count) || item.count<1 || item.count>total)
           throw Error('Für '+item.type+' kannst du pro Termin höchstens '+total+' anfragen.');
       }
-      if (!typed && (!names.has(item.id) || !await db.prepare(`SELECT 1 FROM vehicles WHERE id=? AND ${noVisitInPeriod}`).bind(item.id,slot.end,slot.start).first())) throw Error('Ein ausgewähltes Fahrzeug ist nicht mehr verfügbar.');
+      if (!typed && (!names.has(item.id) || !await db.prepare(`SELECT 1 FROM fleet_assets AS vehicles WHERE id=? AND ${noVisitInPeriod}`).bind(item.id,slot.end,slot.start).first())) throw Error('Ein ausgewähltes Fahrzeug ist nicht mehr verfügbar.');
       const key=JSON.stringify([typed,item.type || item.id,slot.start,slot.end]);
       if (seen.has(key)) throw Error('Doppelter Eintrag für denselben Zeitraum. Bitte die Anzahl im Termin anpassen.');
       seen.add(key);
@@ -516,9 +545,9 @@ async function submitRequest(db,input) {
     SELECT json_extract(row,'$.id'),row FROM pending
     WHERE NOT EXISTS (SELECT 1 FROM pending p WHERE
       CASE WHEN json_extract(p.row,'$.requestedType') IS NULL THEN NOT EXISTS
-        (SELECT 1 FROM vehicles WHERE ${vehicleReady} AND id=json_extract(p.row,'$.vehicleId'))
+        (SELECT 1 FROM fleet_assets AS vehicles WHERE ${vehicleReady} AND id=json_extract(p.row,'$.vehicleId'))
       ELSE json_extract(p.row,'$.quantity') >
-        (SELECT count(*) FROM vehicles WHERE type=json_extract(p.row,'$.requestedType')) END)
+        (SELECT count(*) FROM fleet_assets AS vehicles WHERE type=json_extract(p.row,'$.requestedType')) END)
     AND NOT EXISTS (SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=?)`)
     .bind(JSON.stringify(rows),group),
     db.prepare("INSERT OR IGNORE INTO request_edit_links(token_hash,group_id) SELECT ?,? WHERE EXISTS (SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=?)").bind(await digest(editKey),group,group)
@@ -532,7 +561,7 @@ async function requestStatus(db,authorization) {
   if (grant) return editableStatus(db,grant);
   const token=/^Bearer ([a-f0-9]{64})$/.exec(authorization || '')?.[1];
   if (token) {
-    const {results}=await db.prepare(`SELECT json_extract(data,'$.vehicle') AS vehicle,
+    const {results}=await db.prepare(`SELECT json_extract(data,'$.vehicle') || coalesce(' + ' || json_extract(data,'$.towVehicle'),'') AS vehicle,
       json_extract(data,'$.start') AS start,json_extract(data,'$.end') AS end,
       json_extract(data,'$.status') AS status,json_extract(data,'$.reference') AS reference
       FROM requests WHERE json_extract(data,'$.requestGroup')=? ORDER BY start,end,vehicle`)
@@ -561,9 +590,9 @@ export default {async fetch(request,env,ctx) {
       const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (path==='/maengelmeldung' || path==='/maengelmeldung/') return html(defectPage);
       if (path==='/api/known-defects') return await knownDefects(db,url.searchParams.get('vehicle') || '');
-      if (path==='/api/defect-vehicles') return json((await db.prepare('SELECT id,name,type FROM vehicles ORDER BY name COLLATE NOCASE').all()).results);
+      if (path==='/api/defect-vehicles') return json((await db.prepare('SELECT id,name,type FROM fleet_assets AS vehicles ORDER BY name COLLATE NOCASE').all()).results);
       if (path==='/verwaltung/meldekarte' && admin) {
-        const vehicle=await db.prepare('SELECT id,name FROM vehicles WHERE id=?').bind(url.searchParams.get('fahrzeug') || '').first();
+        const vehicle=await db.prepare('SELECT id,name FROM fleet_assets AS vehicles WHERE id=?').bind(url.searchParams.get('fahrzeug') || '').first();
         if (!vehicle) return json({error:'Fahrzeug nicht gefunden.'},404);
         return html(defectCard(url.origin,vehicle));
       }
@@ -588,7 +617,7 @@ export default {async fetch(request,env,ctx) {
         return json({...bookingWindow(),mailEnabled:(await publicMailOptions(db)).enabled});
       }
       if (path==='/api/vehicle-types') {
-        const {results}=await db.prepare('SELECT type,count(*) AS total FROM vehicles GROUP BY type ORDER BY type').all();
+        const {results}=await db.prepare('SELECT type,count(*) AS total FROM fleet_assets AS vehicles GROUP BY type ORDER BY type').all();
         return json(url.searchParams.get('counts')==='1'?results:results.map(v=>v.type));
       }
       if (path==='/api/vehicles') return json(await fleet(db));
@@ -734,7 +763,9 @@ export default {async fetch(request,env,ctx) {
       await saveVehicle(db,input);
     } else if(path==='/api/vehicles/delete') {
       if (typeof input.id !== 'string' || !input.id || input.id.length>100) throw Error('Ungültiges Fahrzeug.');
-      const deleted=await db.prepare("DELETE FROM vehicles WHERE id=? AND NOT EXISTS(SELECT 1 FROM workshop_visits WHERE vehicle_id=vehicles.id AND status IN ('Geplant','In der Werkstatt'))").bind(input.id).run();
+      const trailer=await db.prepare('SELECT 1 FROM trailers WHERE id=?').bind(input.id).first();
+      const table=trailer?'trailers':'vehicles';
+      const deleted=await db.prepare(`DELETE FROM ${table} WHERE id=? AND NOT EXISTS(SELECT 1 FROM workshop_visits WHERE vehicle_id=${table}.id AND status IN ('Geplant','In der Werkstatt'))`).bind(input.id).run();
       if (!deleted.meta.changes) throw Error('Fahrzeug fehlt oder hat noch einen offenen Werkstatttermin.');
     } else if(submit) {
       const receipt=await submitRequest(db,input);
