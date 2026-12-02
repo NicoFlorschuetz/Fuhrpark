@@ -603,7 +603,7 @@ export default {async fetch(request,env,ctx) {
       if (Object.hasOwn(legalPages,path)) return html(legalPages[path]);
       if (path==='/' || path==='/status') {
         const {options,enabled}=await publicMailOptions(db);
-        const labels={receipt:'Eingangsbestätigungen',decision:'Entscheidungen',cancel:'Stornierungen'};
+        const labels={receipt:'Eingangsbestätigungen',decision:'Entscheidungen einschließlich späterer Fahrzeugwechsel',cancel:'Stornierungen'};
         const topics=Object.keys(options).filter(key=>options[key]).map(key=>labels[key]);
         const help='Mit deiner Adresse erhältst du '+new Intl.ListFormat('de').format(topics)+' per E-Mail. Den persönlichen Bearbeitungslink bekommst du auch ohne Adresse. Deine Einwilligung kannst du über den Datenschutzkontakt widerrufen.';
         return html(publicPage.replace('{{emailHidden}}',enabled?'':'hidden')
