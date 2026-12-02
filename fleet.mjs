@@ -1,7 +1,7 @@
 const vehicleTypes = ['KTW', 'RTW', 'MTW', 'ELW', 'GW', 'Kommandowagen', 'Anhänger'];
 
 async function fleet(db, includeInspection = false) {
-  const columns = includeInspection ? 'id, name, type, workshop, inspection_date AS inspectionDate, odometer, initial_odometer AS initialOdometer, tow_ids AS towIds, '+defectBlock+' AS defectBlocked' : 'id, name, type';
+  const columns = includeInspection ? 'id, name, type, license_plate AS licensePlate, workshop, inspection_date AS inspectionDate, odometer, initial_odometer AS initialOdometer, tow_ids AS towIds, '+defectBlock+' AS defectBlocked' : 'id, name, type';
   const where = includeInspection ? '' : ' WHERE '+vehicleReady+" AND NOT EXISTS(SELECT 1 FROM workshop_visits WHERE vehicle_id=vehicles.id AND status='In der Werkstatt')";
   const {results} = await db.prepare('SELECT ' + columns + ' FROM fleet_assets AS vehicles' + where + ' ORDER BY name COLLATE NOCASE').all();
   return includeInspection?results.map(v=>({...v,towIds:JSON.parse(v.towIds || '[]')})):results;
@@ -18,6 +18,9 @@ async function vehicleFor(db, id, existing) {
 async function saveVehicle(db, input) {
   const name = typeof input.name === 'string' ? input.name.trim() : '';
   const {id, type, inspectionDate} = input;
+  if (input.licensePlate !== undefined && (typeof input.licensePlate !== 'string' || input.licensePlate.trim().length > 32))
+    throw Error('Bitte ein Kennzeichen mit höchstens 32 Zeichen eingeben.');
+  const plate = input.licensePlate?.trim() ?? null;
   if (!name || name.length > 100 || !vehicleTypes.includes(type)) throw Error('Bitte Name und Fahrzeugtyp angeben.');
   if (inspectionDate !== '' && !validDate(inspectionDate)) throw Error('Bitte ein gültiges TÜV-Datum angeben.');
   if (id !== undefined && (typeof id !== 'string' || !id || id.length > 100)) throw Error('Ungültiges Fahrzeug.');
@@ -41,15 +44,15 @@ async function saveVehicle(db, input) {
     if (!/^\d{1,8}$/.test(String(input.odometer))) throw Error('Bitte einen gültigen Tachostand in ganzen Kilometern eingeben.');
     value=Number(input.odometer);
   }
-  const base=[name,inspectionDate || null,input.workshop ?? null];
+  const base=[name,plate,inspectionDate || null,input.workshop ?? null];
   const typeArgs=trailer?[]:[type];
   const values=id?[...base,...typeArgs,value,...(trailer?[]:[value]),id,...(trailer?[]:[value,value])]:
     [...base,...typeArgs,value,...(trailer?[]:[value]),assetId];
-  const sql=id?`UPDATE ${table} SET name=?,inspection_date=?,workshop=coalesce(?,workshop),${trailer?'':'type=?,'}
+  const sql=id?`UPDATE ${table} SET name=?,license_plate=coalesce(?,license_plate),inspection_date=?,workshop=coalesce(?,workshop),${trailer?'':'type=?,'}
       ${extra}=coalesce(?,${extra})${trailer?'':',initial_odometer=coalesce(initial_odometer,?)'} WHERE id=?
       ${trailer?'':'AND (? IS NULL OR odometer IS NULL OR odometer<=?)'}`:
-    `INSERT INTO ${table}(name,inspection_date,workshop,${trailer?'':'type,'}${extra},${trailer?'':'initial_odometer,'}id)
-      VALUES(?,?,coalesce(?,0),${trailer?"coalesce(?,'[]')":"?,?,?"},?)`;
+    `INSERT INTO ${table}(name,license_plate,inspection_date,workshop,${trailer?'':'type,'}${extra},${trailer?'':'initial_odometer,'}id)
+      VALUES(?,coalesce(?,''),?,coalesce(?,0),${trailer?"coalesce(?,'[]')":"?,?,?"},?)`;
   const result=await db.prepare(sql).bind(...values).run();
   if (!result.meta.changes) throw Error('Fahrzeug fehlt oder Tachostand liegt unter dem bereits gespeicherten Wert.');
 
