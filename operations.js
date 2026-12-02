@@ -169,11 +169,6 @@ function groupSheet(key){
   delete $('recordDialog').dataset.vehicle;
   sheet('Sammelanfrage · '+rows[0].purpose,rows.map(r=>'<p>'+actionButton('edit',r.id,(r.requestedType || r.vehicle)+' · '+intervalLabel(r.proposal || r)+' · Position '+(r.position || 1))+' '+weekLink(r)+'</p>').join(''));
 }
-function openWorkshopCard(w){
-  if(w.status==='Geplant'){openVisit(w);return}
-  const btn=$('workshopList').querySelector('[data-work-action="details"][data-id="'+CSS.escape(w.id)+'"]');
-  btn?.click();
-}
 function markWeek(id){
   const r=data.find(x=>x.id===id);if(!r)return;
   const p=r.proposal || r;
@@ -191,7 +186,7 @@ document.addEventListener('click',event=>{
   if(op==='edit' && data.some(r=>r.id===key))edit(key);
   if(op==='defect')openDefect(key);
   if(op==='plan'){const d=defects.find(r=>r.id===key);if(d)openVisit(null,d)}
-  if(op==='visit' || op==='return'){const w=visits.find(v=>v.id===key);if(w){if(op==='return')openReturn(w);else openWorkshopCard(w)}}
+  if(op==='visit' || op==='return'){const w=visits.find(v=>v.id===key);if(w){if(op==='return')openReturn(w);else openVisit(w)}}
   if(op==='clear-week'){markedRequest='';drawWeek()}
 });
 function weekEvents(){
@@ -203,7 +198,7 @@ function weekEvents(){
       allDay:g?g.start.length===10:r.allDay,assets:requestAssets(r).map(v=>v.id)};
   });
   for(const w of visits.filter(w=>w.status!=='Abgesagt')){
-    list.push({assets:[w.vehicle_id],...w.calendarRange,title:w.shop,kind:'Werkstatt',tone:'working',allDay:!!w.all_day,action:visitOpen(w)?'visit':'record',id:visitOpen(w)?w.id:w.vehicle_id});
+    list.push({assets:[w.vehicle_id],...w.calendarRange,title:w.shop,kind:'Werkstatt',tone:'working',allDay:!!w.all_day,action:'visit',id:w.id});
   }
   for(const g of weekData?.events || [])list.push({assets:g.assetIds || [],start:g.start,end:g.end,title:g.title,kind:'Google Kalender',tone:'muted',allDay:g.start.length===10});
   return list;
@@ -296,3 +291,27 @@ $('weekDate').onchange=e=>switchWeek(e.target.value);
 $('weekPrev').onclick=()=>switchWeek(moveBookingDay(weekOf,-7));
 $('weekNext').onclick=()=>switchWeek(moveBookingDay(weekOf,7));
 $('weekToday').onclick=()=>switchWeek(todayKey());
+
+let replacementGeneration=0;
+async function refreshReplacementAlerts(){
+  const generation=++replacementGeneration;
+  const panel=$('replacementWarning'),rows=$('replacementRows');
+  try {
+    const {alerts,error}=await call('/api/replacement-alerts');
+    if(generation!==replacementGeneration)return;
+    panel.hidden=!alerts.length && !error;
+    $('replacementCount').textContent=alerts.length===1?'Ein gesperrtes Fahrzeug wird innerhalb der nächsten 7 Tage gebraucht.':
+      alerts.length?alerts.length+' Überschneidungen mit Fahrzeugsperren in den nächsten 7 Tagen.':'';
+    $('replacementError').hidden=!error;
+    $('replacementError').textContent=error?error+' Externe Belegungen und Ersatzfahrzeuge können nur bei vollständigem Abgleich bestätigt werden.':'';
+    rows.innerHTML=alerts.map(a=>{
+      const options=error?'Verfügbarkeit noch ungeklärt':a.alternatives.length?a.alternatives.join(' · '):'Kein passendes Fahrzeug für den gesamten Zeitraum frei';
+      const link=a.requestId && data.some(r=>r.id===a.requestId)?actionButton('edit',a.requestId,'Anfrage öffnen','link'):'';
+      return '<article><div><strong>'+esc(a.vehicle)+'</strong> '+badge(a.reason,'pending')+'</div><p>'+esc(a.source+' · '+a.title)+'<br>'+esc(bookingPeriodLabel(a,calendarTime))+'</p><p><strong>Ersatz ('+esc(a.type)+')</strong> · '+esc(options)+'</p>'+link+'</article>';
+    }).join('');
+  }catch{
+    if(generation!==replacementGeneration)return;
+    panel.hidden=false;rows.replaceChildren();$('replacementCount').textContent='';
+    $('replacementError').hidden=false;$('replacementError').textContent='Sperren und Ersatzfahrzeuge konnten nicht geprüft werden.';
+  }
+}

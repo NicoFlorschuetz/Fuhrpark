@@ -114,14 +114,33 @@ async function workshopCheck(db,input) {
   return {hits,warning,signature};
 }
 
+async function correctWorkshop(db,v,input,shop,kind) {
+  visitPeriod(input);
+  const dropped=input.dropped ?? v.dropped,returned=input.returned ?? v.returned;
+  const now=berlinMinute(new Date());
+  if(v.dropped && (!dropped || !instant(dropped) || dropped>now)) throw Error('Bitte die tatsächliche Abgabe prüfen.');
+  if(v.returned && (!returned || !instant(returned) || returned<dropped || returned>now)) throw Error('Bitte die tatsächliche Rücknahme prüfen.');
+  if(v.status==='In der Werkstatt'){
+    const check=await workshopCheck(db,{...input,start:input.allDay?dropped.slice(0,10)+'T00:00':dropped,finish:null});
+    if((check.hits.length || check.warning) && input.confirmed!==check.signature)return check;
+  }
+  const saved=await db.prepare(`UPDATE workshop_visits SET shop=?,kind=?,start=?,finish=?,all_day=?,dropped=?,returned=?,version=version+1,sync_error=''
+    WHERE id=? AND version=? AND status=? AND sync_until<=?`).bind(shop,kind,input.start,input.finish || null,Number(input.allDay),
+    v.dropped?dropped:null,v.returned?returned:null,v.id,v.version,v.status,Date.now()).run();
+  if(!saved.meta.changes)throw Error('Termin inzwischen geändert. Bitte erneut öffnen.');
+  await syncWorkshop(db,v.id);
+}
+
+
 async function saveWorkshop(db,input) {
   if (!/^[a-f0-9]{32}$/.test(input.id)) throw Error('Bitte die Werkstattplanung erneut öffnen.');
   const shop=defectText(input.shop,120,true),kind=defectText(input.kind,100,true);
   const vehicle=await db.prepare('SELECT name FROM fleet_assets AS vehicles WHERE id=?').bind(input.vehicleId).first();
   if (!vehicle) throw Error('Fahrzeug nicht gefunden.');
   const old=await db.prepare('SELECT * FROM workshop_visits WHERE id=?').bind(input.id).first();
-  if (old && (old.version!==input.version || old.vehicle_id!==input.vehicleId || old.status!=='Geplant')) throw Error('Der Termin wurde bereits gespeichert oder geändert. Bitte neu öffnen.');
+  if (old && (old.version!==input.version || old.vehicle_id!==input.vehicleId)) throw Error('Der Termin wurde bereits gespeichert oder geändert. Bitte neu öffnen.');
   if (!old && input.version) throw Error('Termin nicht gefunden.');
+  if(old && old.status!=='Geplant')return correctWorkshop(db,old,input,shop,kind);
   const check=await workshopCheck(db,input);
   if ((check.hits.length || check.warning) && input.confirmed!==check.signature) return check;
   const ids=input.defectIds;

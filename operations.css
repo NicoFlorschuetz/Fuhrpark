@@ -73,3 +73,7 @@ body:has(#aufgaben:not(.hidden)) dialog[open],#recordDialog[open]{margin:0 0 0 a
  #weekDayView .week-item{width:100%;margin:.3rem 0;padding:.5rem}.week-item span{white-space:normal}
  .agenda-mark{background:#fff2cf;padding:.35rem}
 }
+#replacementWarning{margin:.75rem 0 1.1rem;border-inline-start:4px solid #b67a23}
+#replacementWarning h2{margin:0}#replacementWarning p{margin:.4rem 0}
+#replacementRows article{border-top:1px solid var(--line);padding:.65rem 0}
+#replacementRows article p{color:var(--ink)}#replacementRows .link{padding:.3rem 0}

@@ -155,7 +155,7 @@ button.state-badge{text-align:start}
 button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 .fleet-status{display:grid;justify-items:start;gap:.3rem}
 /* operations-css */
-</style><aside><div class="site-name">Fuhrpark Würzburg</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Fahrzeugtafel</button><button data-page="aufgaben">Aufgaben</button><button data-page="woche">Wochenplan</button><button data-page="anfragen">Anfragen</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="werkstatt">Werkstatt</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><div id="typeBar" aria-label="Nach Fahrzeugtyp filtern"></div>
+</style><aside><div class="site-name">Fuhrpark Würzburg</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Fahrzeugtafel</button><button data-page="aufgaben">Aufgaben</button><button data-page="woche">Wochenplan</button><button data-page="anfragen">Anfragen</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="werkstatt">Werkstatt</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="replacementWarning" class="card" hidden aria-labelledby="replacementTitle"><h2 id="replacementTitle">Ersatzfahrzeug prüfen</h2><p id="replacementCount" role="status"></p><div id="replacementRows"></div><p id="replacementError" role="status" hidden></p></section><div id="typeBar" aria-label="Nach Fahrzeugtyp filtern"></div>
 <section id="dashboard">
   <div class="dashboard-title"><h1>Fahrzeugtafel</h1><time id="dashboardDate"></time></div>
   <section class="card task-peek"><div class="panel-heading"><h2>Offene Aufgaben</h2><a href="#aufgaben">Alle ansehen</a></div><div id="taskPreview"></div></section>
@@ -294,11 +294,12 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 <form id="directoryForm"><label>Name der Werkstatt<input id="directoryName" maxlength="120" required></label>
 <label>Art der Werkstatt<input id="directoryKind" list="directoryKinds" maxlength="100" required><datalist id="directoryKinds"><option>Kfz-Werkstatt</option><option>Aufbauhersteller</option><option>Funktechnik</option></datalist></label>
 <p id="directoryError" role="alert"></p><div class="toolbar"><button id="directorySubmit">Werkstatt speichern</button><button class="secondary" type="button" data-visit-close>Abbrechen</button></div></form></dialog>
-<dialog id="visitDetails" aria-labelledby="visitDetailTitle"><h2 id="visitDetailTitle"></h2><p class="defect-text" id="visitDetailText"></p><form method="dialog"><button class="secondary">Schließen</button></form></dialog><dialog id="visitDialog" aria-labelledby="visitHeading"><h2 id="visitHeading">Werkstatttermin planen</h2>
+<dialog id="visitDetails" aria-labelledby="visitDetailTitle"><h2 id="visitDetailTitle"></h2><p class="defect-text" id="visitDetailText"></p><button type="button" id="editVisitDetails">Termin bearbeiten</button><form method="dialog"><button class="secondary">Schließen</button></form></dialog><dialog id="visitDialog" aria-labelledby="visitHeading"><h2 id="visitHeading">Werkstatttermin planen</h2>
 <form id="visitForm"><label>Fahrzeug<select id="visitVehicle" required></select></label>
 <label>Werkstatt<select id="visitDirectory" required></select></label><button class="link" id="visitAddWorkshop" type="button">Neue Werkstatt anlegen</button>
-<div class="grid"><label>Abgabe<input id="visitStart" type="date" required></label>
+<div class="grid"><label>Geplante Abgabe<input id="visitStart" type="date" required></label>
 <label>Bis einschließlich <input id="visitFinish" type="date" required></label><label class="all-day-option"><input type="checkbox" class="all-day" id="visitAllDay">Ganztägig</label></div><label class="block-toggle"><input type="checkbox" id="visitOpenEnd">Rückgabetag noch offen</label>
+<div class="grid"><label id="actualDropLabel" hidden>Tatsächliche Abgabe<input id="actualDrop" type="datetime-local"></label><label id="actualReturnLabel" hidden>Tatsächliche Rücknahme<input id="actualReturn" type="datetime-local"></label></div>
 <fieldset><legend>Mängel für diesen Besuch</legend><div id="visitDefects"></div></fieldset>
 <div class="notice" id="visitCheck" role="status" hidden></div>
 <label id="visitAckLabel" hidden><input type="checkbox" id="visitAck" style="width:auto"> Termin mit diesen Hinweisen eintragen</label>
@@ -538,7 +539,7 @@ async function call(path,body){const res=await fetch(path,{method:body===undefin
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
   listSuggestions=new Map();
-  taskChecks=new Map((state.checkmarks || []).map(x=>[x.task_key,x.revision]));visits=state.visits || [];loadWorkshopDirectory(state.directory || [],visits);defects=state.defects || [];renderWorkshop();render();renderFleet();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();
+  taskChecks=new Map((state.checkmarks || []).map(x=>[x.task_key,x.revision]));visits=state.visits || [];loadWorkshopDirectory(state.directory || [],visits);defects=state.defects || [];renderWorkshop();render();renderFleet();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();void refreshReplacementAlerts();
   void loadListSuggestions(data,listSuggestions);
   const pending=state.migration;
   $('clientMigration').hidden=!pending;
@@ -871,8 +872,7 @@ $('vehicleRows').addEventListener('click', async event => {
   const appointment=event.target.closest('button[data-fleet-visit]');
   if (appointment) {
     const visit=visits.find(v=>v.id===appointment.dataset.fleetVisit);
-    if (visit?.status==='Geplant') openVisit(visit);
-    else if (visit) {location.hash='werkstatt';requestAnimationFrame(()=>$('workshopList').querySelector('[data-id="'+CSS.escape(visit.id)+'"]')?.focus())}
+    if(visit)openVisit(visit);
     return;
   }
   if (!button) return;

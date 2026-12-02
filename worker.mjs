@@ -639,6 +639,7 @@ export default {async fetch(request,env,ctx) {
       return json({checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
+    if(request.method==='GET' && path==='/api/replacement-alerts')return json(await replacementAlerts(db));
     if (request.method==='GET' && path==='/api/defect-occupancy') return json(await defectOccupancy(db));
     if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month'),url.searchParams.get('week')));
     if (request.method==='GET' && path==='/oauth/callback') {
