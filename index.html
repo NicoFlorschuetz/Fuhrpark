@@ -227,7 +227,6 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
           <option value="">Bitte auswählen</option><option>KTW</option><option>RTW</option>
           <option>MTW</option><option>ELW</option><option>GW</option><option>Kommandowagen</option><option>Anhänger</option>
         </select></label>
-        <label id="mileageField">Tachostand (km)<input name="odometer" type="number" step="1" min="0" max="99999999" placeholder="Noch nicht erfasst"></label>
         <fieldset id="towConfig" hidden><legend>Passende Zugfahrzeuge</legend><div id="towChecks"></div></fieldset>
         <label>Fahrzeugstatus <select name="workshop"><option value="0">Einsatzbereit</option><option value="1">Werkstatt</option></select></label>
         <label>Nächster TÜV-Termin <input name="inspectionDate" type="date"></label>
@@ -239,7 +238,7 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
     </form>
     <div class="toolbar" id="fleetInventory"><label>Fahrzeugliste<select id="fleetFilter"><option value="">Alle Fahrzeuge</option><option value="ready">Einsatzklar</option><option value="limited">Bedingt einsetzbar oder Prüfung offen</option><option value="blocked">Gesperrt oder in der Werkstatt</option></select></label></div>
     <div class="tablewrap"><table>
-      <thead><tr><th>Name</th><th>Kennzeichen</th><th>Typ</th><th>Status</th><th>Nächster TÜV-Termin</th><th>Tachostand</th><th>Aktion</th></tr></thead>
+      <thead><tr><th>Name</th><th>Kennzeichen</th><th>Typ</th><th>Status</th><th>Nächster TÜV-Termin</th><th>Aktion</th></tr></thead>
       <tbody id="vehicleRows"></tbody>
     </table></div>
   </div>
@@ -843,14 +842,13 @@ function renderFleet() {
   $('vehicleRows').innerHTML = vehicles.filter(v=>!view || vehicleReadiness(v,now)===view).map(vehicle => {
     const readiness=vehicleReadiness(vehicle,now);
     const inspection = vehicle.inspectionDate?.split('-').reverse().join('.') || 'Offen';
-    return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.licensePlate || '–')}</td><td>${esc(vehicle.type)}</td><td>${fleetStatusBadges(vehicle,readiness)}</td><td>${esc(inspection)}</td><td>${vehicle.type==='Anhänger'?'–':vehicle.odometer==null?'Noch nicht erfasst':vehicle.odometer.toLocaleString('de-DE')+' km'}</td>
+    return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.licensePlate || '–')}</td><td>${esc(vehicle.type)}</td><td>${fleetStatusBadges(vehicle,readiness)}</td><td>${esc(inspection)}</td>
       <td><button class="link" data-vehicle-id="${esc(vehicle.id)}">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> ${defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r))?'<button class="link" data-readiness data-vehicle-id="'+esc(vehicle.id)+'">Einsatzfähigkeit bearbeiten</button>':''} <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
-  }).join('') || '<tr><td colspan="7">Keine passenden Fahrzeuge.</td></tr>';
+  }).join('') || '<tr><td colspan="6">Keine passenden Fahrzeuge.</td></tr>';
 }
 
 function vehicleExtras(vehicle) {
   const trailer=vehicleForm.elements.type.value==='Anhänger';
-  $('mileageField').hidden=trailer;vehicleForm.elements.odometer.disabled=trailer;
   $('towConfig').hidden=!trailer;
   $('towChecks').innerHTML=vehicles.filter(v=>v.type!=='Anhänger' && v.id!==editingVehicle).map(v=>
     '<label class="block-toggle"><input type="checkbox" name="tow" value="'+esc(v.id)+'"'+(vehicle?.towIds?.includes(v.id)?' checked':'')+'>'+esc(v.name)+'</label>').join('') || '<p>Zuerst ein Motorfahrzeug anlegen.</p>';
@@ -863,7 +861,6 @@ function editVehicle(vehicle) {
   vehicleForm.elements.type.value = vehicle?.type || '';
   vehicleForm.elements.workshop.value=String(vehicle?.workshop ?? 0);
   vehicleForm.elements.inspectionDate.value = vehicle?.inspectionDate || '';
-  vehicleForm.elements.odometer.value=vehicle?.odometer ?? '';
   vehicleExtras(vehicle);
   $('saveVehicle').textContent = vehicle ? 'Änderungen speichern' : 'Fahrzeug anlegen';
   $('cancelVehicleEdit').classList.toggle('hidden', !vehicle);
