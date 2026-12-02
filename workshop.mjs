@@ -114,7 +114,7 @@ async function workshopCheck(db,input) {
   return {hits,warning,signature};
 }
 
-async function correctWorkshop(db,v,input,shop,kind) {
+async function correctWorkshop(db,v,input,shop,kind,note) {
   visitPeriod(input);
   const dropped=input.dropped ?? v.dropped,returned=input.returned ?? v.returned;
   const now=berlinMinute(new Date());
@@ -124,8 +124,8 @@ async function correctWorkshop(db,v,input,shop,kind) {
     const check=await workshopCheck(db,{...input,start:input.allDay?dropped.slice(0,10)+'T00:00':dropped,finish:null});
     if((check.hits.length || check.warning) && input.confirmed!==check.signature)return check;
   }
-  const saved=await db.prepare(`UPDATE workshop_visits SET shop=?,kind=?,start=?,finish=?,all_day=?,dropped=?,returned=?,version=version+1,sync_error=''
-    WHERE id=? AND version=? AND status=? AND sync_until<=?`).bind(shop,kind,input.start,input.finish || null,Number(input.allDay),
+  const saved=await db.prepare(`UPDATE workshop_visits SET shop=?,kind=?,note=?,start=?,finish=?,all_day=?,dropped=?,returned=?,version=version+1,sync_error=''
+    WHERE id=? AND version=? AND status=? AND sync_until<=?`).bind(shop,kind,note,input.start,input.finish || null,Number(input.allDay),
     v.dropped?dropped:null,v.returned?returned:null,v.id,v.version,v.status,Date.now()).run();
   if(!saved.meta.changes)throw Error('Termin inzwischen geändert. Bitte erneut öffnen.');
   await syncWorkshop(db,v.id);
@@ -140,7 +140,8 @@ async function saveWorkshop(db,input) {
   const old=await db.prepare('SELECT * FROM workshop_visits WHERE id=?').bind(input.id).first();
   if (old && (old.version!==input.version || old.vehicle_id!==input.vehicleId)) throw Error('Der Termin wurde bereits gespeichert oder geändert. Bitte neu öffnen.');
   if (!old && input.version) throw Error('Termin nicht gefunden.');
-  if(old && old.status!=='Geplant')return correctWorkshop(db,old,input,shop,kind);
+  const note=input.note===undefined?(old?.note || ''):defectText(input.note,2000);
+  if(old && old.status!=='Geplant')return correctWorkshop(db,old,input,shop,kind,note);
   const check=await workshopCheck(db,input);
   if ((check.hits.length || check.warning) && input.confirmed!==check.signature) return check;
   const ids=input.defectIds;
@@ -155,11 +156,11 @@ async function saveWorkshop(db,input) {
     AND NOT EXISTS(SELECT 1 FROM workshop_visits w,json_each(w.defects) j
       WHERE w.id!=? AND w.status IN ('Geplant','In der Werkstatt') AND json_extract(j.value,'$.id') IN (SELECT value FROM json_each(?)))`;
   const guards=[input.vehicleId,selected,input.vehicleId,input.id,JSON.stringify(ids)];
-  const args=[shop,kind,input.start,input.finish || null,selected];
-  const saved=old?await db.prepare(`UPDATE workshop_visits SET all_day=?,shop=?,kind=?,start=?,finish=?,defects=?,version=version+1,sync_error=''
+  const args=[shop,kind,note,input.start,input.finish || null,selected];
+  const saved=old?await db.prepare(`UPDATE workshop_visits SET all_day=?,shop=?,kind=?,note=?,start=?,finish=?,defects=?,version=version+1,sync_error=''
     WHERE id=? AND version=? AND status='Geplant' AND sync_until<=? AND ${guard}`).bind(Number(input.allDay),...args,input.id,input.version,Date.now(),...guards).run():
-    await db.prepare(`INSERT INTO workshop_visits(shop,kind,start,finish,defects,id,vehicle_id,callsign,status,all_day)
-      SELECT ?,?,?,?,?,?,?,?,'Geplant',? WHERE ${guard}`).bind(...args,input.id,input.vehicleId,vehicle.name,Number(input.allDay),...guards).run();
+    await db.prepare(`INSERT INTO workshop_visits(shop,kind,note,start,finish,defects,id,vehicle_id,callsign,status,all_day)
+      SELECT ?,?,?,?,?,?,?,?,?,'Geplant',? WHERE ${guard}`).bind(...args,input.id,input.vehicleId,vehicle.name,Number(input.allDay),...guards).run();
   if (!saved.meta.changes) throw Error('Termin oder Mängelzuordnung inzwischen geändert. Bitte neu öffnen.');
   await syncWorkshop(db,input.id);
 }

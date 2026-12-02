@@ -132,7 +132,7 @@ function renderWorkshop() {
     if (v.synced!==v.version) buttons.push(workshopButton('sync',v.id,'Kalenderabgleich wiederholen'));
     const repairs=v.defects.map(d=>'<li>'+esc(d.description)+(d.note?' · '+(d.fixed===true?'Behoben · ':d.fixed===false?'Weiter offen · ':'')+esc(d.note):'')+'</li>').join('');
     return '<article class="card defect-entry workshop-card" data-tile="button[data-work-action='+(v.status==='Geplant'?'edit':'details')+']" data-tone="'+statusTone(v.status)+'"><div class="row"><h3>'+esc(v.callsign)+'</h3>'+badge(v.status==='Geplant'?'Termin vereinbart':v.status,statusTone(v.status))+'</div><p>'+esc(v.shop)+' · '+esc(v.kind)+'</p><p>Abgabe '+esc(calendarTime(v.dropped || plannedStart(v)))+' · '+(v.returned?'Zurück seit '+esc(calendarTime(v.returned)):v.finish?'Geplante Rückgabe '+esc(calendarTime(plannedFinish(v))):'Rückgabe offen')+'</p>'+
-      (repairs?'<ul>'+repairs+'</ul>':'')+(v.synced!==v.version?'<p role="status">Google-Kalenderabgleich ausstehend. '+esc(v.sync_error)+'</p>':'')+'<div class="toolbar">'+(v.status==='Geplant'?'':workshopButton('details',v.id,'Termindetails'))+buttons.join('')+'</div></article>';
+      (v.note?'<p class="defect-text"><strong>Hinweis</strong><br>'+esc(v.note)+'</p>':'')+(repairs?'<ul>'+repairs+'</ul>':'')+(v.synced!==v.version?'<p role="status">Google-Kalenderabgleich ausstehend. '+esc(v.sync_error)+'</p>':'')+'<div class="toolbar">'+(v.status==='Geplant'?'':workshopButton('details',v.id,'Termindetails'))+buttons.join('')+'</div></article>';
   }
   $('workshopList').innerHTML=openVisits.map(card).join('') || '<p>Keine offenen Werkstatttermine.</p>';
   const history=visits.filter(v=>!visitOpen(v));
@@ -141,7 +141,7 @@ function renderWorkshop() {
 }
 function visitFields() {
   const w=directory.get($('visitDirectory').value);
-  return {...visitDraft,vehicleId:$('visitVehicle').value,shop:w?.name || '',kind:w?.kind || '',
+  return {...visitDraft,vehicleId:$('visitVehicle').value,shop:w?.name || '',kind:w?.kind || '',note:$('visitNote').value,
     dropped:$('actualDrop').disabled?null:$('actualDrop').value,returned:$('actualReturn').disabled?null:$('actualReturn').value,
     allDay:$('visitStart').type==='date',start:$('visitStart').value,finish:$('visitOpenEnd').checked?'':$('visitFinish').value,defectIds:[...$('visitDefects').querySelectorAll('input:checked')].map(i=>i.value)};
 }
@@ -175,7 +175,7 @@ async function previewVisit() {
   } catch(error) {if (seq===visitCheckNumber) {$('visitCheck').dataset.tone='error';$('visitCheck').textContent=error.message}}
 }
 function openVisit(v=null,r=null) {
-  $('visitForm').reset();
+  $('visitForm').reset();$('visitNote').value=v?.note || '';
   visitDraft={id:v?.id || crypto.randomUUID().replaceAll('-',''),version:v?.version || 0};
   const select=$('visitVehicle');
   select.replaceChildren(new Option('Funkrufnamen wählen',''));
@@ -249,7 +249,7 @@ for (const id of ['workshopList','workshopHistory','workshopAlerts','missingVisi
   if (action==='details') {
     if (v.status==='Geplant') {openVisit(v);return}
     $('visitDetailTitle').textContent=v.callsign+' · '+v.shop;
-    $('visitDetailText').textContent=[v.kind,v.status,'Abgabe: '+calendarTime(v.dropped || plannedStart(v)),v.returned?'Rücknahme: '+calendarTime(v.returned):v.finish?'Geplante Rückgabe: '+calendarTime(plannedFinish(v)):'Rückgabe offen',...v.defects.map(d=>d.description)].join('\n');
+    $('visitDetailText').textContent=[v.kind,v.status,'Abgabe: '+calendarTime(v.dropped || plannedStart(v)),v.returned?'Rücknahme: '+calendarTime(v.returned):v.finish?'Geplante Rückgabe: '+calendarTime(plannedFinish(v)):'Rückgabe offen',...v.defects.map(d=>d.description),...(v.note?['Hinweis: '+v.note]:[])].join('\n');
     $('editVisitDetails').onclick=()=>{$('visitDetails').close();openVisit(v)};
     $('visitDetails').showModal();return;
   }

@@ -158,6 +158,7 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 </style><aside><div class="site-name">Fuhrpark Würzburg</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Fahrzeugtafel</button><button data-page="aufgaben">Aufgaben</button><button data-page="woche">Wochenplan</button><button data-page="anfragen">Anfragen</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="werkstatt">Werkstatt</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="replacementWarning" class="card" hidden aria-labelledby="replacementTitle"><h2 id="replacementTitle">Ersatzfahrzeug prüfen</h2><p id="replacementCount" role="status"></p><div id="replacementRows"></div><p id="replacementError" role="status" hidden></p></section><div id="typeBar" aria-label="Nach Fahrzeugtyp filtern"></div>
 <section id="dashboard">
   <div class="dashboard-title"><h1>Fahrzeugtafel</h1><time id="dashboardDate"></time></div>
+  <section id="inspectionNotice" class="card task-peek" hidden><div class="panel-heading"><h2>TÜV-Erinnerungen</h2><a href="#fleet">Fahrzeuge ansehen</a></div><ul id="inspectionList"></ul></section>
   <section class="card task-peek"><div class="panel-heading"><h2>Offene Aufgaben</h2><a href="#aufgaben">Alle ansehen</a></div><div id="taskPreview"></div></section>
   <div id="vehicleBoard" aria-label="Fahrzeuge"></div>
   <h2 class="global-heading">Gesamter Fuhrpark</h2>
@@ -300,6 +301,7 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 <div class="grid"><label>Geplante Abgabe<input id="visitStart" type="date" required></label>
 <label>Bis einschließlich <input id="visitFinish" type="date" required></label><label class="all-day-option"><input type="checkbox" class="all-day" id="visitAllDay">Ganztägig</label></div><label class="block-toggle"><input type="checkbox" id="visitOpenEnd">Rückgabetag noch offen</label>
 <div class="grid"><label id="actualDropLabel" hidden>Tatsächliche Abgabe<input id="actualDrop" type="datetime-local"></label><label id="actualReturnLabel" hidden>Tatsächliche Rücknahme<input id="actualReturn" type="datetime-local"></label></div>
+<label>Hinweis zum Werkstatttermin (optional)<textarea id="visitNote" rows="3" maxlength="2000"></textarea></label>
 <fieldset><legend>Mängel für diesen Besuch</legend><div id="visitDefects"></div></fieldset>
 <div class="notice" id="visitCheck" role="status" hidden></div>
 <label id="visitAckLabel" hidden><input type="checkbox" id="visitAck" style="width:auto"> Termin mit diesen Hinweisen eintragen</label>
@@ -539,7 +541,7 @@ async function call(path,body){const res=await fetch(path,{method:body===undefin
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
   listSuggestions=new Map();
-  taskChecks=new Map((state.checkmarks || []).map(x=>[x.task_key,x.revision]));visits=state.visits || [];loadWorkshopDirectory(state.directory || [],visits);defects=state.defects || [];renderWorkshop();render();renderFleet();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();void refreshReplacementAlerts();
+  taskChecks=new Map((state.checkmarks || []).map(x=>[x.task_key,x.revision]));visits=state.visits || [];loadWorkshopDirectory(state.directory || [],visits);defects=state.defects || [];renderWorkshop();render();renderFleet();renderInspectionNotice();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();void refreshReplacementAlerts();
   void loadListSuggestions(data,listSuggestions);
   const pending=state.migration;
   $('clientMigration').hidden=!pending;
@@ -837,6 +839,23 @@ function vehicleReadiness(vehicle,now) {
   return 'ready';
 }
 $('fleetFilter').onchange=renderFleet;
+function inspectionReminderDate(due) {
+  const prior=new Date(due.slice(0,7)+'-01T12:00:00Z');
+  prior.setUTCDate(0);
+  const day=Math.min(Number(due.slice(8)),prior.getUTCDate());
+  return prior.toISOString().slice(0,8)+String(day).padStart(2,'0');
+}
+function renderInspectionNotice(){
+  const today=todayKey();
+  const due=vehicles.filter(v=>v.inspectionDate && inspectionReminderDate(v.inspectionDate)<=today)
+    .sort((a,b)=>a.inspectionDate.localeCompare(b.inspectionDate) || a.name.localeCompare(b.name,'de'));
+  $('inspectionNotice').hidden=!due.length;
+  $('inspectionList').innerHTML=due.map(v=>{
+    const past=v.inspectionDate<today;
+    return '<li><strong>'+esc(v.name)+'</strong>'+esc(v.licensePlate?' · '+v.licensePlate:'')+' · '+
+      badge((past?'Überfällig seit ':v.inspectionDate===today?'Heute fällig · ':'Fällig am ')+calendarTime(v.inspectionDate),past?'error':'pending')+'</li>';
+  }).join('');
+}
 function renderFleet() {
   const view=$('fleetFilter').value,now=berlinClock.format(new Date()).replace(' ','T').slice(0,16);
   $('vehicleRows').innerHTML = vehicles.filter(v=>!view || vehicleReadiness(v,now)===view).map(vehicle => {
