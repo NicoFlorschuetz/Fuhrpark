@@ -2,7 +2,6 @@
 #typeBar button{font-size:.9rem;padding:.38rem .8rem;border-radius:1.4rem}
 #typeBar [aria-pressed=true]{background:var(--strong);color:white}
 .task-peek{margin:0 0 1.1rem}
-#taskPreview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.6rem}
 .task-row{display:flex;flex-direction:column;align-items:flex-start;gap:.25rem;text-align:left;background:transparent;color:var(--ink);border:0;border-bottom:1px solid var(--line);border-radius:0;padding:.85rem 0;width:100%}
 .task-row:hover,.op-action:hover,.asset-name:hover{text-decoration:underline;text-underline-offset:.2em}
 .task-row span,.asset-card dt,.week-vehicle small{color:var(--muted);font-size:.9rem;font-weight:450}
