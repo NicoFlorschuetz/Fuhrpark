@@ -155,7 +155,7 @@ button.state-badge{text-align:start}
 button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 .fleet-status{display:grid;justify-items:start;gap:.3rem}
 /* operations-css */
-</style><aside><div class="site-name">Fuhrpark Würzburg</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Fahrzeugtafel</button><button data-page="aufgaben">Aufgaben</button><button data-page="woche">Wochenplan</button><button data-page="anfragen">Anfragen</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="defects">Mängel</button><button data-page="werkstatt">Werkstatt</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="replacementWarning" class="card" hidden aria-labelledby="replacementTitle"><h2 id="replacementTitle">Ersatzfahrzeug prüfen</h2><p id="replacementCount" role="status"></p><div id="replacementRows"></div><p id="replacementError" role="status" hidden></p></section><div id="typeBar" aria-label="Nach Fahrzeugtyp filtern"></div>
+</style><aside><div class="site-name">Fuhrpark Würzburg</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Fahrzeugtafel</button><button data-page="aufgaben">Aufgaben</button><button data-page="woche">Wochenplan</button><button data-page="anfragen">Anfragen</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="instandhaltung">Instandhaltung</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="replacementWarning" class="card" hidden aria-labelledby="replacementTitle"><h2 id="replacementTitle">Ersatzfahrzeug prüfen</h2><p id="replacementCount" role="status"></p><div id="replacementRows"></div><p id="replacementError" role="status" hidden></p></section><div id="typeBar" aria-label="Nach Fahrzeugtyp filtern"></div>
 <section id="dashboard">
   <div class="dashboard-title"><h1>Fahrzeugtafel</h1><time id="dashboardDate"></time></div>
   <section id="inspectionNotice" class="card task-peek" hidden><div class="panel-heading"><h2>TÜV-Erinnerungen</h2><a href="#fleet">Fahrzeuge ansehen</a></div><ul id="inspectionList"></ul></section>
@@ -208,14 +208,17 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
     <div id="monthAgenda" aria-label="Terminliste nach Tagen"></div><div class="month-grid" id="monthGrid" aria-label="Monatsübersicht"></div><h2 id="dayTitle"></h2><div class="calendar" id="events"></div>
   </div>
 </section>
-<section id="defects" class="hidden"><div class="row"><h1>Mängel</h1><div class="toolbar"><button type="button" id="createDefect" disabled>Mangel anlegen</button><a href="/maengelmeldung" target="_blank" rel="noopener">Meldeformular öffnen</a></div></div>
+<section id="instandhaltung" class="hidden">
+<div class="maintenance-head"><h1>Instandhaltung</h1><div class="toolbar"><button type="button" id="createDefect" disabled>Mangel anlegen</button><button type="button" class="secondary" id="planVisit">Werkstatttermin planen</button></div></div>
+<nav class="maintenance-nav" aria-label="Ansichten der Instandhaltung"><a href="#instandhaltung">Überblick</a><a href="#defects">Mängel</a><a href="#werkstatt">Werkstatt</a></nav>
+<section id="maintenanceOverview" aria-label="Offene Vorgänge"><div id="maintenanceBoard"></div></section>
+<section id="defects" class="hidden"><div class="panel-heading"><h2>Mängelmeldungen</h2><a href="/maengelmeldung" target="_blank" rel="noopener">Meldeformular öffnen</a></div>
 <div class="toolbar"><label>Fahrzeug<select id="defectVehicle"><option value="">Alle Fahrzeuge</option></select></label>
 <label>Ansicht<select id="defectStatus"><option value="offen">Offene Meldungen und Sperren</option><option value="alle">Gesamte Historie</option></select></label></div>
 <section id="replan" class="notice" hidden><h2>Buchungen gesperrter Fahrzeuge</h2><div id="replanList"></div></section><div id="defectList"></div></section>
-<section id="werkstatt" class="hidden"><div class="row"><h1>Werkstatt</h1><div class="toolbar"><button type="button" id="planVisit">Werkstatttermin planen</button><button type="button" class="secondary" id="addWorkshop">Werkstatt anlegen</button></div></div>
-<details class="card"><summary>Werkstattverzeichnis</summary><ul id="workshopDirectoryList"></ul></details>
+<section id="werkstatt" class="hidden"><div class="panel-heading"><h2>Werkstatttermine</h2><button type="button" class="link" id="addWorkshop">Werkstatt anlegen</button></div>
 <section id="missingVisitTasks" class="card workshop-tasks" hidden><h2>Werkstatttermin fehlt</h2><ul id="missingVisitList"></ul></section>
-<div id="workshopList"></div><details id="workshopArchive"><summary>Abgeschlossene und abgesagte Termine</summary><div id="workshopHistory"></div></details></section>
+<div id="workshopList"></div><details id="workshopArchive"><summary>Abgeschlossene und abgesagte Termine</summary><div id="workshopHistory"></div></details><details class="card maintenance-directory"><summary>Werkstattverzeichnis</summary><ul id="workshopDirectoryList"></ul></details></section></section>
 <section id="fleet" class="hidden">
   <h1>Fahrzeuge verwalten</h1>
   <div class="card">
@@ -336,9 +339,20 @@ function toast(message,tone='success'){
   output.dataset.tone=tone;output.textContent=message;output.classList.remove('hidden');
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>output.classList.add('hidden'),4500);
 }
-function show(p){for(const id of ['dashboard','aufgaben','woche','anfragen','calendar','fleet','defects','werkstatt','mail','settings'])$(id).classList.toggle('hidden',id!==p);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));showOperations(p);if(p==='calendar')loadCalendar()}function routeAdmin() {
+const adminPages=['dashboard','aufgaben','woche','anfragen','calendar','fleet','instandhaltung','mail','settings'];
+function show(p){
+  const maintenance=['instandhaltung','defects','werkstatt'].includes(p);
+  const page=maintenance?'instandhaltung':p;
+  for(const id of adminPages)$(id).classList.toggle('hidden',id!==page);
+  $('maintenanceOverview').hidden=p!=='instandhaltung';
+  for(const detail of ['defects','werkstatt'])$(detail).classList.toggle('hidden',p!==detail);
+  document.querySelectorAll('.maintenance-nav a').forEach(a=>a.setAttribute('aria-current',a.hash==='#'+p?'page':'false'));
+  document.querySelectorAll('nav button[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
+  showOperations(p);if(p==='calendar')loadCalendar();
+}
+function routeAdmin(){
   const target=location.hash.slice(1);
-  show(['aufgaben','woche','anfragen','calendar','fleet','defects','werkstatt','mail','settings'].includes(target)?target:'dashboard');
+  show([...adminPages,'defects','werkstatt'].includes(target)?target:'dashboard');
 }
 document.addEventListener('click',event=>{
   if (event.defaultPrevented || busy || event.target.closest('button,a,input,select,textarea,label,summary,form') || window.getSelection()?.toString()) return;
@@ -541,7 +555,7 @@ async function call(path,body){const res=await fetch(path,{method:body===undefin
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
   listSuggestions=new Map();
-  taskChecks=new Map((state.checkmarks || []).map(x=>[x.task_key,x.revision]));visits=state.visits || [];loadWorkshopDirectory(state.directory || [],visits);defects=state.defects || [];renderWorkshop();render();renderFleet();renderInspectionNotice();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();void refreshReplacementAlerts();
+  taskChecks=new Map((state.checkmarks || []).map(x=>[x.task_key,x.revision]));visits=state.visits || [];loadWorkshopDirectory(state.directory || [],visits);defects=state.defects || [];renderWorkshop();renderMaintenanceBoard();render();renderFleet();renderInspectionNotice();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();void refreshReplacementAlerts();
   void loadListSuggestions(data,listSuggestions);
   const pending=state.migration;
   $('clientMigration').hidden=!pending;

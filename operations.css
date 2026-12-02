@@ -77,3 +77,18 @@ body:has(#aufgaben:not(.hidden)) dialog[open],#recordDialog[open]{margin:0 0 0 a
 #replacementWarning h2{margin:0}#replacementWarning p{margin:.4rem 0}
 #replacementRows article{border-top:1px solid var(--line);padding:.65rem 0}
 #replacementRows article p{color:var(--ink)}#replacementRows .link{padding:.3rem 0}
+.maintenance-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+.maintenance-head h1,.maintenance-head .toolbar{margin:0}
+.maintenance-nav{display:flex;flex-direction:row;flex-wrap:wrap;gap:.25rem 1rem;margin:1.15rem 0 1.4rem;border-bottom:1px solid var(--line)}
+.maintenance-nav a{padding:.5rem .15rem;color:var(--muted);font-weight:620;text-decoration:none}
+.maintenance-nav a[aria-current=page]{color:var(--strong);box-shadow:inset 0 -3px var(--accent)}
+#maintenanceBoard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.maintenance-lane{border:1px solid var(--line);border-radius:.8rem;background:var(--paper);overflow:hidden}
+.maintenance-lane h2{display:flex;align-items:center;justify-content:space-between;background:var(--tone-paper);color:var(--tone-ink);padding:.8rem 1rem;margin:0;font-size:1.08rem}
+.maintenance-lane h2 span{font-variant-numeric:tabular-nums;font-size:.95rem}
+.maintenance-entry{display:grid;gap:.2rem;width:100%;text-align:left;background:white;color:var(--ink);border:0;border-bottom:1px solid var(--line);border-radius:0;padding:.8rem 1rem;overflow-wrap:anywhere}
+.maintenance-entry span{font-weight:450}.maintenance-entry small,.maintenance-lane>p{color:var(--muted)}.maintenance-lane>p{margin:1rem}
+.maintenance-entry:focus-visible{outline-offset:-3px}
+#instandhaltung .maintenance-directory,#workshopArchive{margin:.8rem 0}#workshopArchive{padding:1rem;background:white;border:1px solid var(--line);border-radius:.8rem}
+@media(min-width:1450px){#maintenanceBoard{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:650px){#maintenanceBoard{grid-template-columns:1fr}}

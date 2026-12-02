@@ -315,3 +315,29 @@ async function refreshReplacementAlerts(){
     $('replacementError').hidden=false;$('replacementError').textContent='Sperren und Ersatzfahrzeuge konnten nicht geprüft werden.';
   }
 }
+
+function renderMaintenanceBoard(){
+  const open=defects.filter(openDefectReport).sort((a,b)=>Number(b.blocked)-Number(a.blocked) || b.createdAt-a.createdAt);
+  const linked=new Set(visits.filter(visitOpen).flatMap(v=>v.defects.map(d=>d.id)));
+  const unplanned=open.filter(r=>!linked.has(r.id));
+  const needsDate=r=>r.workshopRequired && r.workshopDecision!=='waived';
+  const workshop=visits.filter(visitOpen).sort((a,b)=>a.start.localeCompare(b.start));
+  const entry=(action,id,name,detail,meta)=>'<button type="button" class="maintenance-entry" data-op="'+action+'" data-key="'+esc(id)+'"><strong>'+esc(name)+'</strong><span>'+esc(detail)+'</span><small>'+esc(meta)+'</small></button>';
+  function reportEntry(r){
+    return entry('defect',r.id,r.callsign,r.description,r.blocked?'Fahrzeug gesperrt':r.status);
+  }
+  function visitEntry(v){
+    const reason=v.defects.map(d=>d.description).join(' · ');
+    const date=v.status==='Geplant'?calendarTime(plannedStart(v)):v.finish?'Rückgabe am '+calendarTime(plannedFinish(v)):'Rückgabe offen';
+    return entry('visit',v.id,v.callsign,v.shop+(reason?' · '+reason:''),date);
+  }
+  function lane(title,items,empty,tone){
+    return '<section class="maintenance-lane" data-tone="'+tone+'"><h2>'+title+' <span>'+items.length+'</span></h2>'+(items.join('') || '<p>'+empty+'</p>')+'</section>';
+  }
+  $('maintenanceBoard').innerHTML=[
+    lane('Mängel bearbeiten',unplanned.filter(r=>!needsDate(r)).map(reportEntry),'Keine offenen Mängel ohne Terminplanung.','muted'),
+    lane('Termin vereinbaren',unplanned.filter(needsDate).map(r=>entry('plan',r.id,r.callsign,r.description,'Werkstatttermin planen')),'Kein Termin zu vereinbaren.','pending'),
+    lane('Termin vereinbart',workshop.filter(v=>v.status==='Geplant').map(visitEntry),'Keine geplanten Werkstattbesuche.','planned'),
+    lane('In der Werkstatt',workshop.filter(v=>v.status==='In der Werkstatt').map(visitEntry),'Aktuell kein Fahrzeug abgegeben.','working')
+  ].join('');
+}
