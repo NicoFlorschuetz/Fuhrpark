@@ -32,15 +32,19 @@ function renderDefects() {
   for (const [id,name] of [...names].sort((a,b)=>a[1].localeCompare(b[1]))) filter.add(new Option(name,id));
   if (names.has(selected)) filter.value=selected;
   const records=defects.filter(r=>(!filter.value || r.vehicleId===filter.value) && ($('defectStatus').value!=='offen' || openDefectReport(r)));
+  $('defectCount').textContent=records.length;
   $('defectList').innerHTML=records.map(r=>{
+    const open=openDefectReport(r);
     const observations=r.history.filter(h=>h.kind==='observation').length;
-    const urgent=openDefectReport(r) && !r.reviewedAssessment && r.assessment!=='Ja';
-    return `<article class="card defect-entry" data-tile="button[data-report]"><small>${esc(defectDate(r.createdAt))}</small><div class="row"><h3>${esc(names.get(r.vehicleId))}</h3>${badge(r.status,statusTone(r.status))}</div>
-      <p class="defect-text">${esc(r.description)}</p><p><strong>${urgent?'Einsatzfähigkeit prüfen · ':''}</strong>Einschätzung der meldenden Person: ${esc(r.assessment)}</p><p>Beurteilung der Verwaltung: ${esc(assessmentText(r.reviewedAssessment))}</p>
-      ${openDefectReport(r)?'<p>'+badge(reportWorkshopLabel(r),reportWorkshopTone(r))+'</p>':''}
-      ${r.blocked?'<p>'+badge('Fahrzeug wegen dieses Mangels gesperrt','error')+'</p>':''}
-      ${observations?'<p>Ergänzende Beobachtungen: '+observations+'</p>':''}
-      <button class="secondary" data-report="${esc(r.id)}">Meldung bearbeiten</button></article>`;
+    const review=open && !r.reviewedAssessment && r.assessment!=='Ja';
+    const readiness=r.blocked?badge('Fahrzeug gesperrt','error'):review?badge('Einsatzfähigkeit prüfen','pending'):
+      open && r.reviewedAssessment && r.reviewedAssessment!=='Ja'?badge(assessmentText(r.reviewedAssessment),r.reviewedAssessment==='Nein'?'error':'pending'):'';
+    return `<article class="record-item"><div class="record-row" data-tile="button[data-report]">
+      <div class="record-identity"><h3>${esc(names.get(r.vehicleId) || r.callsign)}</h3><small>${esc(defectDate(r.createdAt))}</small></div>
+      <div class="record-subject"><p class="record-title">${esc(r.description)}</p><div class="record-meta">${open?badge(reportWorkshopLabel(r),reportWorkshopTone(r)):''}${observations?'<small>'+observations+(observations===1?' Beobachtung':' Beobachtungen')+'</small>':''}</div></div>
+      <div class="record-status">${badge(r.status,statusTone(r.status))}${readiness}</div>
+      <button type="button" class="link record-action" data-report="${esc(r.id)}" aria-label="Meldung für ${esc(r.callsign)} bearbeiten">Bearbeiten</button>
+    </div></article>`;
   }).join('') || '<p>Keine Meldungen für diese Auswahl.</p>';
   const blocked=vehicles.filter(v=>v.defectBlocked && (!filter.value || filter.value===v.id));
   $('replan').hidden=!blocked.length;

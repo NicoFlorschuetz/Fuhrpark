@@ -116,6 +116,8 @@ function renderWorkshop() {
   const openVisits=visits.filter(visitOpen).sort((a,b)=>a.start.localeCompare(b.start));
   const missingRows=missing.map(r=>workshopTaskRow(r.callsign,(r.workshopRequired?'':'Bedarf ungeklärt · ')+r.description,workshopButton('review',r.id,'Mangel prüfen')+workshopButton('plan',r.id,'Termin planen')));
   $('allWorkshopTasks').textContent='Alle ansehen ('+(openVisits.length+missing.length)+')';
+  $('visitCount').textContent=openVisits.length;
+  $('missingVisitCount').textContent=missing.length;
   $('missingVisitTasks').hidden=!missing.length;
   $('missingVisitList').innerHTML=missingRows.join('');
   tasks.innerHTML=[
@@ -126,13 +128,24 @@ function renderWorkshop() {
   ].join('') || '<p>Keine offenen Werkstattaufgaben.</p>';
   $('planVisit').disabled=!vehicles.length;
   function card(v) {
-    const buttons=[workshopButton('edit',v.id,'Termin bearbeiten')];
-    if (v.status==='Geplant') buttons.push(workshopButton('drop',v.id,'Fahrzeug abgegeben'),workshopButton('cancel',v.id,'Termin absagen'));
-    if (v.status==='In der Werkstatt') buttons.push(workshopButton('return',v.id,'Fahrzeug zurücknehmen'));
-    if (v.synced!==v.version) buttons.push(workshopButton('sync',v.id,'Kalenderabgleich wiederholen'));
+    const actions=[];
+    if (v.status==='Geplant') actions.push(workshopButton('drop',v.id,'Fahrzeug abgegeben'),workshopButton('cancel',v.id,'Termin absagen'));
+    if (v.status==='In der Werkstatt') actions.push(workshopButton('return',v.id,'Fahrzeug zurücknehmen'));
+    if (v.status!=='Geplant') actions.push(workshopButton('details',v.id,'Termindetails'));
+    const syncPending=v.synced!==v.version;
+    if (syncPending) actions.push(workshopButton('sync',v.id,'Kalenderabgleich wiederholen'));
     const repairs=v.defects.map(d=>'<li>'+esc(d.description)+(d.note?' · '+(d.fixed===true?'Behoben · ':d.fixed===false?'Weiter offen · ':'')+esc(d.note):'')+'</li>').join('');
-    return '<article class="card defect-entry workshop-card" data-tile="button[data-work-action='+(v.status==='Geplant'?'edit':'details')+']" data-tone="'+statusTone(v.status)+'"><div class="row"><h3>'+esc(v.callsign)+'</h3>'+badge(v.status==='Geplant'?'Termin vereinbart':v.status,statusTone(v.status))+'</div><p>'+esc(v.shop)+' · '+esc(v.kind)+'</p><p>Abgabe '+esc(calendarTime(v.dropped || plannedStart(v)))+' · '+(v.returned?'Zurück seit '+esc(calendarTime(v.returned)):v.finish?'Geplante Rückgabe '+esc(calendarTime(plannedFinish(v))):'Rückgabe offen')+'</p>'+
-      (v.note?'<p class="defect-text"><strong>Hinweis</strong><br>'+esc(v.note)+'</p>':'')+(repairs?'<ul>'+repairs+'</ul>':'')+(v.synced!==v.version?'<p role="status">Google-Kalenderabgleich ausstehend. '+esc(v.sync_error)+'</p>':'')+'<div class="toolbar">'+(v.status==='Geplant'?'':workshopButton('details',v.id,'Termindetails'))+buttons.join('')+'</div></article>';
+    const returnLabel=v.returned?'Zurück seit '+calendarTime(v.returned):v.finish?'Rückgabe geplant für '+calendarTime(plannedFinish(v)):'Rückgabe offen';
+    return `<article class="record-item"><div class="record-row" data-tile="button[data-work-action=edit]">
+      <div class="record-identity"><h3>${esc(v.callsign)}</h3><small>Abgabe ${esc(calendarTime(v.dropped || plannedStart(v)))}</small></div>
+      <div class="record-subject"><p class="record-title">${esc(v.shop)}</p><small>${esc(returnLabel)}</small></div>
+      <div class="record-status">${badge(v.status==='Geplant'?'Termin vereinbart':v.status,statusTone(v.status))}${syncPending?badge('Kalenderabgleich ausstehend','pending'):''}</div>
+      ${workshopButton('edit',v.id,'Bearbeiten')}
+    </div><details class="record-more"><summary>Details und Aktionen</summary><div class="visit-extra"><strong>${esc(v.shop)} · ${esc(v.kind)}</strong>
+      ${v.note?'<p class="defect-text"><b>Hinweis</b><br>'+esc(v.note)+'</p>':''}${repairs?'<ul>'+repairs+'</ul>':''}
+      ${syncPending && v.sync_error?'<p role="status">'+esc(v.sync_error)+'</p>':''}<div class="toolbar">${actions.join('')}</div>
+    </div></details></article>`;
+
   }
   $('workshopList').innerHTML=openVisits.map(card).join('') || '<p>Keine offenen Werkstatttermine.</p>';
   const history=visits.filter(v=>!visitOpen(v));

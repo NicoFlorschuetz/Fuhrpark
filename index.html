@@ -212,13 +212,13 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 <div class="maintenance-head"><h1>Instandhaltung</h1><div class="toolbar"><button type="button" id="createDefect" disabled>Mangel anlegen</button><button type="button" class="secondary" id="planVisit">Werkstatttermin planen</button></div></div>
 <nav class="maintenance-nav" aria-label="Ansichten der Instandhaltung"><a href="#instandhaltung">Überblick</a><a href="#defects">Mängel</a><a href="#werkstatt">Werkstatt</a></nav>
 <section id="maintenanceOverview" aria-label="Offene Vorgänge"><div id="maintenanceBoard"></div></section>
-<section id="defects" class="hidden"><div class="panel-heading"><h2>Mängelmeldungen</h2><a href="/maengelmeldung" target="_blank" rel="noopener">Meldeformular öffnen</a></div>
+<section id="defects" class="hidden"><div class="panel-heading"><h2>Mängelmeldungen <span class="record-count" id="defectCount"></span></h2><a href="/maengelmeldung" target="_blank" rel="noopener">Meldeformular öffnen</a></div>
 <div class="toolbar"><label>Fahrzeug<select id="defectVehicle"><option value="">Alle Fahrzeuge</option></select></label>
 <label>Ansicht<select id="defectStatus"><option value="offen">Offene Meldungen und Sperren</option><option value="alle">Gesamte Historie</option></select></label></div>
-<section id="replan" class="notice" hidden><h2>Buchungen gesperrter Fahrzeuge</h2><div id="replanList"></div></section><div id="defectList"></div></section>
-<section id="werkstatt" class="hidden"><div class="panel-heading"><h2>Werkstatttermine</h2><button type="button" class="link" id="addWorkshop">Werkstatt anlegen</button></div>
-<section id="missingVisitTasks" class="card workshop-tasks" hidden><h2>Werkstatttermin fehlt</h2><ul id="missingVisitList"></ul></section>
-<div id="workshopList"></div><details id="workshopArchive"><summary>Abgeschlossene und abgesagte Termine</summary><div id="workshopHistory"></div></details><details class="card maintenance-directory"><summary>Werkstattverzeichnis</summary><ul id="workshopDirectoryList"></ul></details></section></section>
+<details id="replan" class="record-fold" hidden><summary>Buchungen gesperrter Fahrzeuge</summary><div id="replanList"></div></details><div id="defectList" class="record-list"></div></section>
+<section id="werkstatt" class="hidden"><div class="panel-heading"><h2>Werkstatttermine <span class="record-count" id="visitCount"></span></h2><button type="button" class="link" id="addWorkshop">Werkstatt anlegen</button></div>
+<div id="workshopList" class="record-list"></div>
+<details id="missingVisitTasks" class="record-fold workshop-tasks" hidden><summary>Werkstatttermin fehlt <span class="record-count" id="missingVisitCount"></span></summary><ul id="missingVisitList"></ul></details><details id="workshopArchive"><summary>Abgeschlossene und abgesagte Termine</summary><div id="workshopHistory" class="record-list"></div></details><details class="card maintenance-directory"><summary>Werkstattverzeichnis</summary><ul id="workshopDirectoryList"></ul></details></section></section>
 <section id="fleet" class="hidden">
   <h1>Fahrzeuge verwalten</h1>
   <div class="card">
