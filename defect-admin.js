@@ -50,6 +50,28 @@ function renderDefects() {
   $('replan').hidden=!blocked.length;
   $('replanList').innerHTML=blocked.map(v=>'<h3>'+esc(v.name)+'</h3>'+bookingLinks({vehicleId:v.id,callsign:v.name})).join('');
 }
+function defectHistory(history) {
+  if (!history.length) return '<p>Noch keine Einträge.</p>';
+  const items=history.slice().reverse().map(entry=>{
+    const observation=entry.kind==='observation';
+    const title=observation?'Weitere Beobachtung':'Bearbeitungsvermerk';
+    const status=observation?'':badge(entry.status,statusTone(entry.status));
+    const details=[];
+    if (observation && entry.contact) details.push('Rückfragen: '+entry.contact);
+    if (!observation) {
+      if (Object.hasOwn(entry,'reviewedAssessment')) details.push(assessmentText(entry.reviewedAssessment));
+      details.push(entry.blocked?'Sperre aktiv':'Keine Sperre durch diesen Mangel');
+    }
+    return `<li><div class="history-heading"><strong>${title}</strong><time>${esc(defectDate(entry.at))}</time></div>
+      ${entry.note?`<p class="defect-text">${esc(entry.note)}</p>`:''}
+      <div class="history-meta">${status}${details.map(detail=>`<span>${esc(detail)}</span>`).join('')}</div></li>`;
+  });
+  const latest='<ol class="defect-timeline">'+items[0]+'</ol>';
+  if (items.length===1) return latest;
+  const count=items.length-1;
+  return latest+'<details class="history-older"><summary>'+count+(count===1?' älterer Eintrag':' ältere Einträge')+
+    '</summary><ol class="defect-timeline">'+items.slice(1).join('')+'</ol></details>';
+}
 function openDefect(id) {
   const r=defects.find(report=>report.id===id);
   if (!r) return;
@@ -86,7 +108,7 @@ function openDefect(id) {
   $('defectProgress').onchange=syncBlock;
   syncBlock();
   $('defectNote').value='';$('defectResult').dataset.tone='pending';$('defectResult').textContent=deleting?'Die Löschung wurde begonnen. Du kannst sie hier abschließen.':'';
-  $('defectLog').innerHTML=r.history.length?'<ol>'+r.history.map(h=>h.kind==='observation'?'<li><strong>Weitere Beobachtung</strong> · '+esc(defectDate(h.at))+'<p class="defect-text">'+esc(h.note)+'</p>'+(h.contact?'<p>Rückfragen: '+esc(h.contact)+'</p>':'')+'</li>':'<li>'+esc(defectDate(h.at))+' · '+esc(h.status)+(Object.hasOwn(h,'reviewedAssessment')?' · Einsatzfähigkeit: '+esc(assessmentText(h.reviewedAssessment)):'')+' · '+(h.blocked?'Sperre aktiv':'Keine Sperre durch diesen Mangel')+(h.note?'<p class="defect-text">'+esc(h.note)+'</p>':'')+'</li>').join('')+'</ol>':'<p>Noch keine Bearbeitungsvermerke.</p>';
+  $('defectLog').innerHTML=defectHistory(r.history);
   $('defectBookings').innerHTML=bookingLinks(r);
   $('defectDialog').showModal();
 }

@@ -128,3 +128,13 @@ body:has(#aufgaben:not(.hidden)) dialog[open],#recordDialog[open]{margin:0 0 0 a
   .record-row>button{grid-column:2;justify-self:end}
   .record-more{padding-inline:.75rem}
 }
+
+#defectLog { margin-block: .5rem 1rem; }
+.defect-timeline { margin: 0; padding: 0 0 0 .4rem; list-style: none; }
+.defect-timeline > li { position: relative; border-inline-start: 2px solid var(--line); padding: 0 0 1rem 1rem; overflow-wrap: anywhere; }
+.defect-timeline > li:last-child { padding-bottom: .35rem; }
+.defect-timeline > li::before { content: ''; position: absolute; inset: .45rem auto auto -.32rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent); }
+.history-heading, .history-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; }
+.history-heading time, .history-meta { color: var(--muted); font-size: .875rem; }
+.defect-timeline .defect-text { margin: .25rem 0; color: var(--ink); white-space: pre-wrap; }
+.history-older summary { color: var(--accent); cursor: pointer; padding: .5rem 0; width: fit-content; }
