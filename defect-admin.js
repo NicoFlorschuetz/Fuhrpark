@@ -43,14 +43,17 @@ function renderDefects() {
       <div class="record-identity"><h3>${esc(names.get(r.vehicleId) || r.callsign)}</h3><small>${esc(defectDate(r.createdAt))}</small></div>
       <div class="record-subject"><p class="record-title">${esc(r.description)}</p><div class="record-meta">${open?badge(reportWorkshopLabel(r),reportWorkshopTone(r)):''}${observations?'<small>'+observations+(observations===1?' Beobachtung':' Beobachtungen')+'</small>':''}</div></div>
       <div class="record-status">${badge(r.status,statusTone(r.status))}${readiness}</div>
+      <div class="defect-actions">
+        <button type="button" class="link" data-defect-history="${esc(r.id)}" aria-haspopup="dialog" aria-label="Verlauf für ${esc(r.callsign)} ansehen">Verlauf</button>
       <button type="button" class="link record-action" data-report="${esc(r.id)}" aria-label="Meldung für ${esc(r.callsign)} bearbeiten">Bearbeiten</button>
+      </div>
     </div></article>`;
   }).join('') || '<p>Keine Meldungen für diese Auswahl.</p>';
   const blocked=vehicles.filter(v=>v.defectBlocked && (!filter.value || filter.value===v.id));
   $('replan').hidden=!blocked.length;
   $('replanList').innerHTML=blocked.map(v=>'<h3>'+esc(v.name)+'</h3>'+bookingLinks({vehicleId:v.id,callsign:v.name})).join('');
 }
-function defectHistory(history) {
+function defectHistory(history, {expanded=false}={}) {
   if (!history.length) return '<p>Noch keine Einträge.</p>';
   const items=history.slice().reverse().map(entry=>{
     const observation=entry.kind==='observation';
@@ -66,6 +69,7 @@ function defectHistory(history) {
       ${entry.note?`<p class="defect-text">${esc(entry.note)}</p>`:''}
       <div class="history-meta">${status}${details.map(detail=>`<span>${esc(detail)}</span>`).join('')}</div></li>`;
   });
+  if (expanded) return '<ol class="defect-timeline">'+items.join('')+'</ol>';
   const latest='<ol class="defect-timeline">'+items[0]+'</ol>';
   if (items.length===1) return latest;
   const count=items.length-1;
@@ -113,7 +117,19 @@ function openDefect(id) {
   $('defectDialog').showModal();
 }
 $('defectVehicle').onchange=$('defectStatus').onchange=renderDefects;
-$('openDefectPreview').onclick=$('defectList').onclick=e=>{const btn=e.target.closest('[data-report]');if(btn) openDefect(btn.dataset.report)};
+function onDefectAction(event) {
+  const button=event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.report) return openDefect(button.dataset.report);
+  if (!button.dataset.defectHistory) return;
+  const report=defects.find(item=>item.id===button.dataset.defectHistory);
+  if (!report) return;
+  $('reportHistoryVehicle').textContent=report.callsign;
+  $('reportHistoryDescription').textContent=report.description;
+  $('reportHistoryEntries').innerHTML=defectHistory(report.history,{expanded:true});
+  $('reportHistoryDialog').showModal();
+}
+$('openDefectPreview').onclick=$('defectList').onclick=onDefectAction;
 function inspectBooking(e) {
   const btn=e.target.closest('[data-booking]');
   if (!btn || !data.some(r=>r.id===btn.dataset.booking)) return;
