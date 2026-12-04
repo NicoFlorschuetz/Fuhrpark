@@ -1,75 +1,182 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Materialverwaltung · Fuhrpark Würzburg</title>
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Materialverwaltung · Fuhrpark Würzburg</title>
 <style>/* shared-theme */
-main{max-width:62rem;margin:auto;padding:clamp(1rem,4vw,3rem)}header,.row,.filters{display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap}
-header{margin-bottom:2rem}h1{margin-bottom:.65rem}.filters{justify-content:flex-start;margin:1.2rem 0}label{display:grid;gap:.3rem;font-weight:650}article{display:flex;align-items:center;justify-content:space-between;gap:.9rem;border-bottom:1px solid var(--line);padding:.9rem 0}article:last-child{border:0}article h3{margin:.25rem 0;font-size:1.1rem}article p,.row h2{margin:0}article>div,dialog{overflow-wrap:anywhere}
-dialog{color:var(--ink);border:1px solid var(--line);border-radius:.9rem;width:min(38rem,94vw);max-height:88vh;padding:1.3rem}dialog::backdrop{background:#19263788}dialog form{display:grid;gap:1rem}#detail p,li p{white-space:pre-wrap;margin:.5rem 0}.block{display:flex;align-items:center;gap:.6rem}ol{padding-left:1.35rem}li+li{margin-top:.7rem}.feedback:empty{display:none}#list{margin-top:.6rem}.flag{color:#8e293a;font-weight:700}
-</style></head><body><main><header><span class="site-name">Fuhrpark Würzburg</span><a href="/maengelmeldung">Mangel melden</a></header><h1>Materialmeldungen</h1>
-<div class="filters"><label>Bearbeitungsstand<select id="filter"><option value="open">Offen</option><option value="blocked">Mit Materialsperre</option><option value="closed">Behoben</option><option value="all">Alle</option></select></label><button class="secondary" id="refresh">Aktualisieren</button></div>
-<p role="status" id="message"></p><section class="card" id="list" aria-label="Materialmeldungen"></section>
-<dialog id="editor" aria-labelledby="heading"><div class="row"><h2 id="heading"></h2><button class="secondary" type="button" id="close">Schließen</button></div>
-<div id="detail"></div><details><summary>Verlauf</summary><ol id="history"></ol></details><hr>
+body{background:#f4f6f8}
+main,.mast-inner{width:min(100%,74rem);margin:auto;padding-inline:clamp(1rem,4vw,3rem)}
+.mast{background:white;border-bottom:1px solid var(--line)}
+.mast-inner,.heading,.drawer-head,.section-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.mast-inner{min-height:4rem}.mast a{font-weight:650}.heading{margin:2rem 0 1.4rem}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,4vw,3rem)}h2{font-size:1.35rem}
+section{margin-bottom:1.7rem}.section-heading{margin-bottom:.75rem}
+.count{font-size:.875rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.lock-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.75rem}
+.lock-card{background:#fff;border:1px solid #e4c4c9;border-left:4px solid #a43545;border-radius:.7rem;padding:.85rem 1rem}
+.lock-card h3{margin:0 0 .45rem;font-size:1.05rem}
+.lock-link{display:grid;gap:.2rem;width:100%;text-align:left;background:transparent;color:var(--ink);border:0;border-top:1px solid #efdee1;border-radius:0;padding:.6rem 0;overflow-wrap:anywhere}
+.lock-link span,.lock-link small{font-weight:400}.lock-link strong{color:#883242}
+.clear{background:#e8f1ed;border:1px solid #c5dcd2;color:#2d5a48;padding:.8rem 1rem;border-radius:.6rem}
+.panel{background:white;border:1px solid var(--line);border-radius:.85rem;overflow:hidden}
+.filters{display:grid;grid-template-columns:2fr 1.15fr 1fr;gap:.75rem;padding:1rem;background:#fbfcfd}
+label{display:grid;gap:.3rem;font-size:.92rem;font-weight:650}
+.row-grid{display:grid;align-items:center;gap:1rem;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+.columns{background:#edf1f5;color:#516174;font-weight:650;font-size:.85rem;padding:.6rem 1rem}
+.report{width:100%;border:0;border-top:1px solid var(--line);border-radius:0;background:#fff;color:var(--ink);padding:.75rem 1rem;text-align:left;font-weight:500;overflow-wrap:anywhere}
+.report:hover,.lock-link:hover{background:#f3f6fa;filter:none}.report:focus-visible,.lock-link:focus-visible{outline-offset:-3px}
+.item{display:grid;gap:.12rem}.item small{font-weight:400}.state-badge{justify-self:start}
+.empty{padding:1.1rem}.feedback:empty,#message:empty{display:none}#message{margin-bottom:1rem}
+dialog{inset:0 0 0 auto;margin:0;width:min(35rem,100%);height:100dvh;max-height:100dvh;max-width:100%;border:0;border-left:1px solid var(--line);padding:0;color:var(--ink);overflow:auto}
+dialog::backdrop{background:#172a4096}.drawer-head{position:sticky;top:0;background:white;z-index:1;border-bottom:1px solid var(--line);padding:1rem 1.3rem}.drawer-head h2{overflow-wrap:anywhere}.drawer-body{padding:1.15rem 1.3rem 2rem;display:grid;gap:1.2rem}
+#detail,#review,#replacementForm{display:grid;gap:.75rem}#detail p,li p{white-space:pre-wrap;overflow-wrap:anywhere}#detail img{display:block;max-height:12rem;max-width:100%;border-radius:.5rem}.history{list-style:none;padding:0 0 0 1rem;margin:.75rem 0 0;border-left:2px solid #c9d6e3}.history li+li{margin-top:.9rem}.history small{display:block}
+summary{cursor:pointer;font-weight:650}.block{display:flex;align-items:center;gap:.55rem}.replacement{background:#eef4f9;border-radius:.65rem;padding:1rem}.replacement form{margin-top:.7rem}.replacement small{font-weight:400}#review{border-top:1px solid var(--line);padding-top:1rem}
+@media(max-width:680px){.filters{grid-template-columns:1fr 1fr}.filters label:first-child{grid-column:1/-1}.columns{display:none}.report{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:.45rem}.report .item{grid-row:span 2}.report .issue{grid-column:1;grid-row:auto}.report .state-badge{grid-column:2;grid-row:2}.heading{align-items:flex-start}.heading button{font-size:.9rem}.drawer-head{padding:.85rem 1rem}.drawer-body{padding:1rem}dialog{width:100%;border:0}.filters input,.filters select{width:100%}}
+</style></head>
+<body><header class="mast"><div class="mast-inner"><span class="site-name">Fuhrpark Würzburg</span><a href="/maengelmeldung">Mangel melden</a></div></header>
+<main><div class="heading"><h1>Materialverwaltung</h1><button class="secondary" id="refresh">Aktualisieren</button></div>
+<p role="status" id="message">Meldungen werden geladen …</p>
+<section id="lockSection" hidden><div class="section-heading"><h2>Fahrzeuge mit Materialsperre</h2><span class="count" id="lockCount"></span></div><div class="lock-grid" id="locks"></div></section>
+<section><div class="section-heading"><h2>Materialmeldungen</h2><span class="count" id="count" role="status"></span></div>
+<div class="panel"><div class="filters"><label>Suche<input type="search" id="search" placeholder="Material oder Funkrufname"></label>
+<label>Fahrzeug<select id="vehicle"><option value="">Alle Fahrzeuge</option></select></label>
+<label>Bearbeitungsstand<select id="filter"><option value="all">Alle Meldungen</option><option value="open">Offen</option><option value="new">Neu</option><option value="working">In Bearbeitung</option><option value="blocked">Mit Materialsperre</option><option value="closed">Behoben</option></select></label></div>
+<div aria-hidden="true" class="row-grid columns"><span>Material / Meldedatum</span><span>Fahrzeug</span><span>Mangelart</span><span>Bearbeitungsstand</span></div>
+<div id="list"></div></div></section></main>
+<dialog id="editor" aria-labelledby="heading"><div class="drawer-head"><h2 id="heading"></h2><button class="secondary" type="button" id="close">Schließen</button></div>
+<div class="drawer-body"><div id="detail"></div><details id="timeline" open><summary>Verlauf</summary><ol id="history" class="history"></ol></details>
+<details id="replacement" class="replacement"><summary>Ersatz verlastet</summary><form id="replacementForm"><p>Die Meldung bleibt in Bearbeitung. Eine Sperre durch diesen Mangel wird aufgehoben.</p><label>Welcher Ersatz wurde verlastet?<input id="replacementItem" required maxlength="200" placeholder="z. B. Absaugpumpe aus dem Lager"></label><button id="confirmReplacement">Ersatz dokumentieren</button></form></details>
 <form id="review"><label>Bearbeitungsstand<select id="status"><option>Neu</option><option>In Bearbeitung</option><option>Behoben</option></select></label>
 <label class="block"><input type="checkbox" id="blocked">Fahrzeug wegen dieses Materialmangels nicht einsatzklar</label>
-<small>Eine aktive Materialsperre erscheint in der Fuhrparkverwaltung und sperrt das Fahrzeug für Zuteilungen.</small>
-<label>Bezeichnung im öffentlichen Meldeformular<input id="publicTitle" maxlength="120" placeholder="z. B. Absaugpumpe defekt"><small>Nur den Mangel nennen. Diese Angabe ist für alle sichtbar.</small></label>
-<label>Bearbeitungsvermerk<textarea id="note" rows="3" maxlength="1500"></textarea></label>
-<p role="status" id="result" class="feedback"></p><button id="save">Änderung speichern</button></form></dialog></main>
+<label>Bezeichnung im öffentlichen Meldeformular<input id="publicTitle" maxlength="120"><small>Nur den Mangel nennen. Diese Angabe ist für alle sichtbar.</small></label>
+<label>Bearbeitungsvermerk<textarea id="note" rows="3" maxlength="1500"></textarea></label><button id="save">Änderung speichern</button></form>
+<p role="alert" id="result"></p></div></dialog>
 <script>
 const $=id=>document.getElementById(id);
 const date=value=>new Date(value).toLocaleString('de-DE',{timeZone:'Europe/Berlin',dateStyle:'short',timeStyle:'short'});
-const element=(tag,value)=>{const node=document.createElement(tag);node.textContent=value;return node};
-let rows=[],current=null,generation=0;
-function render() {
-  const filter=$('filter').value;
-  const visible=rows.filter(r=>filter==='all' || (filter==='blocked'?r.blocked:filter==='closed'?r.status==='Behoben':r.status!=='Behoben'));
-  $('list').replaceChildren();
-  if (!visible.length) $('list').append(element('p','Keine Materialmeldungen in dieser Auswahl.'));
-  for (const r of visible) {
-    const row=element('article',''),info=element('div',''),edit=element('button','Bearbeiten');
-    info.append(element('small',r.callsign+' · '+date(r.createdAt)),element('h3',r.item+' · '+r.issue),element('p',r.status));
-    if(r.blocked){const flag=element('span','Nicht einsatzklar · Material');flag.className='flag';info.append(flag)}
-    edit.onclick=()=>openReport(r);row.append(info,edit);$('list').append(row);
+function element(tag,text,className=''){
+  const node=document.createElement(tag);node.textContent=text;node.className=className;return node;
+}
+let rows=[],current=null,generation=0,saving=false;
+function activeLock(r){
+  let start=null;
+  for(const entry of r.history){
+    if(typeof entry.blocked!=='boolean')continue;
+    if(!entry.blocked)start=null;
+    else if(!start)start=entry;
+  }
+  return start;
+}
+function renderLocks(){
+  const groups=new Map();
+  for(const r of rows.filter(r=>r.blocked)){
+    if(!groups.has(r.vehicleId))groups.set(r.vehicleId,[]);
+    groups.get(r.vehicleId).push(r);
+  }
+  $('locks').replaceChildren();$('lockSection').hidden=false;
+  $('lockCount').textContent=groups.size?groups.size+(groups.size===1?' Fahrzeug':' Fahrzeuge'):'';
+  if(!groups.size)$('locks').append(element('p','Keine aktiven Materialsperren.','clear'));
+  for(const reports of groups.values()){
+    const card=element('article','','lock-card');card.append(element('h3',reports[0].callsign));
+    for(const r of reports){
+      const lock=activeLock(r),link=element('button','','lock-link');
+      link.append(element('strong',r.item+' · '+r.issue),element('span',lock?.note || r.description));
+      if(lock)link.append(element('small','Gesperrt seit '+date(lock.at)));
+      link.onclick=()=>openReport(r);card.append(link);
+    }
+    $('locks').append(card);
   }
 }
-function openReport(r) {
-  current=r;$('heading').textContent=r.item+' · '+r.issue;
-  $('detail').replaceChildren(element('p',r.callsign+' · '+date(r.createdAt)),element('p',r.description),element('p','Weiter einsetzbar laut Meldung: '+r.assessment));
-  if (r.contact) $('detail').append(element('p','Rückfragen: '+r.contact));
-  if (r.hasPhoto) {const a=element('a','Foto öffnen');a.href='/api/material/photo/'+encodeURIComponent(r.id);a.target='_blank';a.rel='noopener';$('detail').append(a)}
+function refreshVehicles(){
+  const select=$('vehicle'),previous=select.value;
+  select.replaceChildren(new Option('Alle Fahrzeuge',''));
+  const names=new Map(rows.map(r=>[r.vehicleId,r.callsign]));
+  for(const [id,name] of [...names].sort((a,b)=>a[1].localeCompare(b[1],'de',{numeric:true})))select.add(new Option(name,id));
+  if(names.has(previous))select.value=previous;
+}
+function matchesStatus(r,filter){
+  switch(filter){
+    case 'open':return r.status!=='Behoben';
+    case 'new':return r.status==='Neu';
+    case 'working':return r.status==='In Bearbeitung';
+    case 'closed':return r.status==='Behoben';
+    case 'blocked':return Boolean(r.blocked);
+    default:return true;
+  }
+}
+function renderList(){
+  const search=$('search').value.toLocaleLowerCase('de').trim(),vehicle=$('vehicle').value;
+  const items=rows.filter(r=>(!vehicle || r.vehicleId===vehicle) && matchesStatus(r,$('filter').value)
+    && [r.item,r.callsign,r.description,r.issue].some(value=>value.toLocaleLowerCase('de').includes(search)));
+  $('count').textContent=items.length+(items.length===1?' Meldung':' Meldungen');$('list').replaceChildren();
+  if(!items.length)$('list').append(element('p',rows.length?'Keine Meldung passt zu dieser Auswahl.':'Noch keine Materialmeldungen.','empty'));
+  for(const r of items){
+    const row=element('button','','row-grid report'),item=element('span','','item');
+    item.append(element('strong',r.item),element('small',date(r.createdAt)));
+    const badge=element('span',r.status,'state-badge');
+    badge.dataset.tone=r.status==='Behoben'?'success':r.status==='Neu'?'pending':'planned';
+    row.append(item,element('span',r.callsign),element('span',r.issue,'issue'),badge);
+    row.onclick=()=>openReport(r);$('list').append(row);
+  }
+}
+function openReport(r){
+  current=r;$('heading').textContent=r.item;
+  $('detail').replaceChildren(element('strong',r.callsign+' · '+r.issue),element('small','Gemeldet am '+date(r.createdAt)),element('p',r.description),element('p','Weiter einsetzbar laut Meldung: '+r.assessment));
+  if(r.blocked)$('detail').append(element('strong','Materialsperre aktiv'));
+  if(r.contact)$('detail').append(element('p','Rückfragen: '+r.contact));
+  if(r.hasPhoto){
+    const link=element('a','');link.href='/api/material/photo/'+encodeURIComponent(r.id);link.target='_blank';link.rel='noopener';
+    const img=document.createElement('img');img.src=link.href;img.alt='Foto zum Materialmangel öffnen';link.append(img);$('detail').append(link);
+  }
   $('history').replaceChildren();
-  for(const entry of r.history.slice().reverse()) {
-    const li=element('li',date(entry.at)+' · '+(entry.kind==='observation'?'Weitere Beobachtung':entry.status+' · '+(entry.blocked?'Materialsperre aktiv':'Keine Sperre durch diesen Mangel')));
+  for(const entry of r.history.slice().reverse()){
+    let title=entry.status+' · '+(entry.blocked?'Materialsperre aktiv':'Keine Sperre durch diesen Mangel');
+    if(entry.kind==='replacement')title='Ersatz verlastet';
+    if(entry.kind==='observation')title='Weitere Beobachtung';
+    const li=element('li','');li.append(element('strong',title),element('small',date(entry.at)));
     if(entry.note)li.append(element('p',entry.note));
     if(entry.contact)li.append(element('small','Rückfragen: '+entry.contact));
     $('history').append(li);
   }
   if(!r.history.length)$('history').append(element('li','Noch keine Einträge.'));
   $('status').value=r.status;$('blocked').checked=Boolean(r.blocked);syncStatus();
-  $('publicTitle').value=r.publicTitle;$('result').textContent='';$('note').value='';$('save').disabled=false;
-  $('editor').querySelector('details').open=false;$('editor').showModal();
+  $('publicTitle').value=r.publicTitle;$('result').textContent='';$('note').value='';
+  $('replacement').hidden=r.status==='Behoben';$('replacement').open=false;$('replacementItem').value='';
+  $('timeline').open=true;$('editor').showModal();$('editor').scrollTop=0;
 }
 function syncStatus(){const closed=$('status').value==='Behoben';$('blocked').disabled=closed;if(closed)$('blocked').checked=false}
-async function load(message='') {
+async function load(message=''){
   const turn=++generation;
-  try {
+  try{
     const res=await fetch('/api/material/list');if(!res.ok)throw Error('Materialmeldungen konnten nicht geladen werden. Bitte Anmeldung prüfen.');
     const data=await res.json();if(turn!==generation)return;
-    rows=data;render();$('message').textContent=message;
-  }catch(error){if(turn===generation){rows=[];$('list').replaceChildren();$('message').textContent=error.message}}
+    rows=data.sort((a,b)=>Number(a.status==='Behoben')-Number(b.status==='Behoben') || b.createdAt-a.createdAt);
+    refreshVehicles();renderLocks();renderList();$('message').textContent=message;
+  }catch(error){if(turn===generation){rows=[];$('lockSection').hidden=true;$('list').replaceChildren();$('count').textContent='';refreshVehicles();$('message').textContent=error.message}}
 }
-$('review').onsubmit=async event=>{
-  event.preventDefault();if(!current || $('save').disabled)return;
-  $('save').disabled=true;
-  const input={id:current.id,version:current.version,status:$('status').value,blocked:$('blocked').checked,publicTitle:$('publicTitle').value,note:$('note').value};
-  try {
-    const res=await fetch('/api/material/review',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},body:JSON.stringify(input)});
+async function save(input,message){
+  if(saving || !current)return;
+  saving=true;$('close').disabled=$('save').disabled=$('confirmReplacement').disabled=true;$('result').textContent='';
+  try{
+    const res=await fetch('/api/material/review',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},body:JSON.stringify({id:current.id,version:current.version,...input})});
     const data=await res.json();
     if(res.status===409){$('editor').close();await load(data.error);return}
     if(!res.ok)throw Error(data.error || 'Speichern fehlgeschlagen.');
-    $('editor').close();await load('Änderung gespeichert.');
-  }catch(error){$('result').textContent=error.message}
-  finally{$('save').disabled=false}
+    $('editor').close();await load(message);
+  }catch(error){$('result').textContent=error.message;$('result').scrollIntoView({block:'nearest'})}
+  finally{saving=false;$('close').disabled=$('save').disabled=$('confirmReplacement').disabled=false}
+}
+$('replacementForm').onsubmit=event=>{
+  event.preventDefault();
+  if($('note').value || $('publicTitle').value!==current.publicTitle || $('blocked').checked!==Boolean(current.blocked) || $('status').value!==current.status){
+    $('result').textContent='Bitte die Änderungen im Bearbeitungsformular zuerst speichern oder zurücknehmen.';$('result').scrollIntoView({block:'nearest'});return;
+  }
+  void save({action:'replacement',replacementItem:$('replacementItem').value},'Ersatz dokumentiert. Die Meldung bleibt in Bearbeitung.');
 };
-$('filter').onchange=render;$('refresh').onclick=()=>load();$('close').onclick=()=>$('editor').close();$('status').onchange=syncStatus;
+$('review').onsubmit=event=>{
+  event.preventDefault();
+  void save({status:$('status').value,blocked:$('blocked').checked,publicTitle:$('publicTitle').value,note:$('note').value},'Änderung gespeichert.');
+};
+$('search').oninput=renderList;$('vehicle').onchange=$('filter').onchange=renderList;
+$('refresh').onclick=()=>load();$('close').onclick=()=>$('editor').close();$('status').onchange=syncStatus;
+$('editor').oncancel=event=>{if(saving)event.preventDefault()};
 load();
 </script></body></html>
