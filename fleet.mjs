@@ -1,7 +1,7 @@
 const vehicleTypes = ['KTW', 'RTW', 'MTW', 'ELW', 'GW', 'Kommandowagen', 'Anhänger'];
 
 async function fleet(db, includeInspection = false) {
-  const columns = includeInspection ? 'id, name, type, license_plate AS licensePlate, workshop, inspection_date AS inspectionDate, tow_ids AS towIds, '+defectBlock+' AS defectBlocked' : 'id, name, type';
+  const columns = includeInspection ? 'id, name, type, license_plate AS licensePlate, workshop, inspection_date AS inspectionDate, tow_ids AS towIds, '+defectBlock+' AS defectBlocked, '+materialBlock+' AS materialBlocked' : 'id, name, type';
   const where = includeInspection ? '' : ' WHERE '+vehicleReady+" AND NOT EXISTS(SELECT 1 FROM workshop_visits WHERE vehicle_id=vehicles.id AND status='In der Werkstatt')";
   const {results} = await db.prepare('SELECT ' + columns + ' FROM fleet_assets AS vehicles' + where + ' ORDER BY name COLLATE NOCASE').all();
   return includeInspection?results.map(v=>({...v,towIds:JSON.parse(v.towIds || '[]')})):results;

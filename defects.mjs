@@ -1,5 +1,10 @@
 const defectBlock="EXISTS (SELECT 1 FROM vehicle_defects d WHERE d.vehicle_id=vehicles.id AND d.blocked=1 AND d.status<>'Behoben')";
-const vehicleReady='workshop=0 AND NOT '+defectBlock;
+const materialBlock="EXISTS (SELECT 1 FROM material_reports m WHERE m.vehicle_id=vehicles.id AND m.blocked=1 AND m.status<>'Behoben')";
+const vehicleReady='workshop=0 AND NOT '+defectBlock+' AND NOT '+materialBlock;
+function reportTable(material) {
+  return material?'material_reports':'vehicle_defects';
+}
+
 
 function defectText(value,max,required=false) {
   if (typeof value!=='string' || value.length>max || (required && !value.trim())) throw Error('Bitte die Angaben zur Meldung prüfen.');
@@ -20,7 +25,7 @@ function readWorkshopDecision(input,previous=0) {
   if (input.workshopRequired===false && previous===1) return -1;
   return previous;
 }
-async function reportDefect(env,input,fromAdmin=false) {
+async function reportDefect(env,input,fromAdmin=false,material=false) {
   const {vehicleId,assessment,requestKey}=input;
   if (!/^[a-f0-9]{32}$/.test(requestKey) || !['Ja','Bedingt','Nein','Unsicher'].includes(assessment)) throw Error('Bitte Fahrzeug und Einschätzung prüfen.');
   const description=defectText(input.description,2000,true),contact=defectText(input.contact ?? '',150);
@@ -29,24 +34,35 @@ async function reportDefect(env,input,fromAdmin=false) {
   const status=fromAdmin?input.status:'Neu',blocked=fromAdmin?input.blocked:false;
   if (!['Neu','Bekannt','In Prüfung'].includes(status) || typeof blocked!=='boolean') throw Error('Bitte den Bearbeitungsstand prüfen.');
   const identity=[requestKey,vehicleId,description,assessment,contact,photo];
+  const table=reportTable(material);
+  const item=material?defectText(input.item,120,true):'';
+  if (material) {
+    if (!['Defekt','Fehlt','Sonstiges'].includes(input.issue)) throw Error('Bitte die Art des Materialmangels wählen.');
+    identity.push('material',item,input.issue);
+  }
   if (fromAdmin) identity.push('verwaltung',status,blocked);
   const decision=fromAdmin?readWorkshopDecision(input):0;
   if (decision===1) identity.push('werkstatt');
   if (decision===-1) identity.push('kein-werkstatttermin');
   const id=await digest(JSON.stringify(identity));
   const db=env.DB;
-  if (await db.prepare('SELECT 1 FROM vehicle_defects WHERE id=?').bind(id).first()) return json({received:true});
+  if (await db.prepare(`SELECT 1 FROM ${table} WHERE id=?`).bind(id).first()) return json({received:true});
   const vehicle=await db.prepare('SELECT name FROM fleet_assets AS vehicles WHERE id=?').bind(vehicleId).first();
   if (!vehicle) throw Error('Das Fahrzeug ist nicht mehr angelegt. Bitte lade das Formular neu.');
   let photoKey=null;
   if (photo) {
     const bytes=Uint8Array.from(atob(photo),char=>char.charCodeAt(0));
     if (bytes[0]!==255 || bytes[1]!==216 || bytes[2]!==255 || bytes.at(-2)!==255 || bytes.at(-1)!==217) throw Error('Bitte ein gültiges Foto auswählen.');
-    photoKey='defects/'+id+'.jpg';
+    photoKey=(material?'material/':'defects/')+id+'.jpg';
     await env.BUCKET.put(photoKey,bytes,{httpMetadata:{contentType:'image/jpeg'}});
   }
   const createdAt=Date.now();
   const history=fromAdmin?[{at:createdAt,status,blocked,note:'In der Verwaltung angelegt.'}]:[];
+  if (material) {
+    await db.prepare(`INSERT OR IGNORE INTO material_reports(id,vehicle_id,callsign,item,issue,description,assessment,contact,photo_key,created_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(id,vehicleId,vehicle.name,item,input.issue,description,assessment,contact,photoKey,createdAt).run();
+    return json({received:true},201);
+  }
   await db.prepare(`INSERT OR IGNORE INTO vehicle_defects(id,vehicle_id,callsign,description,assessment,contact,photo_key,created_at,status,blocked,history,workshop_required)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,vehicleId,vehicle.name,description,assessment,contact,photoKey,createdAt,status,Number(blocked),JSON.stringify(history),decision).run();
   return json({received:true},201);
@@ -69,25 +85,29 @@ function publicDefectTitle(row) {
   return (match?match[1]:'Fahrzeugmangel')+' · Meldung vom '+day;
 }
 const publicOpenDefect="status IN ('Neu','Bekannt','In Prüfung')";
-async function knownDefects(db,vehicle) {
-  const {results}=await db.prepare(`SELECT id,description,public_title,created_at FROM vehicle_defects
-    WHERE vehicle_id=? AND ${publicOpenDefect} ORDER BY created_at DESC,id`).bind(vehicle).all();
-  return json(results.map(row=>({id:row.id,title:publicDefectTitle(row)})));
+function openReportCondition(material) {
+  return material?"status IN ('Neu','In Bearbeitung')":publicOpenDefect;
 }
-async function addDefectObservation(db,input) {
+async function knownDefects(db,vehicle,material=false) {
+  const {results}=await db.prepare(`SELECT id,description,public_title,created_at FROM ${reportTable(material)}
+    WHERE vehicle_id=? AND ${openReportCondition(material)} ORDER BY created_at DESC,id`).bind(vehicle).all();
+  return json(results.map(row=>({id:row.id,title:material?(row.public_title || 'Materialmeldung vom '+new Date(row.created_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin',dateStyle:'short',timeStyle:'short'})):publicDefectTitle(row)})));
+}
+async function addDefectObservation(db,input,material=false) {
+  const table=reportTable(material);
   const {reportId,vehicleId,requestKey}=input;
   if (typeof reportId!=='string' || typeof vehicleId!=='string' || !/^[a-f0-9]{32}$/.test(requestKey)) throw Error('Bitte Mangel und Fahrzeug erneut auswählen.');
   const note=defectText(input.description,2000,true);
   const contact=defectText(input.contact ?? '',150);
   const receipt=await digest(JSON.stringify([requestKey,vehicleId,reportId,note,contact]));
   const entry={kind:'observation',at:Date.now(),note,contact,receipt};
-  const saved=await db.prepare(`UPDATE vehicle_defects SET history=json_insert(history,'$[#]',json(?)),version=version+1
-    WHERE id=? AND vehicle_id=? AND ${publicOpenDefect}
+  const saved=await db.prepare(`UPDATE ${table} SET history=json_insert(history,'$[#]',json(?)),version=version+1
+    WHERE id=? AND vehicle_id=? AND ${openReportCondition(material)}
     AND NOT EXISTS (SELECT 1 FROM json_each(history) WHERE json_extract(value,'$.receipt')=?)`)
     .bind(JSON.stringify(entry),reportId,vehicleId,receipt).run();
   if (saved.meta.changes) return json({received:true},201);
-  const duplicate=await db.prepare(`SELECT 1 FROM vehicle_defects,json_each(history)
-    WHERE vehicle_defects.id=? AND vehicle_id=? AND json_extract(json_each.value,'$.receipt')=?`).bind(reportId,vehicleId,receipt).first();
+  const duplicate=await db.prepare(`SELECT 1 FROM ${table},json_each(history)
+    WHERE ${table}.id=? AND vehicle_id=? AND json_extract(json_each.value,'$.receipt')=?`).bind(reportId,vehicleId,receipt).first();
   return duplicate?json({received:true}):json({error:'Dieser Mangel ist nicht mehr offen. Bitte prüfe die aktuelle Liste.'},409);
 }
 

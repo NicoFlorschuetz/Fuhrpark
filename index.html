@@ -283,7 +283,7 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
     </form>
   </div>
 </section>
-<section id="settings" class="hidden"><h1>Einstellungen</h1><p>Kalenderverbindung und Google-Zugangsdaten verwalten. <a href="#mail">Zum E-Mail-Versand</a></p><div class="card" style="max-width:850px"><h2>Google Kalender</h2><span class="pill" id="googleState">Verbindung wird geprüft …</span><p id="connectionDetail" role="status">Der Verbindungsstatus wird geladen.</p><p id="configState">Zielkalender: juh.fuhrpark@gmail.com</p><p>Nach der Verbindung werden freigegebene Anfragen automatisch in Google eingetragen. Änderungen aktualisieren den Termin; Stornierungen entfernen den von dieser Anwendung erstellten Termin. Bei Fehlern bleibt der Kalenderabgleich sichtbar ausstehend. Erneutes Speichern wiederholt den Abgleich.</p><label>Google OAuth-Client importieren (JSON, Typ Webanwendung)<input type="file" accept="application/json,.json" onchange="importClient(this)"></label><button id="connectGoogle" style="margin-top:15px" onclick="connectGoogle()" disabled>Mit Google verbinden</button> <button id="checkGoogle" class="secondary" onclick="checkGoogle()" disabled>Verbindung prüfen</button><section id="clientMigration" hidden aria-labelledby="migrationTitle">
+<section id="settings" class="hidden"><h1>Einstellungen</h1><p>Kalenderverbindung und Google-Zugangsdaten verwalten. <a href="#mail">Zum E-Mail-Versand</a></p><form id="materialRole" class="card" style="max-width:850px"><h2>Materialwart</h2><label>ChatGPT-E-Mail-Adresse<input id="materialEmail" type="email" maxlength="254" autocomplete="off"></label><p>Dieses Konto darf Materialmeldungen bearbeiten und Materialsperren setzen oder aufheben. Zum Entziehen des Zugangs das Feld leeren und speichern.</p><button id="saveMaterialRole" disabled>Zugang speichern</button> <a href="/materialverwaltung">Materialverwaltung öffnen</a><p role="status" id="materialRoleResult"></p></form><div class="card" style="max-width:850px"><h2>Google Kalender</h2><span class="pill" id="googleState">Verbindung wird geprüft …</span><p id="connectionDetail" role="status">Der Verbindungsstatus wird geladen.</p><p id="configState">Zielkalender: juh.fuhrpark@gmail.com</p><p>Nach der Verbindung werden freigegebene Anfragen automatisch in Google eingetragen. Änderungen aktualisieren den Termin; Stornierungen entfernen den von dieser Anwendung erstellten Termin. Bei Fehlern bleibt der Kalenderabgleich sichtbar ausstehend. Erneutes Speichern wiederholt den Abgleich.</p><label>Google OAuth-Client importieren (JSON, Typ Webanwendung)<input type="file" accept="application/json,.json" onchange="importClient(this)"></label><button id="connectGoogle" style="margin-top:15px" onclick="connectGoogle()" disabled>Mit Google verbinden</button> <button id="checkGoogle" class="secondary" onclick="checkGoogle()" disabled>Verbindung prüfen</button><section id="clientMigration" hidden aria-labelledby="migrationTitle">
 <h3 id="migrationTitle">Google-Client wechseln</h3>
 <p>Gib Kalender und Mailversand für den neuen Client mit <strong>juh.fuhrpark@gmail.com</strong> frei. Bis du den Wechsel aktivierst, verwendet der Fuhrpark die bisherigen Zugangsdaten.</p>
 <div class="toolbar"><button type="button" id="newCalendar">Kalender freigeben</button><button type="button" id="newMail">Mailversand freigeben</button><button type="button" id="activateClient" disabled>Wechsel aktivieren</button></div>
@@ -557,8 +557,22 @@ async function removeGroup(key) {
 }
 function edit(id){current=id;let r=data.find(x=>x.id===id);setupRevision(r);fields('editfields',{...r,...r.proposal});$('conflicts').textContent=overlaps(r).length?'Achtung: Für dieses Fahrzeug besteht eine Überschneidung mit einer freigegebenen Reservierung.':'Keine Überschneidung mit freigegebenen Reservierungen. Zeiten: Europe/Berlin.';$('calendarActions').classList.toggle('hidden',r.status!=='Freigegeben');$('syncDetail').textContent=r.syncState==='synced'?'Mit Google synchronisiert.':r.syncState==='pending'?'Kalenderabgleich ausstehend: '+(r.syncError||'Bitte erneut speichern.'):'Noch kein Google-Abgleich. Demo-Export optional.';$('detail').showModal();startHold()}let backend=false, csrf='', busy=false;
 async function call(path,body){const res=await fetch(path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body===undefined?undefined:JSON.stringify(body)});const result=await res.json();if(!res.ok)throw Error(result.error||'Serverfehler');return result}
+$('materialEmail').oninput=()=>{$('materialRole').dataset.dirty='1'};
+$('materialRole').onsubmit=async event=>{
+  event.preventDefault();
+  $('saveMaterialRole').disabled=true;
+  try {
+    const result=await call('/api/material-manager',{email:$('materialEmail').value.trim()});
+    delete $('materialRole').dataset.dirty;
+    $('materialEmail').value=result.email;
+    $('materialRoleResult').textContent=result.email?'Zugang für '+result.email+' gespeichert.':'Zugang entzogen.';
+  } catch(error) {$('materialRoleResult').textContent=error.message}
+  finally {$('saveMaterialRole').disabled=false}
+};
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
+  if (!$('materialRole').dataset.dirty) $('materialEmail').value=state.materialManagerEmail || '';
+  $('saveMaterialRole').disabled=false;
   listSuggestions=new Map();
   taskChecks=new Map((state.checkmarks || []).map(x=>[x.task_key,x.revision]));visits=state.visits || [];loadWorkshopDirectory(state.directory || [],visits);defects=state.defects || [];renderWorkshop();renderMaintenanceBoard();render();renderFleet();renderInspectionNotice();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();void refreshReplacementAlerts();
   void loadListSuggestions(data,listSuggestions);
@@ -853,7 +867,7 @@ const vehicleForm = $('vehicleForm');
 function vehicleReadiness(vehicle,now) {
   const inWorkshop=visits.some(v=>v.vehicle_id===vehicle.id && (v.status==='In der Werkstatt' ||
     (v.status==='Geplant' && v.start<=now && (!v.finish || now<v.finish))));
-  if (vehicle.defectBlocked || vehicle.workshop || inWorkshop) return 'blocked';
+  if (vehicle.materialBlocked || vehicle.defectBlocked || vehicle.workshop || inWorkshop) return 'blocked';
   if (defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r) && ['Bedingt','Nein','Unsicher'].includes(r.reviewedAssessment || r.assessment))) return 'limited';
   return 'ready';
 }

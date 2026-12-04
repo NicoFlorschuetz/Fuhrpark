@@ -76,6 +76,7 @@ function fleetStatusBadges(vehicle,readiness) {
   const control=(label,tone,target)=>'<button type="button" class="state-badge" data-tone="'+tone+'" '+target+'>'+esc(label)+'</button>';
   const vehicleTarget='data-vehicle-id="'+esc(vehicle.id)+'"';
   const reviewTarget=vehicleTarget+' data-readiness';
+  if (vehicle.materialBlocked) labels.push(badge('Nicht einsatzklar · Material','error'));
   if (vehicle.defectBlocked) labels.push(control('Mängelsperre','error',reviewTarget));
   if (vehicle.workshop && !appointments.some(v=>v.status==='In der Werkstatt')) labels.push(control('Werkstatt','working',vehicleTarget));
   if (readiness==='limited') {

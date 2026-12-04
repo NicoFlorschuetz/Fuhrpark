@@ -14,7 +14,7 @@ async function replacementAlerts(db){
   const fleetRows=await fleet(db,true);
   const visits=(await db.prepare("SELECT * FROM workshop_visits WHERE status IN ('Geplant','In der Werkstatt')").all()).results;
   const locks=workshopLocks(visits);
-  const reason=(v,slot)=>v.defectBlocked?'Mängelsperre':v.workshop?'Werkstattsperre':locks.find(w=>w.vehicleId===v.id && overlapsSlot(w,slot))?.reason;
+  const reason=(v,slot)=>v.materialBlocked?'Materialsperre':v.defectBlocked?'Mängelsperre':v.workshop?'Werkstattsperre':locks.find(w=>w.vehicleId===v.id && overlapsSlot(w,slot))?.reason;
   if(!fleetRows.some(v=>reason(v,window)))return {alerts:[]};
   const bookings=(await db.prepare(`SELECT data FROM requests r WHERE ${occupied} OR json_extract(data,'$.status')='Offen'`).all()).results.map(r=>JSON.parse(r.data));
   const holds=(await db.prepare('SELECT vehicle,start,end,request_id FROM edit_holds WHERE expires>?').bind(now).all()).results;

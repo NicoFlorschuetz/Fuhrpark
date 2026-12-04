@@ -31,6 +31,7 @@ function readinessLabel(v,now){
     const check=defects.some(r=>r.vehicleId===v.id && openDefectReport(r) && (r.reviewedAssessment==='Unsicher' || (!r.reviewedAssessment && r.assessment!=='Ja')));
     return badge(check?'Einsatzfähigkeit prüfen':'Bedingt einsetzbar','pending');
   }
+  if(v.materialBlocked)return badge('Nicht einsatzklar · Material','error');
   return v.defectBlocked?badge('Mängelsperre','error'):badge('Werkstatt','working');
 }
 function renderBoard(){
@@ -41,7 +42,7 @@ function renderBoard(){
     const workshop=appointments.find(w=>w.status==='In der Werkstatt') || appointments.find(w=>!w.finish || w.finish>now) || appointments[0];
     const open=defects.filter(r=>r.vehicleId===v.id && openDefectReport(r));
     return '<article class="card asset-card" data-tile="button"><div class="row"><small>'+esc(v.type)+'</small>'+readinessLabel(v,now)+'</div><h2>'+actionButton('record',v.id,v.name,'asset-name')+'</h2>'+
-      '<dl><dt>Offene Mängel</dt><dd>'+esc(open.length?(open[0].description+(open.length>1?' (+'+(open.length-1)+')':'')):'Keine')+'</dd>'+
+      '<dl><dt>Fahrzeugmängel</dt><dd>'+esc(open.length?(open[0].description+(open.length>1?' (+'+(open.length-1)+')':'')):'Keine')+'</dd>'+
       '<dt class="next-section">Nächste Buchung</dt><dd>'+esc(next?intervalLabel(next)+' · '+next.purpose:'Keine freigegebene Buchung')+'</dd>'+
       '<dt>Werkstatt</dt><dd>'+esc(workshop?visitText(workshop):'Kein Termin vereinbart')+'</dd></dl></article>';
   }).join('') || '<p>Keine Fahrzeuge in dieser Auswahl.</p>';

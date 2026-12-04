@@ -239,7 +239,8 @@ function conflictQuery(db,token,requestId,start,end,now) {
     UNION ALL SELECT vehicle_id,'Werkstatttermin',shop,coalesce(dropped,start),finish,NULL
       FROM workshop_visits WHERE ${visitOverlaps}
     UNION ALL SELECT id,'Fahrzeug in der Werkstatt',NULL,NULL,NULL,NULL FROM fleet_assets AS vehicles WHERE workshop=1
-    UNION ALL SELECT id,'Wegen Mangel gesperrt',NULL,NULL,NULL,NULL FROM fleet_assets AS vehicles WHERE ${defectBlock}`)
+    UNION ALL SELECT id,'Wegen Mangel gesperrt',NULL,NULL,NULL,NULL FROM fleet_assets AS vehicles WHERE ${defectBlock}
+    UNION ALL SELECT id,'Materialsperre',NULL,NULL,NULL,NULL FROM fleet_assets AS vehicles WHERE ${materialBlock}`)
     .bind(token,now,end,start,requestId,end,start,end,start);
 }
 
@@ -509,7 +510,7 @@ async function submitRequest(db,input) {
   const exists=()=>db.prepare("SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=? LIMIT 1").bind(group).first();
   if (await exists()) return json(receipt);
   const inventory=await fleet(db,true);
-  const names=new Map(inventory.filter(v=>!v.workshop && !v.defectBlocked).map(v=>[v.id,v.name]));
+  const names=new Map(inventory.filter(v=>!v.workshop && !v.defectBlocked && !v.materialBlocked).map(v=>[v.id,v.name]));
   const totals=new Map();
   for (const vehicle of inventory) totals.set(vehicle.type,(totals.get(vehicle.type) || 0)+1);
   const rows=[],seen=new Set();
@@ -585,10 +586,24 @@ export default {async fetch(request,env,ctx) {
     else await task;
   };
   try {
+    const materialPageRoute=path==='/materialverwaltung' || path==='/materialverwaltung/';
+    const materialApi=path==='/api/material/list' || path==='/api/material/review' || path.startsWith('/api/material/photo/');
+    if (materialPageRoute || materialApi) {
+      if (!user && materialPageRoute) return new Response(null,{status:302,headers:{...headers,Location:'/signin-with-chatgpt?return_to=%2Fmaterialverwaltung'}});
+      if (!user || !email || email!==await setting(db,'materialManagerEmail')) return json({error:'Für die Materialverwaltung ist ein freigeschaltetes ChatGPT-Konto erforderlich.'},403);
+      if (request.method==='GET' && materialPageRoute) return new Response(materialPage,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+      if (request.method==='GET' && path==='/api/material/list') return json(await materialList(db));
+      if (request.method==='GET' && path.startsWith('/api/material/photo/')) return await reportPhoto(env,path.split('/').pop(),true);
+      if (request.method!=='POST' || path!=='/api/material/review') return json({error:'Nicht gefunden.'},404);
+      if (!validPost(request,url)) return json({error:'Seite bitte neu laden.'},403);
+      const body=await request.text();
+      if (body.length>12000) return json({error:'Eingabe zu lang.'},413);
+      return await reviewMaterial(db,JSON.parse(body));
+    }
     if (request.method==='GET') {
       const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (path==='/maengelmeldung' || path==='/maengelmeldung/') return html(defectPage);
-      if (path==='/api/known-defects') return await knownDefects(db,url.searchParams.get('vehicle') || '');
+      if (path==='/api/known-defects') return await knownDefects(db,url.searchParams.get('vehicle') || '',url.searchParams.get('bereich')==='material');
       if (path==='/api/defect-vehicles') return json((await db.prepare('SELECT id,name,type FROM fleet_assets AS vehicles ORDER BY name COLLATE NOCASE').all()).results);
       if (path==='/verwaltung/meldekarte' && admin) {
         const vehicle=await db.prepare('SELECT id,name FROM fleet_assets AS vehicles WHERE id=?').bind(url.searchParams.get('fahrzeug') || '').first();
@@ -596,9 +611,7 @@ export default {async fetch(request,env,ctx) {
         return html(defectCard(url.origin,vehicle));
       }
       if (path.startsWith('/api/defect-photo/') && admin) {
-        const row=await db.prepare('SELECT photo_key FROM vehicle_defects WHERE id=?').bind(path.split('/').pop()).first();
-        const photo=row?.photo_key && await env.BUCKET.get(row.photo_key);
-        return photo?new Response(photo.body,{headers:{...headers,'Content-Type':'image/jpeg','Content-Security-Policy':"default-src 'none'"}}):json({error:'Foto nicht gefunden.'},404);
+        return await reportPhoto(env,path.split('/').pop(),false);
       }
       if (Object.hasOwn(legalPages,path)) return html(legalPages[path]);
       if (path==='/' || path==='/status') {
@@ -622,6 +635,7 @@ export default {async fetch(request,env,ctx) {
       if (path==='/api/vehicles') return json(await fleet(db));
       if (path==='/verwaltung' || path==='/verwaltung/') {
         if (!user) return new Response(null,{status:302,headers:{...headers,Location:'/signin-with-chatgpt?return_to=%2Fverwaltung'}});
+        if (!admin && email && email===await setting(db,'materialManagerEmail')) return new Response(null,{status:302,headers:{...headers,Location:'/materialverwaltung'}});
         if (!admin) return new Response('Dieses ChatGPT-Konto ist für die Fuhrparkverwaltung nicht freigeschaltet.',{status:403,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
         return html(page);
       }
@@ -636,7 +650,7 @@ export default {async fetch(request,env,ctx) {
       const migration=pending?{id:pending.id,calendarReady:!!pending.tokens,mailReady:!!pending.mailTokens}:null;
       const directory=(await db.prepare('SELECT name,kind FROM workshop_directory ORDER BY name,kind').all()).results;
       const checkmarks=(await db.prepare('SELECT task_key,revision FROM task_checkmarks').all()).results;
-      return json({checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
+      return json({materialManagerEmail:await setting(db,'materialManagerEmail') || '',checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
     if(request.method==='GET' && path==='/api/replacement-alerts')return json(await replacementAlerts(db));
@@ -674,15 +688,21 @@ export default {async fetch(request,env,ctx) {
       return new Response(null,{status:303,headers:{...headers,Location:mailGrant && !migrationId?'/verwaltung#mail':'/verwaltung#settings'}});
     }
     if (request.method!=='POST') return json({error:'Nicht gefunden.'},404);
-    if (request.headers.get('Origin')!==url.origin || request.headers.get('X-CSRF-Token')!=='same-origin') return json({error:'Seite bitte neu laden.'},403);
+    if (!validPost(request,url)) return json({error:'Seite bitte neu laden.'},403);
     const adminReport=path==='/api/defect-create';
     const limit=(report || adminReport)?1450000:100000;
     if (Number(request.headers.get('Content-Length'))>limit) return json({error:'Datei zu groß.'},413);
     const raw=await request.text();
     if (raw.length>limit) return json({error:'Datei zu groß.'},413);
     const input=JSON.parse(raw);
-    if (observe) return await addDefectObservation(db,input);
-    if (report) return await reportDefect(env,input);
+    if (observe) return await addDefectObservation(db,input,input.area==='material');
+    if (report) return await reportDefect(env,input,false,input.area==='material');
+    if(path==='/api/material-manager') {
+      const address=defectText(input.email,254).toLowerCase();
+      if (address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw Error('Bitte eine gültige E-Mail-Adresse eingeben.');
+      await put(db,'materialManagerEmail',address);
+      return json({email:address});
+    }
     if(path==='/api/task-check') {
       const {key,revision,checked}=input;
       if(typeof key!=='string' || key.length>256 || !key || typeof revision!=='string' || revision.length>160 || typeof checked!=='boolean') throw Error('Ungültiger Checklistenpunkt.');
