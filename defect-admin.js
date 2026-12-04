@@ -10,13 +10,16 @@ function bookingLinks(report) {
   if (!rows.length) return '<p>Keine laufenden oder kommenden freigegebenen Buchungen.</p>';
   return '<ul>'+rows.map(r=>`<li><button class="link" type="button" data-booking="${esc(r.id)}">${esc(fmt(r.start))} bis ${esc(fmt(r.end))} · ${esc(r.purpose)}</button></li>`).join('')+'</ul>';
 }
+function resolveReportButton(report,label='Als behoben melden') {
+  return '<button type="button" class="resolve-action" data-resolve-report="'+esc(report.id)+'" aria-haspopup="dialog">'+esc(label)+'</button>';
+}
 function renderOpenDefectPreview() {
   const priority=r=>r.blocked?0:(r.reviewedAssessment || r.assessment)==='Nein'?1:(r.reviewedAssessment || r.assessment)==='Bedingt'?2:3;
   const open=defects.filter(openDefectReport).sort((a,b)=>priority(a)-priority(b) || b.createdAt-a.createdAt || a.id.localeCompare(b.id));
   $('allOpenDefects').textContent='Alle ansehen ('+open.length+')';
   $('openDefectPreview').innerHTML=open.length?'<ul>'+open.slice(0,3).map(r=>
     '<li data-tile="button[data-report]"><button type="button" data-report="'+esc(r.id)+'">'+esc(r.callsign)+'</button><span class="defect-excerpt">'+esc(r.description)+'</span><small>'+
-    badge(r.blocked?'Fahrzeug gesperrt':r.status,r.blocked?'error':statusTone(r.status))+' '+badge(reportWorkshopLabel(r),reportWorkshopTone(r))+'</small></li>'
+    badge(r.blocked?'Fahrzeug gesperrt':r.status,r.blocked?'error':statusTone(r.status))+' '+badge(reportWorkshopLabel(r),reportWorkshopTone(r))+'</small>'+resolveReportButton(r)+'</li>'
   ).join('')+'</ul>':'<p>Keine offenen Mängel.</p>';
 }
 for (const link of document.querySelectorAll('[data-all-open]')) {
@@ -46,7 +49,7 @@ function renderDefects() {
       <div class="defect-actions">
         <button type="button" class="link" data-defect-history="${esc(r.id)}" aria-haspopup="dialog" aria-label="Verlauf für ${esc(r.callsign)} ansehen">Verlauf</button>
       <button type="button" class="link record-action" data-report="${esc(r.id)}" aria-label="Meldung für ${esc(r.callsign)} bearbeiten">Bearbeiten</button>
-        ${open?'<button type="button" class="link resolve-action" data-resolve-report="'+esc(r.id)+'" aria-haspopup="dialog">Als behoben melden</button>':''}
+        ${open?resolveReportButton(r):''}
       </div>
     </div></article>`;
   }).join('') || '<p>Keine Meldungen für diese Auswahl.</p>';
@@ -133,7 +136,6 @@ $('defectVehicle').onchange=$('defectStatus').onchange=renderDefects;
 function onDefectAction(event) {
   const button=event.target.closest('button');
   if (!button) return;
-  if (button.dataset.resolveReport) return openDefect(button.dataset.resolveReport,true);
   if (button.dataset.report) return openDefect(button.dataset.report);
   if (!button.dataset.defectHistory) return;
   const report=defects.find(item=>item.id===button.dataset.defectHistory);
@@ -144,6 +146,10 @@ function onDefectAction(event) {
   $('reportHistoryDialog').showModal();
 }
 $('openDefectPreview').onclick=$('defectList').onclick=onDefectAction;
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-resolve-report]');
+  if (button && !busy) openDefect(button.dataset.resolveReport,true);
+});
 function inspectBooking(e) {
   const btn=e.target.closest('[data-booking]');
   if (!btn || !data.some(r=>r.id===btn.dataset.booking)) return;

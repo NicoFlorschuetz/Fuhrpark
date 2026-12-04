@@ -138,7 +138,10 @@
 .history-older summary { color: var(--accent); cursor: pointer; padding: .5rem 0; width: fit-content; }
 
 
-.defect-actions .resolve-action { color: #226246; font-weight: 650; }
+button.resolve-action,.defect-actions .resolve-action,#openDefectPreview button.resolve-action {background:#e5f1eb;color:#205539;border:1px solid #b4cfbf;border-radius:.45rem;padding:.4rem .65rem;font-size:.9rem;font-weight:650;text-decoration:none}
+.maintenance-report {border-bottom:1px solid var(--line);padding-bottom:.65rem}
+.maintenance-report .maintenance-entry {border-bottom:0}
+.maintenance-report .resolve-action {margin:.15rem .8rem;max-width:calc(100% - 1.6rem);overflow-wrap:anywhere}
 .defect-actions { max-width: 13.5rem; display: flex; flex-wrap: wrap; gap: .25rem; }
 #reportHistoryDialog h2 { overflow-wrap: anywhere; }
 @media (max-width: 820px) {

@@ -324,19 +324,25 @@ function renderMaintenanceBoard(){
   const workshop=visits.filter(visitOpen).sort((a,b)=>a.start.localeCompare(b.start));
   const entry=(action,id,name,detail,meta)=>'<button type="button" class="maintenance-entry" data-op="'+action+'" data-key="'+esc(id)+'"><strong>'+esc(name)+'</strong><span>'+esc(detail)+'</span><small>'+esc(meta)+'</small></button>';
   function reportEntry(r){
-    return entry('defect',r.id,r.callsign,r.description,r.blocked?'Fahrzeug gesperrt':r.status);
+    const main=needsDate(r)?entry('plan',r.id,r.callsign,r.description,'Werkstatttermin planen'):
+      entry('defect',r.id,r.callsign,r.description,r.blocked?'Fahrzeug gesperrt':r.status);
+    return '<div class="maintenance-report">'+main+resolveReportButton(r)+'</div>';
   }
   function visitEntry(v){
     const reason=v.defects.map(d=>d.description).join(' · ');
     const date=v.status==='Geplant'?calendarTime(plannedStart(v)):v.finish?'Rückgabe am '+calendarTime(plannedFinish(v)):'Rückgabe offen';
-    return entry('visit',v.id,v.callsign,v.shop+(reason?' · '+reason:''),date);
+    const reports=v.defects.map(d=>open.find(r=>r.id===d.id)).filter(Boolean);
+    const visit=entry('visit',v.id,v.callsign,v.shop+(reason?' · '+reason:''),date);
+    if (!reports.length) return visit;
+    return '<div class="maintenance-report">'+visit+reports.map(r=>resolveReportButton(r,
+      reports.length===1?'Als behoben melden':r.description+' – als behoben melden')).join('')+'</div>';
   }
   function lane(title,items,empty,tone){
     return '<section class="maintenance-lane" data-tone="'+tone+'"><h2>'+title+' <span>'+items.length+'</span></h2>'+(items.join('') || '<p>'+empty+'</p>')+'</section>';
   }
   $('maintenanceBoard').innerHTML=[
     lane('Mängel bearbeiten',unplanned.filter(r=>!needsDate(r)).map(reportEntry),'Keine offenen Mängel ohne Terminplanung.','muted'),
-    lane('Termin vereinbaren',unplanned.filter(needsDate).map(r=>entry('plan',r.id,r.callsign,r.description,'Werkstatttermin planen')),'Kein Termin zu vereinbaren.','pending'),
+    lane('Termin vereinbaren',unplanned.filter(needsDate).map(reportEntry),'Kein Termin zu vereinbaren.','pending'),
     lane('Termin vereinbart',workshop.filter(v=>v.status==='Geplant').map(visitEntry),'Keine geplanten Werkstattbesuche.','planned'),
     lane('In der Werkstatt',workshop.filter(v=>v.status==='In der Werkstatt').map(visitEntry),'Aktuell kein Fahrzeug abgegeben.','working')
   ].join('');

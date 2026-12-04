@@ -30,6 +30,9 @@ dialog::backdrop{background:#172a4096}.drawer-head{position:sticky;top:0;backgro
 #detail,#review,#replacementForm{display:grid;gap:.75rem}#detail p,li p{white-space:pre-wrap;overflow-wrap:anywhere}#detail img{display:block;max-height:12rem;max-width:100%;border-radius:.5rem}.history{list-style:none;padding:0 0 0 1rem;margin:.75rem 0 0;border-left:2px solid #c9d6e3}.history li+li{margin-top:.9rem}.history small{display:block}
 summary{cursor:pointer;font-weight:650}.block{display:flex;align-items:center;gap:.55rem}.replacement{background:#eef4f9;border-radius:.65rem;padding:1rem}.replacement form{margin-top:.7rem}.replacement small{font-weight:400}#review{border-top:1px solid var(--line);padding-top:1rem}
 @media(max-width:680px){.filters{grid-template-columns:1fr 1fr}.filters label:first-child{grid-column:1/-1}.columns{display:none}.report{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:.45rem}.report .item{grid-row:span 2}.report .issue{grid-column:1;grid-row:auto}.report .state-badge{grid-column:2;grid-row:2}.heading{align-items:flex-start}.heading button{font-size:.9rem}.drawer-head{padding:.85rem 1rem}.drawer-body{padding:1rem}dialog{width:100%;border:0}.filters input,.filters select{width:100%}}
+.report-group{border-top:1px solid var(--line)}.report-group .report{border-top:0}
+.resolve-action{background:#e5f1eb;color:#205539;border:1px solid #b4cfbf;padding:.4rem .65rem;font-size:.9rem}
+.report-group>.resolve-action{margin:0 1rem .65rem}.drawer-body>.resolve-action{justify-self:start}
 </style></head>
 <body><header class="mast"><div class="mast-inner"><span class="site-name">Fuhrpark Würzburg</span><a href="/maengelmeldung">Mangel melden</a></div></header>
 <main><div class="heading"><h1>Materialverwaltung</h1><button class="secondary" id="refresh">Aktualisieren</button></div>
@@ -42,12 +45,12 @@ summary{cursor:pointer;font-weight:650}.block{display:flex;align-items:center;ga
 <div aria-hidden="true" class="row-grid columns"><span>Material / Meldedatum</span><span>Fahrzeug</span><span>Mangelart</span><span>Bearbeitungsstand</span></div>
 <div id="list"></div></div></section></main>
 <dialog id="editor" aria-labelledby="heading"><div class="drawer-head"><h2 id="heading"></h2><button class="secondary" type="button" id="close">Schließen</button></div>
-<div class="drawer-body"><div id="detail"></div><details id="timeline" open><summary>Verlauf</summary><ol id="history" class="history"></ol></details>
+<div class="drawer-body"><div id="detail"></div><button id="resolve" type="button" class="resolve-action">Als behoben melden</button><details id="timeline" open><summary>Verlauf</summary><ol id="history" class="history"></ol></details>
 <details id="replacement" class="replacement"><summary>Ersatz verlastet</summary><form id="replacementForm"><p>Die Meldung bleibt in Bearbeitung. Eine Sperre durch diesen Mangel wird aufgehoben.</p><label>Welcher Ersatz wurde verlastet?<input id="replacementItem" required maxlength="200" placeholder="z. B. Absaugpumpe aus dem Lager"></label><button id="confirmReplacement">Ersatz dokumentieren</button></form></details>
 <form id="review"><label>Bearbeitungsstand<select id="status"><option>Neu</option><option>In Bearbeitung</option><option>Behoben</option></select></label>
 <label class="block"><input type="checkbox" id="blocked">Fahrzeug wegen dieses Materialmangels nicht einsatzklar</label>
 <label>Bezeichnung im öffentlichen Meldeformular<input id="publicTitle" maxlength="120"><small>Nur den Mangel nennen. Diese Angabe ist für alle sichtbar.</small></label>
-<label>Bearbeitungsvermerk<textarea id="note" rows="3" maxlength="1500"></textarea></label><button id="save">Änderung speichern</button></form>
+<label><span id="noteLabel">Bearbeitungsvermerk</span><textarea id="note" rows="3" maxlength="1500"></textarea></label><button id="save">Änderung speichern</button></form>
 <p role="alert" id="result"></p></div></dialog>
 <script>
 const $=id=>document.getElementById(id);
@@ -114,7 +117,14 @@ function renderList(){
     const badge=element('span',r.status,'state-badge');
     badge.dataset.tone=r.status==='Behoben'?'success':r.status==='Neu'?'pending':'planned';
     row.append(item,element('span',r.callsign),element('span',r.issue,'issue'),badge);
-    row.onclick=()=>openReport(r);$('list').append(row);
+    const group=element('div','','report-group');
+    row.onclick=()=>openReport(r);group.append(row);
+    if(r.status!=='Behoben'){
+      const resolve=element('button','Als behoben melden','resolve-action');
+      resolve.type='button';resolve.setAttribute('aria-haspopup','dialog');
+      resolve.onclick=()=>{openReport(r);prepareResolution()};group.append(resolve);
+    }
+    $('list').append(group);
   }
 }
 function openReport(r){
@@ -142,7 +152,20 @@ function openReport(r){
   $('replacement').hidden=r.status==='Behoben';$('replacement').open=false;$('replacementItem').value='';
   $('timeline').open=true;$('editor').showModal();$('editor').scrollTop=0;
 }
-function syncStatus(){const closed=$('status').value==='Behoben';$('blocked').disabled=closed;if(closed)$('blocked').checked=false}
+function syncStatus(){
+  const closed=$('status').value==='Behoben';
+  const resolving=closed && current.status!=='Behoben';
+  $('blocked').disabled=closed;if(closed)$('blocked').checked=false;
+  $('resolve').hidden=closed || current.status==='Behoben';
+  $('note').required=resolving;
+  $('noteLabel').textContent=resolving?'Wie wurde der Mangel behoben?':'Bearbeitungsvermerk';
+  $('save').textContent=resolving?'Behebung speichern':'Änderung speichern';
+}
+function prepareResolution(){
+  if(saving)return;
+  $('status').value='Behoben';syncStatus();$('note').focus();
+}
+$('resolve').onclick=prepareResolution;
 async function load(message=''){
   const turn=++generation;
   try{
@@ -173,7 +196,7 @@ $('replacementForm').onsubmit=event=>{
 };
 $('review').onsubmit=event=>{
   event.preventDefault();
-  void save({status:$('status').value,blocked:$('blocked').checked,publicTitle:$('publicTitle').value,note:$('note').value},'Änderung gespeichert.');
+  void save({status:$('status').value,blocked:$('blocked').checked,publicTitle:$('publicTitle').value,note:$('note').value},$('note').required?'Materialmangel als behoben gemeldet.':'Änderung gespeichert.');
 };
 $('search').oninput=renderList;$('vehicle').onchange=$('filter').onchange=renderList;
 $('refresh').onclick=()=>load();$('close').onclick=()=>$('editor').close();$('status').onchange=syncStatus;
