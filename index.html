@@ -23,7 +23,13 @@ button[data-delete],button[data-delete-group]{color:#9e3940}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.full{grid-column:1/-1}
 label{display:grid;gap:.3rem;font-size:.94rem;font-weight:600}
 .notice,.event{padding:1rem;border-radius:.6rem;background:var(--wash);margin:1rem 0}.event{border-inline-start:4px solid var(--accent)}.event p{margin:.3rem 0}
-dialog{border:1px solid var(--line);border-radius:1rem;width:min(42rem,95vw);max-height:90dvh;padding:1.6rem;color:var(--ink)}
+dialog{--drawer-pad:clamp(1rem,2.4vw,1.5rem);position:fixed;inset:0 0 0 auto;margin:0;width:min(42rem,100%);height:100dvh;max-width:100%;max-height:100dvh;border:0;border-left:1px solid var(--line);padding:0 var(--drawer-pad) max(var(--drawer-pad),env(safe-area-inset-bottom));color:var(--ink);background:var(--paper);overflow:auto;overscroll-behavior:contain}
+dialog .drawer-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:1rem;background:var(--paper);border-bottom:1px solid var(--line);margin:0 calc(-1 * var(--drawer-pad)) 1rem;padding:1rem var(--drawer-pad)}
+.drawer-head h2{margin:0;overflow-wrap:anywhere}.drawer-head button{flex:none}.drawer-head form{margin:0}
+dialog :is(label,fieldset){min-width:0}dialog input:not([type=checkbox]),dialog select,dialog textarea{max-width:100%}
+#vehicleSaveError:empty{display:none}
+@media(max-width:760px){dialog{width:100%;border:0}.drawer-head h2{font-size:1.25rem}}
+
 dialog::backdrop{background:#0b293a88}
 #toast{position:fixed;bottom:1rem;right:1rem;max-width:90vw;background:#15333d;color:white;border-radius:.6rem;padding:1rem;z-index:20}
 #search{flex:1;min-width:10rem}
@@ -36,7 +42,7 @@ dialog::backdrop{background:#0b293a88}
 .date-cell.today .num{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 .chip{padding:.08rem .28rem;border-radius:.2rem;font-size:.75rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#124f50;background:#d4ede7}
 .chip.google{background:#e7eafa;color:#404b7e}.num{font-weight:700}.daycount{display:none}
-#dayTitle{margin:1.5rem 0 .5rem}
+
 @media(max-width:1050px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){aside{position:static;width:100%;padding:1rem;gap:.7rem;display:grid;grid-template-columns:1fr auto;align-items:center}aside a{grid-column:2;grid-row:1;margin:0;padding:0;font-size:.9rem}aside nav{grid-row:2;grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.2rem}aside nav button{padding:.45rem;font-size:.9rem}main{margin:0}.grid{grid-template-columns:1fr}.date-cell{min-height:3.2rem}.chip,.more{display:none}.daycount{display:block;font-size:.75rem;color:var(--accent)}.weekday{padding:.3rem}.toolbar button{padding:.45rem .6rem}}
 .collision{background:#ffeded;color:#822628;border-inline-start:4px solid #ab3343}#conflicts{white-space:pre-line}#mailPrefs fieldset{border:1px solid var(--line);border-radius:.7rem;padding:1rem;margin:1.25rem 0;min-width:0}
@@ -204,7 +210,7 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
     </div>
     <button class="link" id="calendarMode" type="button" aria-pressed="false">Monatsraster anzeigen</button>
     <p id="calendarStatus" role="status"></p>
-    <div id="monthAgenda" aria-label="Terminliste nach Tagen"></div><div class="month-grid" id="monthGrid" aria-label="Monatsübersicht"></div><h2 id="dayTitle"></h2><div class="calendar" id="events"></div>
+    <div id="monthAgenda" aria-label="Terminliste nach Tagen"></div><div class="month-grid" id="monthGrid" aria-label="Monatsübersicht"></div>
   </div>
 </section>
 <section id="instandhaltung" class="hidden">
@@ -221,24 +227,7 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 <section id="fleet" class="hidden">
   <h1>Fahrzeuge verwalten</h1>
   <div class="card">
-    <h2>Fahrzeug hinzufügen oder bearbeiten</h2>
-    <form id="vehicleForm">
-      <div class="grid">
-        <label>Name <input name="name" maxlength="100" required></label>
-        <label>Kennzeichen <input name="licensePlate" maxlength="32" placeholder="z. B. WÜ-AB 123" spellcheck="false"></label>
-        <label>Fahrzeugtyp <select name="type" required>
-          <option value="">Bitte auswählen</option><option>KTW</option><option>RTW</option>
-          <option>MTW</option><option>ELW</option><option>GW</option><option>Kommandowagen</option><option>Anhänger</option>
-        </select></label>
-        <fieldset id="towConfig" hidden><legend>Passende Zugfahrzeuge</legend><div id="towChecks"></div></fieldset>
-        <label>Fahrzeugstatus <select name="workshop"><option value="0">Einsatzbereit</option><option value="1">Werkstatt</option></select></label>
-        <label>Nächster TÜV-Termin <input name="inspectionDate" type="date"></label>
-      </div>
-      <div class="toolbar">
-        <button id="saveVehicle">Fahrzeug anlegen</button>
-        <button type="button" class="secondary hidden" id="cancelVehicleEdit">Bearbeitung abbrechen</button>
-      </div>
-    </form>
+    <button id="addVehicle" type="button" aria-haspopup="dialog">Fahrzeug hinzufügen</button>
     <div class="toolbar" id="fleetInventory"><label>Fahrzeugliste<select id="fleetFilter"><option value="">Alle Fahrzeuge</option><option value="ready">Einsatzklar</option><option value="limited">Bedingt einsetzbar oder Prüfung offen</option><option value="blocked">Gesperrt oder in der Werkstatt</option></select></label></div>
     <div class="tablewrap"><table>
       <thead><tr><th>Name</th><th>Kennzeichen</th><th>Typ</th><th>Status</th><th>Nächster TÜV-Termin</th><th>Aktion</th></tr></thead>
@@ -293,11 +282,30 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 <li>Unter „Autorisierte Weiterleitungs-URIs“ <code>https://fuhrpark-wuerzburg.nifl01.chatgpt.site/oauth/callback</code> eintragen.</li>
 <li>Direkt nach dem Erstellen „JSON herunterladen“ wählen. Im selben Projekt die <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener noreferrer">Google Calendar API</a> und die <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer">Gmail API</a> aktivieren.</li>
 <li>Die Datei hier importieren und die Google-Freigaben abschließen. Bei einem Clientwechsel anschließend „Wechsel aktivieren“ wählen.</li></ol></details></div></section></main><nav class="phone-nav" aria-label="Schnellnavigation"><a href="#dashboard">Fahrzeuge</a><a href="#aufgaben">Aufgaben <span id="phoneCount"></span></a><a href="#woche">Woche</a></nav>
-<dialog id="recordDialog" aria-labelledby="recordTitle"><form method="dialog"><button class="secondary">Zurück</button></form><h2 id="recordTitle"></h2><div id="recordBody"></div></dialog><dialog id="directoryDialog" aria-labelledby="directoryHeading"><h2 id="directoryHeading">Werkstatt anlegen</h2>
+<dialog id="vehicleDialog" aria-labelledby="vehicleHeading"><header class="drawer-head"><h2 id="vehicleHeading">Fahrzeug hinzufügen</h2><button type="button" class="secondary" id="cancelVehicleEdit">Schließen</button></header>    <form id="vehicleForm">
+      <div class="grid">
+        <label>Name <input name="name" maxlength="100" required></label>
+        <label>Kennzeichen <input name="licensePlate" maxlength="32" placeholder="z. B. WÜ-AB 123" spellcheck="false"></label>
+        <label>Fahrzeugtyp <select name="type" required>
+          <option value="">Bitte auswählen</option><option>KTW</option><option>RTW</option>
+          <option>MTW</option><option>ELW</option><option>GW</option><option>Kommandowagen</option><option>Anhänger</option>
+        </select></label>
+        <fieldset id="towConfig" hidden><legend>Passende Zugfahrzeuge</legend><div id="towChecks"></div></fieldset>
+        <label>Fahrzeugstatus <select name="workshop"><option value="0">Einsatzbereit</option><option value="1">Werkstatt</option></select></label>
+        <label>Nächster TÜV-Termin <input name="inspectionDate" type="date"></label>
+      </div>
+      <div class="toolbar">
+        <button id="saveVehicle">Fahrzeug anlegen</button>
+        <p id="vehicleSaveError" role="alert"></p>
+      </div>
+    </form>
+</dialog>
+<dialog id="dayDialog" aria-labelledby="dayTitle"><header class="drawer-head"><h2 id="dayTitle"></h2><form method="dialog"><button class="secondary">Schließen</button></form></header><div class="calendar" id="events"></div></dialog>
+<dialog id="recordDialog" aria-labelledby="recordTitle"><header class="drawer-head"><h2 id="recordTitle"></h2><form method="dialog"><button class="secondary">Schließen</button></form></header><div id="recordBody"></div></dialog><dialog id="directoryDialog" aria-labelledby="directoryHeading"><header class="drawer-head"><h2 id="directoryHeading">Werkstatt anlegen</h2><button class="secondary" type="button" data-visit-close>Schließen</button></header>
 <form id="directoryForm"><label>Name der Werkstatt<input id="directoryName" maxlength="120" required></label>
 <label>Art der Werkstatt<input id="directoryKind" list="directoryKinds" maxlength="100" required><datalist id="directoryKinds"><option>Kfz-Werkstatt</option><option>Aufbauhersteller</option><option>Funktechnik</option></datalist></label>
 <p id="directoryError" role="alert"></p><div class="toolbar"><button id="directorySubmit">Werkstatt speichern</button><button class="secondary" type="button" data-visit-close>Abbrechen</button></div></form></dialog>
-<dialog id="visitDetails" aria-labelledby="visitDetailTitle"><h2 id="visitDetailTitle"></h2><p class="defect-text" id="visitDetailText"></p><button type="button" id="editVisitDetails">Termin bearbeiten</button><form method="dialog"><button class="secondary">Schließen</button></form></dialog><dialog id="visitDialog" aria-labelledby="visitHeading"><h2 id="visitHeading">Werkstatttermin planen</h2>
+<dialog id="visitDetails" aria-labelledby="visitDetailTitle"><header class="drawer-head"><h2 id="visitDetailTitle"></h2><form method="dialog"><button class="secondary">Schließen</button></form></header><p class="defect-text" id="visitDetailText"></p><button type="button" id="editVisitDetails">Termin bearbeiten</button></dialog><dialog id="visitDialog" aria-labelledby="visitHeading"><header class="drawer-head"><h2 id="visitHeading">Werkstatttermin planen</h2><button class="secondary" type="button" data-visit-close>Schließen</button></header>
 <form id="visitForm"><label>Fahrzeug<select id="visitVehicle" required></select></label>
 <label>Werkstatt<select id="visitDirectory" required></select></label><button class="link" id="visitAddWorkshop" type="button">Neue Werkstatt anlegen</button>
 <div class="grid"><label>Geplante Abgabe<input id="visitStart" type="date" required></label>
@@ -308,9 +316,9 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 <div class="notice" id="visitCheck" role="status" hidden></div>
 <label id="visitAckLabel" hidden><input type="checkbox" id="visitAck" style="width:auto"> Termin mit diesen Hinweisen eintragen</label>
 <p id="visitError" role="alert"></p><div class="toolbar"><button id="visitSave">Termin speichern</button><button class="secondary" type="button" data-visit-close>Abbrechen</button></div></form></dialog>
-<dialog id="returnDialog" aria-labelledby="returnHeading"><h2 id="returnHeading">Fahrzeug zurücknehmen</h2><form id="returnForm"><p id="returnCar"></p><div id="returnDefects"></div><p id="returnError" role="alert"></p><div class="toolbar"><button>Rücknahme speichern</button><button type="button" class="secondary" data-visit-close>Abbrechen</button></div></form></dialog>
+<dialog id="returnDialog" aria-labelledby="returnHeading"><header class="drawer-head"><h2 id="returnHeading">Fahrzeug zurücknehmen</h2><button class="secondary" type="button" data-visit-close>Schließen</button></header><form id="returnForm"><p id="returnCar"></p><div id="returnDefects"></div><p id="returnError" role="alert"></p><div class="toolbar"><button>Rücknahme speichern</button><button type="button" class="secondary" data-visit-close>Abbrechen</button></div></form></dialog>
 <dialog id="newDefectDialog" aria-labelledby="newDefectTitle">
-<h2 id="newDefectTitle">Mangel anlegen</h2>
+<header class="drawer-head"><h2 id="newDefectTitle">Mangel anlegen</h2><button type="button" class="secondary" id="newDefectCancel">Schließen</button></header>
 <form id="newDefectForm"><label>Fahrzeug<select id="newDefectVehicle" required></select></label>
 <label>Beschreibung<textarea id="newDefectDescription" rows="3" maxlength="2000" required placeholder="Was ist defekt oder fehlt?"></textarea></label>
 <label>Ist das Fahrzeug weiter einsetzbar?<select id="newDefectAssessment" required><option value="">Bitte auswählen</option><option>Ja</option><option>Bedingt</option><option>Nein</option><option>Unsicher</option></select></label>
@@ -318,12 +326,12 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 <label>Werkstattbedarf<select id="newWorkshopRequired"><option value="undecided">Bedarf ungeklärt</option><option value="required">Werkstatt erforderlich</option><option value="waived">Kein Termin nötig</option></select></label>
 <label class="block-toggle"><input type="checkbox" id="newDefectBlocked">Fahrzeug wegen dieses Mangels für Zuteilungen sperren</label>
 <label>Foto (optional)<input type="file" id="newDefectPhoto" accept="image/*"></label>
-<p id="newDefectMessage" class="feedback" role="status"></p><div class="row"><button id="newDefectSave">Mangel speichern</button><button type="button" id="newDefectCancel" class="secondary">Abbrechen</button></div></form></dialog><dialog id="reportHistoryDialog" aria-labelledby="reportHistoryHeading">
-  <div class="row"><h2 id="reportHistoryHeading">Verlauf · <span id="reportHistoryVehicle"></span></h2>
-  <form method="dialog"><button class="secondary">Schließen</button></form></div>
+<p id="newDefectMessage" class="feedback" role="status"></p><div class="row"><button id="newDefectSave">Mangel speichern</button></div></form></dialog><dialog id="reportHistoryDialog" aria-labelledby="reportHistoryHeading">
+  <header class="drawer-head"><h2 id="reportHistoryHeading">Verlauf · <span id="reportHistoryVehicle"></span></h2>
+  <form method="dialog"><button class="secondary">Schließen</button></form></header>
   <p id="reportHistoryDescription" class="defect-text"></p>
   <div id="reportHistoryEntries"></div>
-</dialog><dialog id="defectDialog"><div class="row"><h2 id="defectHeading">Mangel</h2><button type="button" class="secondary" onclick="this.closest('dialog').close()">Schließen</button></div>
+</dialog><dialog id="defectDialog" aria-labelledby="defectHeading"><header class="drawer-head"><h2 id="defectHeading">Mangel</h2><button type="button" class="secondary" onclick="this.closest('dialog').close()">Schließen</button></header>
 <p class="defect-text" id="defectInfo"></p><p id="defectWorkshopState"></p><p><a id="defectPhoto" target="_blank" rel="noopener">Foto ansehen</a></p>
 <form id="defectReview"><label>Einsatzfähigkeit laut Verwaltung<select id="reviewedAssessment"><option value="">Noch nicht beurteilt</option><option value="Ja">Einsatzbereit</option><option value="Bedingt">Bedingt einsetzbar</option><option value="Nein">Nicht einsetzbar</option><option value="Unsicher">Weitere Prüfung nötig</option></select><small>„Nicht einsetzbar“ sperrt das Fahrzeug für Zuteilungen.</small></label><label>Kurzbeschreibung für das öffentliche Meldeformular<input id="publicDefectTitle" maxlength="120" placeholder="z. B. Schiebetür lässt sich von außen schwer öffnen"><small>Nur den Defekt beschreiben. Ohne Eintrag erscheint eine allgemeine Bezeichnung mit Meldedatum.</small></label><label>Bearbeitungsstand<select id="defectProgress"><option>Neu</option><option>Bekannt</option><option>In Prüfung</option><option>Behoben</option></select></label>
 <label>Werkstattbedarf<select id="workshopRequired"><option value="undecided">Bedarf ungeklärt</option><option value="required">Werkstatt erforderlich</option><option value="waived">Kein Termin nötig</option></select></label>
@@ -332,7 +340,7 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 <section aria-labelledby="defectHistoryTitle"><h3 id="defectHistoryTitle">Verlauf</h3><div id="defectLog"></div></section>
 <label>Bearbeitungsvermerk<textarea id="defectNote" maxlength="1500" rows="3" placeholder="Prüfung, Maßnahme oder Behebung dokumentieren"></textarea></label>
 <p id="defectResult" class="feedback" role="status"></p><div class="row"><button id="defectSave">Änderungen speichern</button><button type="button" class="secondary" id="defectDelete">Meldung löschen</button></div></form>
-<p><button class="secondary" id="visitFromDefect" type="button">Werkstatttermin planen</button></p><h3>Freigegebene Buchungen</h3><div id="defectBookings"></div></dialog><dialog id="detail"><div class="row"><h2>Anfrage bearbeiten</h2><button class="secondary" onclick="document.getElementById('detail').close()">✕</button></div><p class="notice" id="revisionNote" hidden></p><form id="editform"><div class="grid" id="editfields"></div><label id="towSelection" hidden>Zugfahrzeug<select name="towVehicleId"></select></label><section id="suggestions" hidden aria-label="Fahrzeugvorschläge"><h3>Verfügbare Fahrzeuge</h3><p id="demandTitle"></p><div class="toolbar" id="vehicleSuggestions"></div></section><div class="notice" id="conflicts" role="status"></div><div class="notice collision" id="dialogError" role="alert" hidden></div><div class="row" style="margin-top:20px;flex-wrap:wrap"><button type="submit" class="secondary">Änderungen speichern</button><button type="button" onclick="decide('Storniert')" class="secondary">Stornieren</button><button type="button" onclick="decide('Abgelehnt')" class="secondary">Ablehnen</button><button type="button" id="approve" onclick="decide('Freigegeben')">Freigeben</button></div></form><div class="toolbar"><button id="dismissRevision" hidden class="secondary">Nur Änderungswunsch ablehnen</button><button id="issueLink" class="secondary">Bearbeitungslink erstellen</button><button class="link" id="deleteRequest">Anfrage löschen</button></div><input id="issuedLink" readonly hidden aria-label="Persönlicher Bearbeitungslink" style="width:100%"><div id="calendarActions" class="hidden"><hr style="border:0;border-top:1px solid #eee;margin:25px 0"><p><span id="syncDetail"></span></p><button onclick="google()">Manueller Kalenderexport ↗</button> <button class="secondary" onclick="ics()">.ics herunterladen</button></div></dialog><div id="toast" class="hidden" role="status"></div><script>
+<p><button class="secondary" id="visitFromDefect" type="button">Werkstatttermin planen</button></p><h3>Freigegebene Buchungen</h3><div id="defectBookings"></div></dialog><dialog id="detail" aria-labelledby="requestHeading"><header class="drawer-head"><h2 id="requestHeading">Anfrage bearbeiten</h2><button class="secondary" onclick="document.getElementById('detail').close()">Schließen</button></header><p class="notice" id="revisionNote" hidden></p><form id="editform"><div class="grid" id="editfields"></div><label id="towSelection" hidden>Zugfahrzeug<select name="towVehicleId"></select></label><section id="suggestions" hidden aria-label="Fahrzeugvorschläge"><h3>Verfügbare Fahrzeuge</h3><p id="demandTitle"></p><div class="toolbar" id="vehicleSuggestions"></div></section><div class="notice" id="conflicts" role="status"></div><div class="notice collision" id="dialogError" role="alert" hidden></div><div class="row" style="margin-top:20px;flex-wrap:wrap"><button type="submit" class="secondary">Änderungen speichern</button><button type="button" onclick="decide('Storniert')" class="secondary">Stornieren</button><button type="button" onclick="decide('Abgelehnt')" class="secondary">Ablehnen</button><button type="button" id="approve" onclick="decide('Freigegeben')">Freigeben</button></div></form><div class="toolbar"><button id="dismissRevision" hidden class="secondary">Nur Änderungswunsch ablehnen</button><button id="issueLink" class="secondary">Bearbeitungslink erstellen</button><button class="link" id="deleteRequest">Anfrage löschen</button></div><input id="issuedLink" readonly hidden aria-label="Persönlicher Bearbeitungslink" style="width:100%"><div id="calendarActions" class="hidden"><hr style="border:0;border-top:1px solid #eee;margin:25px 0"><p><span id="syncDetail"></span></p><button onclick="google()">Manueller Kalenderexport ↗</button> <button class="secondary" onclick="ics()">.ics herunterladen</button></div></dialog><div id="toast" class="hidden" role="status"></div><script>
 /* booking-period */
 let vehicles=[], data=[];let connection=null;let current=null;const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function statusTone(status) {
   return ({Geplant:'planned','In der Werkstatt':'working',Neu:'pending',Bekannt:'planned','In Prüfung':'working',Behoben:'success',Zurück:'success',Offen:'pending',Freigegeben:'success',Abgelehnt:'muted',Storniert:'muted',Abgesagt:'muted'})[status] || 'muted';
@@ -894,8 +902,8 @@ function renderFleet() {
   $('vehicleRows').innerHTML = vehicles.filter(v=>!view || vehicleReadiness(v,now)===view).map(vehicle => {
     const readiness=vehicleReadiness(vehicle,now);
     const inspection = vehicle.inspectionDate?.split('-').reverse().join('.') || 'Offen';
-    return `<tr><td>${esc(vehicle.name)}</td><td>${esc(vehicle.licensePlate || '–')}</td><td>${esc(vehicle.type)}</td><td>${fleetStatusBadges(vehicle,readiness)}</td><td>${esc(inspection)}</td>
-      <td><button class="link" data-vehicle-id="${esc(vehicle.id)}">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> ${defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r))?'<button class="link" data-readiness data-vehicle-id="'+esc(vehicle.id)+'">Einsatzfähigkeit bearbeiten</button>':''} <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
+    return `<tr data-tile="button[data-edit-vehicle]"><td>${esc(vehicle.name)}</td><td>${esc(vehicle.licensePlate || '–')}</td><td>${esc(vehicle.type)}</td><td>${fleetStatusBadges(vehicle,readiness)}</td><td>${esc(inspection)}</td>
+      <td><button class="link" data-edit-vehicle data-vehicle-id="${esc(vehicle.id)}" aria-haspopup="dialog">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> ${defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r))?'<button class="link" data-readiness data-vehicle-id="'+esc(vehicle.id)+'">Einsatzfähigkeit bearbeiten</button>':''} <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
   }).join('') || '<tr><td colspan="6">Keine passenden Fahrzeuge.</td></tr>';
 }
 
@@ -915,7 +923,9 @@ function editVehicle(vehicle) {
   vehicleForm.elements.inspectionDate.value = vehicle?.inspectionDate || '';
   vehicleExtras(vehicle);
   $('saveVehicle').textContent = vehicle ? 'Änderungen speichern' : 'Fahrzeug anlegen';
-  $('cancelVehicleEdit').classList.toggle('hidden', !vehicle);
+  $('vehicleHeading').textContent=vehicle?'Fahrzeug bearbeiten':'Fahrzeug hinzufügen';
+  $('vehicleSaveError').textContent='';
+  $('vehicleDialog').showModal();
 }
 
 $('vehicleRows').addEventListener('click', async event => {
@@ -940,7 +950,7 @@ $('vehicleRows').addEventListener('click', async event => {
     button.disabled = true;
     try {
       applyState(await call('/api/vehicles/delete',{id:vehicle.id}));
-      if (editingVehicle === vehicle.id) editVehicle();
+
       toast('Fahrzeug gelöscht.');
     } catch (error) {
       toast(error.message,'error');
@@ -952,7 +962,9 @@ $('vehicleRows').addEventListener('click', async event => {
   editVehicle(vehicle);
   vehicleForm.elements.name.focus();
 });
-$('cancelVehicleEdit').onclick = () => editVehicle();
+$('addVehicle').onclick=()=>editVehicle();
+$('cancelVehicleEdit').onclick=()=>$('vehicleDialog').close();
+$('vehicleDialog').oncancel=event=>{if($('saveVehicle').disabled)event.preventDefault()};
 vehicleForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (!requireBackend() || $('saveVehicle').disabled) return;
@@ -960,15 +972,16 @@ vehicleForm.addEventListener('submit', async event => {
   if (input.type==='Anhänger') input.towIds=new FormData(vehicleForm).getAll('tow');
   delete input.tow;
   if (editingVehicle) input.id = editingVehicle;
-  $('saveVehicle').disabled = true;
+  $('cancelVehicleEdit').disabled=$('saveVehicle').disabled=true;
+  $('vehicleSaveError').textContent='';
   try {
     applyState(await call('/api/vehicles',input));
-    editVehicle();
+    $('vehicleDialog').close();
     toast('Fahrzeug gespeichert.');
   } catch (error) {
-    toast(error.message,'error');
+    $('vehicleSaveError').textContent=error.message;
   } finally {
-    $('saveVehicle').disabled = false;
+    $('cancelVehicleEdit').disabled=$('saveVehicle').disabled=false;
   }
 });
 
@@ -1046,7 +1059,7 @@ function drawMonth() {
         }
         return '<li><time>'+esc(time)+'</time><div><strong>'+esc(event.title)+'</strong><small>'+esc(event.source)+'</small></div></li>';
       }).join('');
-      agenda.push('<section><h2>'+esc(dayLabel.format(new Date(date+'T00:00:00Z')))+'</h2><ul>'+rows+'</ul></section>');
+      agenda.push('<section data-tile="button[data-date]"><h2><button class="link" data-date="'+date+'" aria-haspopup="dialog">'+esc(dayLabel.format(new Date(date+'T00:00:00Z')))+'</button></h2><ul>'+rows+'</ul></section>');
     }
     const previews=entries.slice(0,2).map(event=>{
       const time=event.start.length>10 && event.localStart.startsWith(date)?event.localStart.slice(11,16)+' ':'';
@@ -1072,13 +1085,16 @@ $('calendarMode').onclick=()=>{
   $('calendarMode').setAttribute('aria-pressed',String(grid));
   $('calendarMode').textContent=grid?'Terminliste anzeigen':'Monatsraster anzeigen';
 };
-$('monthGrid').addEventListener('click',event=>{
+function openCalendarDay(event){
   const button=event.target.closest('button[data-date]');
   if (!button) return;
   selectedDay=button.dataset.date;
   drawMonth();
-  $('monthGrid').querySelector('[data-date="'+selectedDay+'"]').focus({preventScroll:true});
-});
+  event.currentTarget.querySelector('[data-date="'+selectedDay+'"]')?.focus({preventScroll:true});
+  $('dayDialog').showModal();
+}
+$('monthGrid').addEventListener('click',openCalendarDay);
+$('monthAgenda').addEventListener('click',openCalendarDay);
 $('today').onclick=()=>{
   selectedDay=todayKey();
   calendarMonth.value=selectedDay.slice(0,7);
