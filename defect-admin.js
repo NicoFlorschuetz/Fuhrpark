@@ -46,6 +46,7 @@ function renderDefects() {
       <div class="defect-actions">
         <button type="button" class="link" data-defect-history="${esc(r.id)}" aria-haspopup="dialog" aria-label="Verlauf für ${esc(r.callsign)} ansehen">Verlauf</button>
       <button type="button" class="link record-action" data-report="${esc(r.id)}" aria-label="Meldung für ${esc(r.callsign)} bearbeiten">Bearbeiten</button>
+        ${open?'<button type="button" class="link resolve-action" data-resolve-report="'+esc(r.id)+'" aria-haspopup="dialog">Als behoben melden</button>':''}
       </div>
     </div></article>`;
   }).join('') || '<p>Keine Meldungen für diese Auswahl.</p>';
@@ -76,7 +77,7 @@ function defectHistory(history, {expanded=false}={}) {
   return latest+'<details class="history-older"><summary>'+count+(count===1?' älterer Eintrag':' ältere Einträge')+
     '</summary><ol class="defect-timeline">'+items.slice(1).join('')+'</ol></details>';
 }
-function openDefect(id) {
+function openDefect(id,resolve=false) {
   const r=defects.find(report=>report.id===id);
   if (!r) return;
   editingDefect={id:r.id,version:r.version};
@@ -105,8 +106,19 @@ function openDefect(id) {
     const resolved=$('defectProgress').value==='Behoben';
     block.checked=!resolved && (draftBlock || assessment.value==='Nein');
     block.disabled=deleting || resolved || assessment.value==='Nein';
+    const closing=resolved && openDefectReport(r);
+    $('resolveDefect').hidden=!openDefectReport(r) || resolved;
+    $('defectNote').required=closing;
+    $('defectNoteLabel').textContent=closing?'Wie wurde der Mangel behoben?':'Bearbeitungsvermerk';
+    $('defectSave').textContent=closing?'Behebung speichern':'Änderungen speichern';
     $('defectReleaseHint').hidden=!resolved || !r.blocked;
   }
+  function prepareResolution() {
+    $('defectProgress').value='Behoben';
+    syncBlock();
+    $('defectNote').focus();
+  }
+  $('resolveDefect').onclick=prepareResolution;
   assessment.onchange=syncBlock;
   block.onchange=()=>{draftBlock=block.checked};
   $('defectProgress').onchange=syncBlock;
@@ -115,11 +127,13 @@ function openDefect(id) {
   $('defectLog').innerHTML=defectHistory(r.history);
   $('defectBookings').innerHTML=bookingLinks(r);
   $('defectDialog').showModal();
+  if (resolve && openDefectReport(r)) prepareResolution();
 }
 $('defectVehicle').onchange=$('defectStatus').onchange=renderDefects;
 function onDefectAction(event) {
   const button=event.target.closest('button');
   if (!button) return;
+  if (button.dataset.resolveReport) return openDefect(button.dataset.resolveReport,true);
   if (button.dataset.report) return openDefect(button.dataset.report);
   if (!button.dataset.defectHistory) return;
   const report=defects.find(item=>item.id===button.dataset.defectHistory);
@@ -141,8 +155,9 @@ $('defectReview').onsubmit=async e=>{
   e.preventDefault();if (busy) return;
   busy=true;$('defectSave').disabled=true;
   try {
+    const closing=$('defectNote').required;
     const result=await call('/api/defect-review',{...editingDefect,reviewedAssessment:$('reviewedAssessment').value || null,publicTitle:$('publicDefectTitle').value,status:$('defectProgress').value,blocked:$('defectBlock').checked,workshopDecision:$('workshopRequired').value,note:$('defectNote').value});
-    applyState(result);$('defectDialog').close();toast('Meldung aktualisiert.');
+    applyState(result);$('defectDialog').close();toast(closing?'Mangel als behoben gemeldet.':'Meldung aktualisiert.');
   }catch(error){$('defectResult').dataset.tone='error';$('defectResult').textContent=error.message}
   finally{busy=false;$('defectSave').disabled=false}
 };

@@ -138,8 +138,9 @@
 .history-older summary { color: var(--accent); cursor: pointer; padding: .5rem 0; width: fit-content; }
 
 
-.defect-actions { display: flex; flex-wrap: wrap; gap: .25rem; }
+.defect-actions .resolve-action { color: #226246; font-weight: 650; }
+.defect-actions { max-width: 13.5rem; display: flex; flex-wrap: wrap; gap: .25rem; }
 #reportHistoryDialog h2 { overflow-wrap: anywhere; }
 @media (max-width: 820px) {
-  .defect-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .defect-actions { max-width: none; grid-column: 1 / -1; justify-content: flex-end; }
 }
