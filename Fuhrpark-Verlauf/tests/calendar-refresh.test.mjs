@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {readFileSync} from 'node:fs';
+import {scriptSource} from './script-source.mjs';
 
 test('month refresh preserves the displayed days and draft, skips identical renders and rejects stale responses',async()=>{
-  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  const js=html.split('<script>')[1].split('</script>')[0].replace(/boot\(\);\s*$/,'');
+  const js=scriptSource('booking-period.js','admin/dom.js','admin/main.js');
   const elements=new Map(),pending=[];
   const document={querySelectorAll(){return []},addEventListener(){},getElementById(id){
     if(!elements.has(id))elements.set(id,{value:'',writes:0,addEventListener(){},

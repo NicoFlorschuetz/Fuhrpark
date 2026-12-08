@@ -9,10 +9,10 @@ Die native Oberfläche verwendet SwiftUI. `FleetService.swift` lädt Verwaltungs
 | Aufgabe | iOS-Quellcode | Web- und Serverreferenz in Fuhrpark-Verlauf |
 | --- | --- | --- |
 | Anmeldung und API | FleetService.swift | ios-session.mjs, worker.mjs |
-| Fahrzeugtafel und Stammdaten | FuhrparkApp.swift | fleet.mjs, operations.js |
+| Fahrzeugtafel und Stammdaten | FuhrparkApp.swift | fleet.mjs, admin/operations.js |
 | Anfragen, Freigaben und Direktbuchung | Bookings.swift | worker.mjs, direct-booking.html |
 | Mängel, Verlauf und Werkstatt | Maintenance.swift | defects.mjs, workshop.mjs |
-| Aufgaben, Kalender und Ersatzfahrzeuge | Operations.swift | operations.js, fleet.mjs, replacement-alerts.mjs |
+| Aufgaben, Kalender und Ersatzfahrzeuge | Operations.swift | admin/operations.js, fleet.mjs, replacement-alerts.mjs |
 | E-Mail und Google-Verbindung | Settings.swift | mail.mjs, worker.mjs |
 
 Die Anmeldung und etwaige Google-Freigaben verwenden den Systemdialog von iOS. Das Backend prüft das freigeschaltete Verwaltungskonto. Eine bestätigte Gerätesitzung gilt 30 Tage. Der Schlüsselbund speichert die Geräteberechtigung. Abmelden widerruft sie auf dem Server. Die App umfasst die Fuhrparkverwaltung. Materialbedingte Sperren werden angezeigt, die Materialwartrolle und die öffentlichen Formulare bleiben auf der Website.

@@ -55,3 +55,4 @@ function bookingPeriodLabel(row, format) {
   const first = row.start.slice(0,10), last = moveBookingDay(row.end.slice(0,10),-1);
   return format(first) + (first === last ? '' : ' – ' + format(last)) + ' · Ganztägig';
 }
+export {moveBookingDay,bookingPeriodControls,requestPeriodInput,bookingPeriodLabel};

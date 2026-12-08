@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {readFileSync} from 'node:fs';
+import {scriptSource} from './script-source.mjs';
 
 test('A group expands into dates with independent vehicle checks and decisions',async()=>{
-  const script=readFileSync(new URL('../index.html',import.meta.url),'utf8').split('<script>')[1].split('</script>')[0];
+  const script=scriptSource('booking-period.js','admin/dom.js','admin/main.js');
   const cells=new Map(),doc={getElementById(id){
     if (!cells.has(id)) cells.set(id,{value:'',classList:{toggle(){}},addEventListener(type,fn){this[type]=fn},querySelector(){return null}});
     return cells.get(id);

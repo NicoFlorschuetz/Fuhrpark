@@ -9,7 +9,7 @@ const platform = ['AbortController','AbortSignal','Array','ArrayBuffer','Blob','
   'Request','Response','Set','String','Symbol','TextDecoder','TextEncoder','TypeError','URL','URLSearchParams','Uint8Array',
   'WeakMap','atob','btoa','clearTimeout','console','crypto','decodeURIComponent','encodeURIComponent','fetch','globalThis',
   'isFinite','isNaN','parseFloat','parseInt','queueMicrotask','setTimeout','structuredClone','undefined'];
-const browser = ['CSS','CustomEvent','DOMParser','Event','FileReader','HTMLElement','Image','IntersectionObserver','alert',
+const browser = ['CSS','CustomEvent','DOMParser','Event','FileReader','HTMLElement','Image','IntersectionObserver','Option','alert',
   'cancelAnimationFrame','clearInterval','confirm','createImageBitmap','document','getComputedStyle','history','innerHeight',
   'innerWidth','localStorage','location','matchMedia','navigator','open','print','requestAnimationFrame','scrollTo',
   'scrollY','sessionStorage','setInterval','window'];

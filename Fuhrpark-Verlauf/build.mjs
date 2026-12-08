@@ -3,7 +3,9 @@ import {mkdir, readFile, writeFile, copyFile} from 'node:fs/promises';
 import {build} from 'esbuild';
 import {checkGlobals} from './tools/check-globals.mjs';
 const theme = await readFile('theme.css','utf8');
-const bookingPeriod = await readFile('booking-period.js','utf8');
+// Geteilte Browser-Module, für Seiten ohne eigenen Bundle-Schritt als einfaches Skript eingesetzt.
+const asScript = source => source.replace(/^export \{[^}]*\};\n?/gm, '');
+const bookingPeriod = asScript(await readFile('booking-period.js','utf8'));
 async function readPage(name) {
   return (await readFile(name,'utf8')).replace('/* shared-theme */',()=>theme).replace('/* booking-period */',()=>bookingPeriod);
 }
@@ -48,18 +50,20 @@ for (const file of ['flottenhof.webp', 'mobil.webp', 'fahrzeuge.webp', 'ausstatt
 }
 const directBookingPage=await readPage('direct-booking.html');
 const materialPage=await readPage('material.html');
-const workshopAdmin=await readFile('workshop-admin.js','utf8');
-const defectPhoto=await readFile('defect-photo.js','utf8');
-const defectAdmin=await readFile('defect-admin.js','utf8');
-const operations=await readFile('operations.js','utf8');
-const operationsCss=await readFile('operations.css','utf8');
-const calendarAdmin=await readFile('calendar-admin.js','utf8');
-const html = (await readPage('index.html')).replace('/* defect-admin */',()=>defectPhoto+'\n'+defectAdmin+'\n'+workshopAdmin+'\n'+operations).replace('/* operations-css */',()=>operationsCss);
+// Verwaltungsoberfläche: Module unter admin/ werden zu einem Skript gebündelt und in die Seite eingesetzt.
+await mkdir('dist/admin',{recursive:true});
+await build({entryPoints:['admin/index.js'],outfile:'dist/admin/admin.js',bundle:true,format:'iife',platform:'browser',target:'es2020',
+  legalComments:'none',logLevel:'warning'});
+await checkGlobals('dist/admin/admin.js',{browser:true,sourceType:'script'});
+const adminScript=(await readFile('dist/admin/admin.js','utf8')).replaceAll('</script','<\\/script');
+const adminCss=await readFile('admin/admin.css','utf8')+'\n'+await readFile('admin/operations.css','utf8');
+const html = (await readPage('index.html')).replace('/* admin-css */',()=>adminCss).replace('/* admin-js */',()=>adminScript);
+const defectPhoto=asScript(await readFile('defect-photo.js','utf8'));
 const publicHtml = await readPage('request.html');
 const defectPage=(await readPage('defect.html')).replace('/* defect-photo */',()=>defectPhoto);
 
 // Generierte Seiten als echtes Modul; die Server-Logik importiert sie wie jede andere Datei.
-const pages={productPages,productImages,directBookingPage,materialPage,page:html.replace('/* calendar-admin */',()=>calendarAdmin),publicPage:publicHtml,legalPages,defectPage};
+const pages={productPages,productImages,directBookingPage,materialPage,page:html,publicPage:publicHtml,legalPages,defectPage};
 await mkdir('generated',{recursive:true});
 await writeFile('generated/pages.mjs',Object.entries(pages).map(([name,value])=>'export const '+name+' = '+JSON.stringify(value)+';').join('\n')+'\n');
 

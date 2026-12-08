@@ -11,3 +11,4 @@ async function photoData(file) {
   }catch{throw Error('Dieses Bild konnte nicht gelesen werden. Bitte ein anderes Foto auswählen.')}
   finally{URL.revokeObjectURL(url)}
 }
+export {photoData};

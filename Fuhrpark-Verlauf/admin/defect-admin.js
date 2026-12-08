@@ -1,3 +1,7 @@
+import {$,berlinClock} from './dom.js';
+import {applyState,badge,busy,calendarRange,call,data,edit,esc,fmt,localStamp,setBusy,statusTone,toast,vehicles} from './main.js';
+import {openDefectReport,reportWorkshopLabel,reportWorkshopTone,visitForReport} from './workshop-admin.js';
+import {photoData} from '../defect-photo.js';
 const assessmentText=value=>({Ja:'Einsatzbereit',Bedingt:'Bedingt einsetzbar',Nein:'Nicht einsetzbar',Unsicher:'Weitere Prüfung nötig'})[value] || 'Noch nicht beurteilt';
 let defects=[],editingDefect=null;
 const defectDate=ms=>new Date(ms).toLocaleString('de-DE',{timeZone:'Europe/Berlin',dateStyle:'short',timeStyle:'short'});
@@ -159,13 +163,13 @@ function inspectBooking(e) {
 $('replanList').onclick=$('defectBookings').onclick=inspectBooking;
 $('defectReview').onsubmit=async e=>{
   e.preventDefault();if (busy) return;
-  busy=true;$('defectSave').disabled=true;
+  setBusy(true);$('defectSave').disabled=true;
   try {
     const closing=$('defectNote').required;
     const result=await call('/api/defect-review',{...editingDefect,reviewedAssessment:$('reviewedAssessment').value || null,publicTitle:$('publicDefectTitle').value,status:$('defectProgress').value,blocked:$('defectBlock').checked,workshopDecision:$('workshopRequired').value,note:$('defectNote').value});
     applyState(result);$('defectDialog').close();toast(closing?'Mangel als behoben gemeldet.':'Meldung aktualisiert.');
   }catch(error){$('defectResult').dataset.tone='error';$('defectResult').textContent=error.message}
-  finally{busy=false;$('defectSave').disabled=false}
+  finally{setBusy(false);$('defectSave').disabled=false}
 };
 
 $('defectDelete').onclick=async()=>{
@@ -174,7 +178,7 @@ $('defectDelete').onclick=async()=>{
   if (!report) return;
   const warning=report.blocked?' Auch die Sperre durch diesen Mangel wird aufgehoben.':'';
   if (!confirm('Meldung für '+report.callsign+' einschließlich Verlauf und eventuell vorhandenem Foto endgültig löschen?'+warning)) return;
-  busy=true;
+  setBusy(true);
   $('defectDelete').disabled=$('defectSave').disabled=true;
   try {
     const state=await call('/api/defect-delete',editingDefect);
@@ -184,7 +188,7 @@ $('defectDelete').onclick=async()=>{
   } catch(error) {
     $('defectResult').dataset.tone='error';$('defectResult').textContent=error.message;
   } finally {
-    busy=false;
+    setBusy(false);
     $('defectDelete').disabled=false;
     $('defectSave').disabled=report.status==='Wird gelöscht';
   }
@@ -259,7 +263,7 @@ $('newDefectDialog').oncancel=e=>{if ($('newDefectSave').disabled) e.preventDefa
 $('newDefectForm').onsubmit=async e=>{
   e.preventDefault();
   if (busy) return;
-  busy=true;
+  setBusy(true);
   $('newDefectCancel').disabled=$('newDefectSave').disabled=true;
   $('newDefectMessage').dataset.tone='muted';$('newDefectMessage').textContent='Mangel wird gespeichert …';
   try {
@@ -274,7 +278,10 @@ $('newDefectForm').onsubmit=async e=>{
   } catch(error) {
     $('newDefectMessage').dataset.tone='error';$('newDefectMessage').textContent=error.message;
   } finally {
-    busy=false;
+    setBusy(false);
     $('newDefectCancel').disabled=$('newDefectSave').disabled=false;
   }
 };
+
+function setDefects(value){defects=value}
+export {defects,editingDefect,resolveReportButton,renderDefects,openDefect,refreshDefectWarning,setDefects};

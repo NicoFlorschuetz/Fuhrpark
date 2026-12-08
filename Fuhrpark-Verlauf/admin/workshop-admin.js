@@ -1,3 +1,9 @@
+import {targetLabels} from './calendar-admin.js';
+import {defects,editingDefect,openDefect} from './defect-admin.js';
+import {$,berlinClock} from './dom.js';
+import {applyState,badge,busy,calendarRange,calendarTime,call,connection,esc,setBusy,statusTone,toast,vehicles} from './main.js';
+import {boardNow} from './operations.js';
+import {bookingPeriodControls} from '../booking-period.js';
 let visits=[],visitDraft=null,visitCheckNumber=0,visitSignature='',returnDraft=null;
 let directory=new Map();
 function workshopKey(name,kind) {
@@ -37,13 +43,13 @@ $('addWorkshop').onclick=$('visitAddWorkshop').onclick=openDirectoryForm;
 $('directoryForm').onsubmit=async e=>{
   e.preventDefault();if (busy) return;
   const name=$('directoryName').value,kind=$('directoryKind').value;
-  busy=true;$('directorySubmit').disabled=true;
+  setBusy(true);$('directorySubmit').disabled=true;
   try {
     applyState(await call('/api/workshop/register',{name,kind}));
     if ($('visitDialog').open) fillWorkshopSelect(workshopKey(name,kind));
     $('directoryDialog').close();toast('Werkstatt im Verzeichnis gespeichert.');
   } catch(error){$('directoryError').textContent=error.message}
-  finally {busy=false;$('directorySubmit').disabled=false}
+  finally {setBusy(false);$('directorySubmit').disabled=false}
 };
 const visitOpen=v=>v.status==='Geplant' || v.status==='In der Werkstatt';
 const openDefectReport=r=>r.status!=='Behoben' && r.status!=='Wird gelöscht';
@@ -244,25 +250,25 @@ $('visitForm').onsubmit=async e=>{
   e.preventDefault();if (busy) return;
   const input=visitFields();
   if ($('visitAck').checked) input.confirmed=visitSignature;
-  ++visitCheckNumber;busy=true;$('visitSave').disabled=true;
+  ++visitCheckNumber;setBusy(true);$('visitSave').disabled=true;
   try {
     const state=await call('/api/workshop/save',input);
     if (state.review) {showVisitCheck(state.review);$('visitError').textContent='Bitte die Hinweise vor dem Speichern bestätigen.';return}
     applyState(state);$('visitDialog').close();location.hash='werkstatt';toast('Werkstatttermin gespeichert.');
   } catch(error){$('visitError').textContent=error.message}
-  finally {busy=false;$('visitSave').disabled=false}
+  finally {setBusy(false);$('visitSave').disabled=false}
 };
 async function deleteVisit(draft,dialog) {
   if (busy) return;
   const visit=visits.find(v=>v.id===draft.id);
   if (!visit || !confirm('Werkstatttermin für '+visit.callsign+' bei '+visit.shop+' am '+calendarTime(plannedStart(visit))+' löschen?')) return;
-  busy=true;
+  setBusy(true);
   try {
     applyState(await call('/api/workshop/action',{id:draft.id,version:draft.version,action:'delete'}));
     dialog.close();
     toast('Werkstatttermin gelöscht.');
   } catch(error){toast(error.message,'error')}
-  finally {busy=false}
+  finally {setBusy(false)}
 }
 $('deleteVisit').onclick=()=>deleteVisit(visitDraft,$('visitDialog'));
 $('deleteReturnVisit').onclick=()=>deleteVisit(returnDraft,$('returnDialog'));
@@ -279,12 +285,12 @@ function openReturn(v) {
 $('returnForm').onsubmit=async e=>{
   e.preventDefault();if (busy) return;
   const outcomes=[...$('returnDefects').querySelectorAll('[data-result]')].map(f=>({id:f.dataset.result,version:Number(f.dataset.version),fixed:f.querySelector('select').value==='yes',note:f.querySelector('textarea').value}));
-  busy=true;
+  setBusy(true);
   try {
     applyState(await call('/api/workshop/action',{...returnDraft,action:'return',outcomes,nextInspectionDate:$('returnInspectionDate').value}));
     $('returnDialog').close();toast('Fahrzeug zurückgenommen.');
   } catch(error){$('returnError').textContent=error.message}
-  finally {busy=false}
+  finally {setBusy(false)}
 };
 for (const id of ['workshopList','workshopHistory','workshopAlerts','missingVisitList']) $(id).onclick=async e=>{
   const btn=e.target.closest('[data-work-action]');if (!btn || busy) return;
@@ -303,10 +309,13 @@ for (const id of ['workshopList','workshopHistory','workshopAlerts','missingVisi
   if (action==='edit') {openVisit(v);return}
   if (action==='return') {openReturn(v);return}
   if (action==='cancel' && !confirm('Werkstatttermin für '+v.callsign+' absagen?')) return;
-  busy=true;
+  setBusy(true);
   try {applyState(await call('/api/workshop/action',{id,version:v.version,action}));toast('Werkstatttermin aktualisiert.')}
   catch(error){toast(error.message,'error')}
-  finally{busy=false}
+  finally{setBusy(false)}
 };
 for (const btn of document.querySelectorAll('[data-visit-close]')) btn.onclick=()=>{if(!busy) btn.closest('dialog').close()};
 for (const id of ['visitDialog','returnDialog','directoryDialog']) $(id).oncancel=e=>{if(busy) e.preventDefault()};
+
+function setVisits(value){visits=value}
+export {visits,loadWorkshopDirectory,visitOpen,openDefectReport,visitForReport,plannedStart,plannedFinish,missingWorkshopVisit,reportWorkshopLabel,reportWorkshopTone,fleetStatusBadges,renderWorkshop,inspectionVisitButton,openVisit,openReturn,setVisits};

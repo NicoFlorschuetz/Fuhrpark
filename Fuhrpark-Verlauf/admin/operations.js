@@ -1,3 +1,8 @@
+import {defects,openDefect,resolveReportButton} from './defect-admin.js';
+import {$,berlinClock,todayKey} from './dom.js';
+import {badge,busy,calendarTime,call,data,edit,esc,localStamp,nextDay,requestGroups,vehicleReadiness,vehicles,weekLink} from './main.js';
+import {missingWorkshopVisit,openDefectReport,openReturn,openVisit,plannedFinish,plannedStart,visitOpen,visits} from './workshop-admin.js';
+import {bookingPeriodLabel,moveBookingDay} from '../booking-period.js';
 let boardType='',weekOf=mondayOf(todayKey()),markedRequest='',weekData=null,weekGeneration=0;
 const taskNames=['Entscheidung nötig','Termin vereinbaren','Rückmeldung ausstehend'];
 const collapsedTasks=new Set();
@@ -347,3 +352,6 @@ function renderMaintenanceBoard(){
     lane('In der Werkstatt',workshop.filter(v=>v.status==='In der Werkstatt').map(visitEntry),'Aktuell kein Fahrzeug abgegeben.','working')
   ].join('');
 }
+
+function setTaskChecks(value){taskChecks=value}
+export {boardNow,renderOperations,showOperations,refreshReplacementAlerts,renderMaintenanceBoard,setTaskChecks};

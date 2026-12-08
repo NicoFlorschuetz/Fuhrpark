@@ -1,3 +1,6 @@
+import {$,todayKey} from './dom.js';
+import {calendarMonth,calendarTime,call,loadCalendar,selectedDay,setSelectedDay,toast,vehicles} from './main.js';
+import {bookingPeriodControls,bookingPeriodLabel,moveBookingDay} from '../booking-period.js';
 const calendarEndpoints={source:'/api/calendar/sources',link:'/api/calendar/links',entry:'/api/calendar/entries'};
 let calendarConfig={sources:[],links:[]};
 function calendarCars(select,empty,value=''){
@@ -153,7 +156,7 @@ $('calendarItemForm').onsubmit=async e=>{
     const result=await call(calendarEndpoints[kind],input);
     $('calendarItemDialog').close();
     if(kind==='entry'){
-      selectedDay=input.start.slice(0,10);calendarMonth.value=selectedDay.slice(0,7);await loadCalendar();
+      setSelectedDay(input.start.slice(0,10));calendarMonth.value=selectedDay.slice(0,7);await loadCalendar();
       toast(result.syncError?'Google-Abgleich ausstehend: '+result.syncError:'Gespeichert · '+targetLabels[result.calendarTarget],result.syncError?'error':'success');
     }
     else{
@@ -168,3 +171,4 @@ $('addCalendarLink').onclick=()=>openCalendarItem('link');
 $('addCalendarSource').onclick=()=>openCalendarItem('source');
 $('addCalendarEntry').onclick=()=>openCalendarItem('entry',{},selectedDay || todayKey());
 $('copyCalendarLink').onclick=async()=>{try{await navigator.clipboard.writeText($('newCalendarLinkURL').value);toast('Abo-Link kopiert.')}catch{$('newCalendarLinkURL').select()}};
+export {calendarConfig,reloadCalendarConfig,targetLabels,openCalendarItem,drawOwnEntries};
