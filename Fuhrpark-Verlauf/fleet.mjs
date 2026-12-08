@@ -67,9 +67,9 @@ async function calendarMonth(db, month, week=null, useDisplay=false) {
   next.setUTCMonth(next.getUTCMonth()+1);
   const end = week?shiftVisitDay(start,7):next.toISOString().slice(0,10);
   const {results} = await db.prepare(`SELECT data FROM requests
-    WHERE json_extract(data,'$.status')='Freigegeben'
-      AND json_extract(data,'$.start')<? AND json_extract(data,'$.end')>?
-    ORDER BY json_extract(data,'$.start')`).bind(end+'T00:00',start+'T00:00').all();
+    WHERE req_status='Freigegeben'
+      AND req_start<? AND req_end>?
+    ORDER BY req_start`).bind(end+'T00:00',start+'T00:00').all();
   const reservations = results.map(({data})=>{
     const row = JSON.parse(data);
     return {id:row.id, googleEventId:row.googleEventId, calendarTarget:row.calendarTarget, title:assignedName(row)+' · '+row.purpose,

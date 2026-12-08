@@ -16,7 +16,7 @@ async function handoverSnapshot(db,vehicleId,role) {
   const defects=(await db.prepare("SELECT * FROM vehicle_defects WHERE vehicle_id=? AND status<>'Behoben' ORDER BY id").bind(vehicleId).all()).results;
   const material=(await db.prepare("SELECT * FROM material_reports WHERE vehicle_id=? AND status<>'Behoben' ORDER BY id").bind(vehicleId).all()).results;
   const visits=(await db.prepare("SELECT id,status,start,finish FROM workshop_visits WHERE vehicle_id=? AND status<>'Abgesagt' ORDER BY id").bind(vehicleId).all()).results;
-  const requests=(await db.prepare("SELECT data FROM requests WHERE json_extract(data,'$.status')='Freigegeben' ORDER BY id").all()).results.map(r=>JSON.parse(r.data));
+  const requests=(await db.prepare("SELECT data FROM requests WHERE req_status='Freigegeben' ORDER BY id").all()).results.map(r=>JSON.parse(r.data));
   const now=Date.now();
   const next=requests.filter(r=>(r.vehicleId===vehicleId || r.towVehicleId===vehicleId || (!r.vehicleId && r.vehicle===vehicle.name)) && Date.parse(r.start)>=now)
     .sort((a,b)=>Date.parse(a.start)-Date.parse(b.start))[0];

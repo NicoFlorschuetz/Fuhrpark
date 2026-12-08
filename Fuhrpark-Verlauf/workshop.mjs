@@ -76,8 +76,8 @@ async function workshopCheck(db,input) {
   const until=input.finish || '9999-12-31T23:59';
   const hits=[];
   const {results}=await db.prepare(`SELECT data FROM requests r WHERE ${occupied} AND
-    (${occupiedByVehicle} OR (coalesce(json_extract(data,'$.vehicleId'),'')='' AND json_extract(data,'$.vehicle')=?))
-    AND json_extract(data,'$.start')<? AND json_extract(data,'$.end')>?`)
+    (${occupiedByVehicle} OR (coalesce(vehicle_id,'')='' AND vehicle_name=?))
+    AND req_start<? AND req_end>?`)
     .bind(input.vehicleId,vehicle.name,until,input.start).all();
   const linked=new Map();
   for (const {data} of results) {

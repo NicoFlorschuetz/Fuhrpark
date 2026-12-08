@@ -1,4 +1,38 @@
-# Johanniter Fuhrpark – lokaler Prototyp
+# Johanniter Fuhrpark
+
+Fahrzeugplanung und Fuhrparkverwaltung: Website mit Verwaltung und öffentlichen Formularen, native iOS-App und ein früher lokaler Prototyp.
+
+## Aufbau
+
+| Ordner | Inhalt |
+| --- | --- |
+| `Fuhrpark-Verlauf/` | Produktive Webverwaltung (Worker mit D1-Datenbank, ausgeliefert über ChatGPT Sites) |
+| `Fuhrpark-Verlauf/admin/` | Verwaltungsoberfläche: `index.js` (Einstieg), `dom.js`, `main.js` und Fachmodule, `admin.css` |
+| `Fuhrpark-Verlauf/*.mjs` | Server-Module; Einstieg `worker.mjs`, dazu `security-headers.mjs` (CSP) und `rate-limit.mjs` |
+| `Fuhrpark-Verlauf/drizzle/` | Datenbank-Migrationen; neue Migrationen auch in `meta/_journal.json` eintragen |
+| `Fuhrpark-Verlauf/tests/` | Regressionstests gegen das gebaute Bundle mit SQLite |
+| `Fuhrpark-iOS/` | Native SwiftUI-App, siehe `Fuhrpark-iOS/PROJEKT.md` |
+| `online/`, Wurzelordner | Ältere Varianten und der lokale Python-Prototyp (unten beschrieben) |
+
+`.private/` (DB-Snapshots, alte Git-Verzeichnisse) ist von der Versionsverwaltung ausgeschlossen.
+
+## Webverwaltung bauen und prüfen
+
+```bash
+cd Fuhrpark-Verlauf
+npm install
+npm run build
+node --test tests/*.test.mjs
+python3 tests/vehicle-change-mail.test.py
+```
+
+Der Build bündelt Server und Verwaltungsoberfläche mit esbuild und bricht ab, wenn ein Import fehlt oder ein Bezeichner nirgends deklariert ist. Ergebnis ist `dist/server/index.js`.
+
+Sicherheit: Alle HTML-Seiten erhalten eine Content-Security-Policy, die Inline-Skripte nur über ihren Hash erlaubt. Inline-Handler wie `onclick="…"` funktionieren deshalb nicht; stattdessen `addEventListener` verwenden. Die öffentlichen Formulare sind je IP-Adresse und Stunde begrenzt.
+
+Datenbank: Häufig abgefragte Felder der Anfragen (`req_start`, `req_status`, `request_group` …) sind generierte Spalten aus `requests.data` (Migration 0027). Geschrieben wird weiterhin nur `data`.
+
+# Lokaler Prototyp
 
 Zielkalender: juh.fuhrpark@gmail.com
 

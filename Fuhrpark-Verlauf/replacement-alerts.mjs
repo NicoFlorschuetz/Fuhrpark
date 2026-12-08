@@ -20,7 +20,7 @@ async function replacementAlerts(db){
   const locks=workshopLocks(visits);
   const reason=(v,slot)=>v.materialBlocked?'Materialsperre':v.defectBlocked?'Mängelsperre':v.workshop?'Werkstattsperre':locks.find(w=>w.vehicleId===v.id && overlapsSlot(w,slot))?.reason;
   if(!fleetRows.some(v=>reason(v,window)))return {alerts:[]};
-  const bookings=(await db.prepare(`SELECT data FROM requests r WHERE ${occupied} OR json_extract(data,'$.status')='Offen'`).all()).results.map(r=>JSON.parse(r.data));
+  const bookings=(await db.prepare(`SELECT data FROM requests r WHERE ${occupied} OR req_status='Offen'`).all()).results.map(r=>JSON.parse(r.data));
   const holds=(await db.prepare('SELECT vehicle,start,end,request_id FROM edit_holds WHERE expires>?').bind(now).all()).results;
   const byId=new Map(fleetRows.map(v=>[v.id,v]));
   const slots=[],busySlots=[];

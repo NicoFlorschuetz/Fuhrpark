@@ -169,7 +169,7 @@ function icsLine(line){
 async function subscriptionFeed(db,key) {
   const hash=await digest(key),grant=(await calendarList(db,'calendarLinks')).find(g=>g.hash===hash);
   if(!grant)return new Response('Kalenderlink ungültig.',{status:404,headers});
-  const rows=(await db.prepare("SELECT data FROM requests WHERE json_extract(data,'$.status')='Freigegeben'").all()).results;
+  const rows=(await db.prepare("SELECT data FROM requests WHERE req_status='Freigegeben'").all()).results;
   const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Fuhrpark//Kalender//DE','CALSCALE:GREGORIAN','METHOD:PUBLISH'];
   const stamp=s=>new Date(s).toISOString().replace(/[-:]/g,'').split('.')[0]+'Z';
   const now=stamp(Date.now());

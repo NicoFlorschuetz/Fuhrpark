@@ -52,7 +52,7 @@ async function describeJobs(db,jobs) {
   const ids=[...new Set(jobs.map(job=>job.request_id))];
   const groups=[...new Set(jobs.filter(job=>['new','receipt'].includes(job.kind)).map(job=>job.group_id))];
   const {results}=await db.prepare(`SELECT data FROM requests WHERE id IN (SELECT value FROM json_each(?))
-    OR json_extract(data,'$.requestGroup') IN (SELECT value FROM json_each(?)) ORDER BY json_extract(data,'$.start')`)
+    OR request_group IN (SELECT value FROM json_each(?)) ORDER BY req_start`)
     .bind(JSON.stringify(ids),JSON.stringify(groups)).all();
   const rows=results.map(r=>JSON.parse(r.data));
   const titles={new:'Neue Fahrzeuganfrage',revision:'Änderungswunsch eingegangen',receipt:'Fahrzeuganfrage eingegangen',decision:'Entscheidung zur Fahrzeuganfrage',cancel:'Stornierung einer Fahrzeugreservierung'};
@@ -102,8 +102,8 @@ async function claimMail(db,prefs) {
     SELECT q.*,q.rowid AS sequence,CASE WHEN kind='receipt' THEN 'immediate' WHEN destination='admin' THEN ? ELSE ? END AS cadence
     FROM mail_queue q WHERE ready<=unixepoch()
       AND (NOT ? OR kind NOT IN ('decision','cancel') OR NOT EXISTS (
-        SELECT 1 FROM requests r WHERE json_extract(r.data,'$.requestGroup')=q.group_id AND
-        (json_extract(r.data,'$.status')='Offen' OR json_type(r.data,'$.proposal')='object')))
+        SELECT 1 FROM requests r WHERE r.request_group=q.group_id AND
+        (r.req_status='Offen' OR json_type(r.data,'$.proposal')='object')))
   ), due AS MATERIALIZED (
     SELECT * FROM candidates WHERE cadence='immediate' OR created<CASE cadence WHEN 'hourly' THEN ? ELSE ? END
   ), head AS MATERIALIZED (SELECT * FROM due ORDER BY created,sequence LIMIT 1)

@@ -225,10 +225,10 @@ async function sync(db,row) {
   row.googleUrl=saved.htmlLink||'';
 }
 
-const occupied="(json_extract(r.data,'$.status')='Freigegeben' OR json_extract(r.data,'$.syncState')='pending')";
-const reservedVehicle="coalesce(json_extract(r.data,'$.vehicleId'),json_extract(r.data,'$.vehicle'))";
+const occupied="(r.req_status='Freigegeben' OR r.sync_state='pending')";
+const reservedVehicle="coalesce(r.vehicle_id,r.vehicle_name)";
 
-const reservedTow="json_extract(r.data,'$.towVehicleId')";
+const reservedTow="r.tow_vehicle_id";
 const occupiedByVehicle=`? IN (${reservedVehicle},${reservedTow})`;
 
 function periodLabel(value) {
@@ -254,13 +254,13 @@ function conflictQuery(db,token,requestId,start,end,now) {
       UNION ALL SELECT id,'Materialsperre' FROM fleet_assets AS vehicles WHERE ${materialBlock}
     )
     SELECT h.vehicle,'Andere Anfrage in Bearbeitung' AS reason,
-      json_extract(r.data,'$.purpose') AS purpose,h.start,h.end,json_extract(r.data,'$.name') AS name
+      r.purpose AS purpose,h.start,h.end,r.requester_name AS name
       FROM edit_holds h LEFT JOIN requests r ON r.id=h.request_id
       WHERE h.token!=? AND h.expires>? AND h.start<? AND h.end>?
     UNION ALL SELECT booked.value,
-      CASE WHEN json_extract(r.data,'$.status')='Freigegeben' THEN 'Freigegebene Reservierung' ELSE 'Kalenderabgleich ausstehend' END,
-      json_extract(r.data,'$.purpose'),json_extract(r.data,'$.start'),json_extract(r.data,'$.end'),json_extract(r.data,'$.name')
-      FROM requests r JOIN json_each(json_array(${reservedVehicle},${reservedTow})) booked ON booked.value IS NOT NULL WHERE r.id!=? AND ${occupied} AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?
+      CASE WHEN r.req_status='Freigegeben' THEN 'Freigegebene Reservierung' ELSE 'Kalenderabgleich ausstehend' END,
+      r.purpose,r.req_start,r.req_end,r.requester_name
+      FROM requests r JOIN json_each(json_array(${reservedVehicle},${reservedTow})) booked ON booked.value IS NOT NULL WHERE r.id!=? AND ${occupied} AND r.req_start<? AND r.req_end>?
     UNION ALL SELECT vehicle_id,'Werkstatttermin',shop,coalesce(dropped,start),finish,NULL
       FROM workshop_visits WHERE ${visitOverlaps}
     UNION ALL SELECT vehicle,reason,NULL,NULL,NULL,NULL FROM vehicle_blocks`)
@@ -271,8 +271,8 @@ async function reconcileDeletedEvents(db,cursor='') {
   if (typeof cursor!=='string' || (cursor && !/^[a-f0-9]{32}$/.test(cursor))) throw Error('Ungültige Abgleichposition.');
   const limit=12;
   const {results}=await db.prepare(`SELECT id,version,data FROM requests WHERE id>? AND
-    json_extract(data,'$.status')='Freigegeben' AND json_extract(data,'$.syncState')='synced'
-    AND coalesce(json_extract(data,'$.lockUntil'),0)<=? AND json_extract(data,'$.googleEventId') IS NOT NULL ORDER BY id LIMIT ?`).bind(cursor,Date.now(),limit+1).all();
+    req_status='Freigegeben' AND sync_state='synced'
+    AND coalesce(lock_until,0)<=? AND google_event_id IS NOT NULL ORDER BY id LIMIT ?`).bind(cursor,Date.now(),limit+1).all();
   if (!results.length || !await setting(db,'tokens')) return {changed:0,next:null};
   const token=await access(db);
   // Confirm calendar access before interpreting a missing event as a deletion.
@@ -316,7 +316,7 @@ async function editHold(db,input) {
       AND EXISTS(SELECT 1 FROM fleet_assets AS vehicles WHERE id=? AND ${vehicleReady} AND ${noVisitInPeriod})
       AND NOT EXISTS(SELECT 1 FROM edit_holds WHERE vehicle=? AND expires>? AND start<? AND end>?)
       AND NOT EXISTS(SELECT 1 FROM requests r WHERE r.id!=? AND ${occupied} AND ${occupiedByVehicle}
-        AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?)`)
+        AND r.req_start<? AND r.req_end>?)`)
       .bind(token,vehicleId,start,end,now+90000,requestId,requestId,vehicleId,end,start,vehicleId,now,end,start,requestId,vehicleId,end,start),
     conflictQuery(db,token,requestId,start,end,now)
   ]);
@@ -392,7 +392,7 @@ async function saveBookingRow(db,row,input,version,needsSync) {
   const available=`EXISTS (SELECT 1 FROM fleet_assets AS vehicles WHERE id=? AND ${vehicleReady} AND ${noVisitInPeriod})
       AND NOT EXISTS (SELECT 1 FROM edit_holds WHERE vehicle=? AND token!=? AND expires>? AND start<? AND end>?)
       AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.id!=? AND ${occupied} AND ${occupiedByVehicle}
-        AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?)`;
+        AND r.req_start<? AND r.req_end>?)`;
   const args=vehicle=>[vehicle,row.end,row.start,vehicle,input.editToken || '',Date.now(),row.end,row.start,id,vehicle,row.end,row.start];
   const write=version===null?'INSERT INTO requests(data,id) SELECT ?,? WHERE':
     'UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=? AND';
@@ -461,7 +461,7 @@ function publicFields(row) {
   return Object.fromEntries(editableKeys.map(key=>[key,key==='vehicleId'?(row.vehicleId || row.vehicle):row[key]]));
 }
 async function editableStatus(db,grant) {
-  const {results}=await db.prepare("SELECT data,version FROM requests WHERE id=? OR json_extract(data,'$.requestGroup')=? ORDER BY json_extract(data,'$.start')")
+  const {results}=await db.prepare("SELECT data,version FROM requests WHERE id=? OR request_group=? ORDER BY req_start")
     .bind(grant.request_id,grant.group_id).all();
   if (!results.length) return json({error:'Diese Anfrage existiert nicht mehr.'},404);
   return json({window:bookingWindow(),items:results.map(({data,version})=>{
@@ -472,7 +472,7 @@ async function editableStatus(db,grant) {
 }
 async function propose(db,grant,input) {
   if (!grant) return json({error:'Bearbeitungslink ungültig.'},403);
-  const record=await db.prepare("SELECT data,version FROM requests WHERE id=? AND (id=? OR json_extract(data,'$.requestGroup')=?)")
+  const record=await db.prepare("SELECT data,version FROM requests WHERE id=? AND (id=? OR request_group=?)")
     .bind(input.id,grant.request_id,grant.group_id).first();
   if (!record) return json({error:'Anfrage nicht gefunden.'},404);
   const old=JSON.parse(record.data);
@@ -519,7 +519,7 @@ async function deleteRequest(db,id,version,groupId) {
     ];
     if (row.requestGroup) {
       for (const table of ['request_edit_links','mail_queue']) cleanup.push(db.prepare(
-        "DELETE FROM "+table+" WHERE group_id=? AND NOT EXISTS (SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=?)")
+        "DELETE FROM "+table+" WHERE group_id=? AND NOT EXISTS (SELECT 1 FROM requests WHERE request_group=?)")
         .bind(row.requestGroup,row.requestGroup));
     }
     const [removed]=await db.batch(cleanup);
@@ -534,7 +534,7 @@ async function deleteRequestGroup(db,{groupId,positions}) {
   if (typeof groupId!=='string' || !groupId || !Array.isArray(positions) || !positions.length || positions.length>250)
     throw Error('Bitte die Anfrage erneut öffnen.');
   const confirmed=new Map(positions.map(p=>[p.id,p.version]));
-  const {results}=await db.prepare("SELECT id,version FROM requests WHERE json_extract(data,'$.requestGroup')=? ORDER BY id").bind(groupId).all();
+  const {results}=await db.prepare("SELECT id,version FROM requests WHERE request_group=? ORDER BY id").bind(groupId).all();
   if (results.some(r=>confirmed.get(r.id)!==r.version)) throw Error('Die Anfrage wurde inzwischen geändert. Bitte erneut prüfen.');
   // Bound each worker invocation, including Google requests for synced positions.
   const batch=results.slice(0,4);
@@ -559,7 +559,7 @@ async function submitRequest(db,input) {
   const reference=group.slice(0,10).toUpperCase();
   const editKey=await digest('edit:'+clientKey+':'+token);
   const receipt={ok:true,statusPath:'/status#'+token,editPath:'/status#edit.'+editKey,reference};
-  const exists=()=>db.prepare("SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=? LIMIT 1").bind(group).first();
+  const exists=()=>db.prepare("SELECT 1 FROM requests WHERE request_group=? LIMIT 1").bind(group).first();
   if (await exists()) return json(receipt);
   const inventory=await fleet(db,true);
   const names=new Map(inventory.filter(v=>!v.workshop && !v.defectBlocked && !v.materialBlocked).map(v=>[v.id,v.name]));
@@ -600,9 +600,9 @@ async function submitRequest(db,input) {
         (SELECT 1 FROM fleet_assets AS vehicles WHERE ${vehicleReady} AND id=json_extract(p.row,'$.vehicleId'))
       ELSE json_extract(p.row,'$.quantity') >
         (SELECT count(*) FROM fleet_assets AS vehicles WHERE type=json_extract(p.row,'$.requestedType')) END)
-    AND NOT EXISTS (SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=?)`)
+    AND NOT EXISTS (SELECT 1 FROM requests WHERE request_group=?)`)
     .bind(JSON.stringify(rows),group),
-    db.prepare("INSERT OR IGNORE INTO request_edit_links(token_hash,group_id) SELECT ?,? WHERE EXISTS (SELECT 1 FROM requests WHERE json_extract(data,'$.requestGroup')=?)").bind(await digest(editKey),group,group)
+    db.prepare("INSERT OR IGNORE INTO request_edit_links(token_hash,group_id) SELECT ?,? WHERE EXISTS (SELECT 1 FROM requests WHERE request_group=?)").bind(await digest(editKey),group,group)
   ]);
   if (!result.meta.changes && !await exists()) throw Error('Fahrzeugauswahl hat sich geändert. Bitte lade die Seite neu.');
   return json(receipt,201);
@@ -613,10 +613,10 @@ async function requestStatus(db,authorization) {
   if (grant) return editableStatus(db,grant);
   const token=/^Bearer ([a-f0-9]{64})$/.exec(authorization || '')?.[1];
   if (token) {
-    const {results}=await db.prepare(`SELECT json_extract(data,'$.vehicle') || coalesce(' + ' || json_extract(data,'$.towVehicle'),'') AS vehicle,
-      json_extract(data,'$.start') AS start,json_extract(data,'$.end') AS end,
-      json_extract(data,'$.status') AS status,json_extract(data,'$.reference') AS reference,json_extract(data,'$.allDay') AS allDay
-      FROM requests WHERE json_extract(data,'$.requestGroup')=? ORDER BY start,end,vehicle`)
+    const {results}=await db.prepare(`SELECT vehicle_name || coalesce(' + ' || tow_vehicle_name,'') AS vehicle,
+      req_start AS start,req_end AS end,
+      req_status AS status,reference AS reference,all_day AS allDay
+      FROM requests WHERE request_group=? ORDER BY start,end,vehicle`)
       .bind(await digest(token)).all();
     if (results.length) return json({items:results});
   }
