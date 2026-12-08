@@ -1,3 +1,5 @@
+import {defectText,reportTable} from './defects.mjs';
+import {headers,json} from './worker.mjs';
 function validPost(request,url) {
   return request.headers.get('Origin')===url.origin && request.headers.get('X-CSRF-Token')==='same-origin';
 }
@@ -42,3 +44,4 @@ async function reviewMaterial(db,input) {
     .bind(status,Number(blocked),title,JSON.stringify(entry),id,version).run();
   return result.meta.changes?json({saved:true}):changed();
 }
+export {validPost,reportPhoto,materialList,reviewMaterial};

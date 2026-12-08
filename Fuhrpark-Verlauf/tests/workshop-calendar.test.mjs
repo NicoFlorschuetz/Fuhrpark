@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import {scriptSource} from './script-source.mjs';
 
-const source=readFileSync(new URL('../workshop.mjs',import.meta.url),'utf8');
+const source=scriptSource('workshop.mjs');
 const range=vm.runInNewContext(source+'\nworkshopCalendarRange');
 
 test('An open visit covers at most three Berlin calendar dates across month and time changes',()=>{

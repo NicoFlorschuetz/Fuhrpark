@@ -1,3 +1,8 @@
+import {calendarDisplay,calendarList,readSources,targetOptions} from './calendar-service.mjs';
+import {defectBlock,materialBlock,vehicleReady} from './defects.mjs';
+import {page} from './generated/pages.mjs';
+import {access,assignedName,eventAPI,google,instant,matchingGoogleEvent,random,setting} from './worker.mjs';
+import {shiftVisitDay} from './workshop.mjs';
 const vehicleTypes = ['KTW', 'RTW', 'MTW', 'ELW', 'GW', 'Kommandowagen', 'Anhänger'];
 
 async function fleet(db, includeInspection = false) {
@@ -119,3 +124,4 @@ async function calendarMonth(db, month, week=null, useDisplay=false) {
   }
   return result;
 }
+export {vehicleTypes,fleet,vehicleFor,saveVehicle,validDate,calendarMonth};

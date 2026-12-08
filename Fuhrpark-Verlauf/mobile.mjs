@@ -1,3 +1,7 @@
+import {publicDefectTitle} from './defects.mjs';
+import {fleet} from './fleet.mjs';
+import {validPost} from './material.mjs';
+import {access,digest,json,setting} from './worker.mjs';
 // Native session capabilities are always derived from current server configuration.
 async function mobileAccess(db,user,email,adminEmail) {
   const roles=[];
@@ -64,3 +68,4 @@ async function mobileHandover(request,url,db,access,sessionKey) {
   }
   return json({confirmed:true,accountId:access.accountId,role,seenAt});
 }
+export {mobileAccess,handoverSnapshot,mobileHandover};

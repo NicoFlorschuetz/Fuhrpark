@@ -1,3 +1,8 @@
+import {calendarList,readSources,targetOptions} from './calendar-service.mjs';
+import {defectText} from './defects.mjs';
+import {fleet,validDate} from './fleet.mjs';
+import {page} from './generated/pages.mjs';
+import {access,berlin,check,digest,eventAPI,instant,json,matchingGoogleEvent,occupied,occupiedByVehicle,periodLabel,random,setting,sync} from './worker.mjs';
 const visitOverlaps="status IN ('Geplant','In der Werkstatt') AND (CASE WHEN all_day=1 AND dropped IS NOT NULL THEN substr(dropped,1,10)||'T00:00' ELSE coalesce(dropped,start) END)<? AND (status='In der Werkstatt' OR finish IS NULL OR finish>?)";
 const noVisitInPeriod='NOT EXISTS(SELECT 1 FROM workshop_visits WHERE vehicle_id=vehicles.id AND '+visitOverlaps+')';
 const berlinMinute=date=>berlin.format(date).replace(' ','T');
@@ -295,3 +300,4 @@ async function syncWorkshop(db,id) {
   await db.prepare('UPDATE workshop_visits SET synced=?,sync_until=0,sync_error=?,calendar_repair_after=CASE WHEN length(?)=0 THEN NULL ELSE calendar_repair_after END WHERE id=? AND version=? AND sync_until=?')
     .bind(error?v.synced:v.version,error,error,v.id,v.version,now+90000).run();
 }
+export {visitOverlaps,noVisitInPeriod,berlinMinute,workshopVisits,registerWorkshop,shiftVisitDay,workshopCalendarRange,repairWorkshopCalendar,workshopInput,visitPeriod,workshopCheck,correctWorkshop,saveWorkshop,removeWorkshopFields,workshopAction,syncWorkshop};

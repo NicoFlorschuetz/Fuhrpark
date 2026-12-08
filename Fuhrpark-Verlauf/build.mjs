@@ -1,5 +1,7 @@
 import {bereiche, produktNavigation} from './produktbereiche.mjs';
-import {mkdir, readFile, writeFile, copyFile, readdir} from 'node:fs/promises';
+import {mkdir, readFile, writeFile, copyFile} from 'node:fs/promises';
+import {build} from 'esbuild';
+import {checkGlobals} from './tools/check-globals.mjs';
 const theme = await readFile('theme.css','utf8');
 const bookingPeriod = await readFile('booking-period.js','utf8');
 async function readPage(name) {
@@ -46,34 +48,24 @@ for (const file of ['flottenhof.webp', 'mobil.webp', 'fahrzeuge.webp', 'ausstatt
 }
 const directBookingPage=await readPage('direct-booking.html');
 const materialPage=await readPage('material.html');
-const materialServer=await readFile('material.mjs','utf8');
 const workshopAdmin=await readFile('workshop-admin.js','utf8');
-const workshopServer=await readFile('workshop.mjs','utf8');
-const replacementServer=await readFile('replacement-alerts.mjs','utf8');
 const defectPhoto=await readFile('defect-photo.js','utf8');
 const defectAdmin=await readFile('defect-admin.js','utf8');
 const operations=await readFile('operations.js','utf8');
 const operationsCss=await readFile('operations.css','utf8');
+const calendarAdmin=await readFile('calendar-admin.js','utf8');
 const html = (await readPage('index.html')).replace('/* defect-admin */',()=>defectPhoto+'\n'+defectAdmin+'\n'+workshopAdmin+'\n'+operations).replace('/* operations-css */',()=>operationsCss);
 const publicHtml = await readPage('request.html');
-const fleet = await readFile('fleet.mjs', 'utf8');
-const mail = await readFile('mail.mjs','utf8');
-const pushServer = await readFile('push.mjs','utf8');
-const deviceSession = await readFile('ios-session.mjs','utf8');
-const calendarAdmin=await readFile('calendar-admin.js','utf8');
-const icalSource=await readFile('vendor/ical/ical.js','utf8');
-const ical='const ICAL=(()=>{'+icalSource.replace('export { ICALmodule as default };','return ICALmodule;')+'})();';
-const calendarService=await readFile('calendar-service.mjs','utf8');
-const worker = (await readFile('mobile.mjs', 'utf8'))+'\n'+(await readFile('worker.mjs', 'utf8'));
 const defectPage=(await readPage('defect.html')).replace('/* defect-photo */',()=>defectPhoto);
-const defectServer=await readFile('defects.mjs','utf8');
-const qrModules=[];
-for (const file of (await readdir('vendor/qr')).filter(n=>n.endsWith('.js'))) {
-  const source=await readFile('vendor/qr/'+file,'utf8');
-  qrModules.push(JSON.stringify('./'+file.slice(0,-3))+':function(module,require){'+source+'\n}');
-}
-const qrLibrary="const QRCode=(()=>{const modules={"+qrModules.join(',')+"},cache={};function require(id){if (!cache[id]) {const mod={exports:{}};cache[id]=mod;modules[id](mod,require)}return cache[id].exports}return require('./index')})();";
-await mkdir('dist/server', {recursive:true});
+
+// Generierte Seiten als echtes Modul; die Server-Logik importiert sie wie jede andere Datei.
+const pages={productPages,productImages,directBookingPage,materialPage,page:html.replace('/* calendar-admin */',()=>calendarAdmin),publicPage:publicHtml,legalPages,defectPage};
+await mkdir('generated',{recursive:true});
+await writeFile('generated/pages.mjs',Object.entries(pages).map(([name,value])=>'export const '+name+' = '+JSON.stringify(value)+';').join('\n')+'\n');
+
+// esbuild löst alle Imports auf und bricht bei fehlenden Exporten oder doppelten Namen ab.
 await mkdir('dist/.openai', {recursive:true});
-await writeFile('dist/server/index.js', 'const productPages = '+JSON.stringify(productPages)+';\nconst productImages = '+JSON.stringify(productImages)+';\nconst directBookingPage = '+JSON.stringify(directBookingPage)+';\nconst materialPage = '+JSON.stringify(materialPage)+';\nconst page = '+JSON.stringify(html.replace('/* calendar-admin */',()=>calendarAdmin))+';\nconst publicPage = '+JSON.stringify(publicHtml)+';\n'+'const legalPages = '+JSON.stringify(legalPages)+';\n'+'const defectPage='+JSON.stringify(defectPage)+';\n'+ical+'\n'+calendarService+'\n'+qrLibrary+'\n'+replacementServer+'\n'+workshopServer+'\n'+defectServer+'\n'+materialServer+'\n'+fleet+'\n'+mail+'\n'+deviceSession+'\n'+pushServer+'\n'+worker);
+await build({entryPoints:['worker.mjs'],outfile:'dist/server/index.js',bundle:true,format:'esm',platform:'neutral',target:'es2022',
+  legalComments:'none',logLevel:'warning'});
+await checkGlobals('dist/server/index.js');
 await copyFile('.openai/hosting.json','dist/.openai/hosting.json');

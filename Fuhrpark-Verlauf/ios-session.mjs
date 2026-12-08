@@ -1,3 +1,4 @@
+import {digest,headers,json,random,setting} from './worker.mjs';
 // Device credentials and one-time codes use separate key namespaces in the expiring state store.
 const deviceHex=/^[a-f0-9]{64}$/;
 async function deviceLogin(request,url,db,admin,user,adminEmail,email) {
@@ -29,3 +30,4 @@ async function deviceExchange(request,db,adminEmail) {
   await db.prepare('INSERT INTO oauth_states VALUES(?,?,?,?)').bind('device-session:'+await digest(token),user,email,Date.now()+30*86400000).run();
   return json({token});
 }
+export {deviceHex,deviceLogin,deviceExchange};

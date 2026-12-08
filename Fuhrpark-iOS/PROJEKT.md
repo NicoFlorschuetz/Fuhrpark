@@ -27,6 +27,6 @@ Die Anmeldung und etwaige Google-Freigaben verwenden den Systemdialog von iOS. D
 
 ## Weiterentwickeln und prüfen
 
-In Xcode das Schema **Fuhrpark** ausführen. Für lokale Server-Regressionstests im Ordner `Fuhrpark-Verlauf` zuerst `node build.mjs`, dann `node --test tests/*.test.mjs` und `python3 tests/vehicle-change-mail.test.py` ausführen. Die Tests verwenden temporäre Testdaten. Schreibaktionen mit einem angemeldeten Konto in der regulären iPhone-App ändern dagegen den echten Fuhrpark.
+In Xcode das Schema **Fuhrpark** ausführen. Für lokale Server-Regressionstests im Ordner `Fuhrpark-Verlauf` einmalig `npm install`, dann `npm run build`, dann `node --test tests/*.test.mjs` und `python3 tests/vehicle-change-mail.test.py` ausführen. Die Tests verwenden temporäre Testdaten. Schreibaktionen mit einem angemeldeten Konto in der regulären iPhone-App ändern dagegen den echten Fuhrpark.
 
 Eine neue iOS-Oberfläche wird im Xcode-Projekt gebaut. Änderungen am gemeinsamen API-Vertrag müssen auch im Worker umgesetzt, getestet und für das bestehende Sites-Projekt veröffentlicht werden.

@@ -1,1 +1,1 @@
-{"private":true,"type":"module","scripts":{"build":"node build.mjs"}}
+{"private":true,"type":"module","scripts":{"build":"node build.mjs"},"devDependencies":{"acorn":"8.14.0","esbuild":"0.25.10","eslint-scope":"8.2.0"}}

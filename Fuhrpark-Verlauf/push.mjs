@@ -1,3 +1,6 @@
+import {materialBlock} from './defects.mjs';
+import {validPost} from './material.mjs';
+import {digest,json,random} from './worker.mjs';
 // Device subscriptions remain bound to an active, authorized iOS session.
 function pushConfigured(env) {
   return Boolean(env.APNS_PRIVATE_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_TOPIC);
@@ -83,3 +86,4 @@ async function dispatchPush(db,env) {
     }
   }
 }
+export {pushConfigured,registerPush,pushBase64,pushJwtCache,pushJWT,dispatchPush};

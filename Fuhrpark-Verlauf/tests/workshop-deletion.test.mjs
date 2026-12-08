@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import {scriptSource} from './script-source.mjs';
 import {testDatabase} from './sqlite-db.mjs';
 
 test('Workshop deletion on resolution, shared appointments, return and calendar retry',async t=>{
   const db=testDatabase(t),calendar=[];
   let offline=false;
-  const source=['workshop.mjs','defects.mjs'].map(file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')).join('\n');
+  const source=scriptSource('workshop.mjs','defects.mjs');
   const api=vm.runInNewContext(source+'\n({reviewDefect,workshopAction,workshopVisits,repairWorkshopCalendar})',{
     setting:async() => ({access_token:'test'}),access:async()=>'test',eventAPI:async(token,path,method)=>{
       calendar.push([path,method]);

@@ -1,3 +1,7 @@
+import {bookingCalendarEvents} from './calendar-service.mjs';
+import QRCode from './vendor/qr/index.js';
+import {berlin,digest,json,matchingGoogleEvent,update} from './worker.mjs';
+import {syncWorkshop} from './workshop.mjs';
 const defectBlock="EXISTS (SELECT 1 FROM vehicle_defects d WHERE d.vehicle_id=vehicles.id AND d.blocked=1 AND d.status<>'Behoben')";
 const materialBlock="EXISTS (SELECT 1 FROM material_reports m WHERE m.vehicle_id=vehicles.id AND m.blocked=1 AND m.status<>'Behoben')";
 const vehicleReady='workshop=0 AND NOT '+defectBlock+' AND NOT '+materialBlock;
@@ -209,3 +213,4 @@ async function defectOccupancy(db) {
     return {entries,error:'Belegungen aus Google Kalender konnten nicht geprüft werden.'};
   }
 }
+export {defectBlock,materialBlock,vehicleReady,reportTable,defectText,readWorkshopDecision,reportDefect,publicDefectTitle,publicOpenDefect,openReportCondition,knownDefects,addDefectObservation,defectList,reviewDefect,deleteDefect,defectCard,defectOccupancy};
