@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {scriptSource} from './script-source.mjs';
 import worker from '../dist/server/index.js';
 
 test('An open defect warns about overlapping reservations, holds and busy calendar events',async t=>{
@@ -31,8 +32,8 @@ test('An open defect warns about overlapping reservations, holds and busy calend
   assert.equal((await call('/api/defect-occupancy',false)).status,403);
   const extra=await (await call('/api/defect-occupancy')).json();
   assert.equal(extra.entries.length,3);
-  const html=await (await call('/verwaltung')).text();
-  const script=html.split('<script>')[1].split('</script>')[0];
+  assert.equal((await call('/verwaltung')).status,200);
+  const dom=scriptSource('admin/dom.js'),main=scriptSource('admin/main.js'),defectAdmin=scriptSource('admin/defect-admin.js');
   const fields={};const field=id=>fields[id]??={};
   const rows=[local,{...local,id:'old',purpose:'abgelaufen',start:'2026-11-29T10:00',end:'2026-11-30T10:00'},
     {...local,id:'ongoing',purpose:'laufend',start:'2026-11-29T10:00',end:'2026-11-30T10:01'},
@@ -40,8 +41,9 @@ test('An open defect warns about overlapping reservations, holds and busy calend
     {...local,id:'future',purpose:'zu spät',start:'2026-12-14T10:00',end:'2026-12-14T12:00'},
     {...local,id:'open',status:'Offen',purpose:'unbestätigt'},{...local,id:'wrong',vehicleId:'b',purpose:'anderes Fahrzeug'}];
   const ctx=vm.createContext({$:field,data:rows,vehicles:[car],esc:String,active:[report],extra,now});
-  vm.runInContext(script.slice(script.indexOf('function calendarTime('),script.indexOf('function todayKey('))+
-    script.slice(script.indexOf('function renderDefectWarning('),script.indexOf("$('defectWarningRows').onclick")),ctx);
+  const between=(source,from,to)=>{const start=source.indexOf(from),stop=source.indexOf(to,start);assert.ok(start>=0 && stop>start,from);return source.slice(start,stop)};
+  vm.runInContext(between(dom,'const berlinClock','function todayKey(')+between(main,'function calendarTime(','function nextDay(')+
+    between(defectAdmin,'function renderDefectWarning(',"$('defectWarningRows').onclick"),ctx);
   vm.runInContext('renderDefectWarning(active,extra,now)',ctx);
   const view=field('defectWarningRows').innerHTML;
   assert.equal(field('defectWarning').hidden,false);

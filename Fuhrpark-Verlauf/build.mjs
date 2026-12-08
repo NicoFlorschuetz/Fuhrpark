@@ -51,11 +51,11 @@ for (const file of ['flottenhof.webp', 'mobil.webp', 'fahrzeuge.webp', 'ausstatt
 const directBookingPage=await readPage('direct-booking.html');
 const materialPage=await readPage('material.html');
 // Verwaltungsoberfläche: Module unter admin/ werden zu einem Skript gebündelt und in die Seite eingesetzt.
-await mkdir('dist/admin',{recursive:true});
-await build({entryPoints:['admin/index.js'],outfile:'dist/admin/admin.js',bundle:true,format:'iife',platform:'browser',target:'es2020',
+await mkdir('generated',{recursive:true});
+await build({entryPoints:['admin/index.js'],outfile:'generated/admin.js',bundle:true,format:'iife',platform:'browser',target:'es2020',
   legalComments:'none',logLevel:'warning'});
-await checkGlobals('dist/admin/admin.js',{browser:true,sourceType:'script'});
-const adminScript=(await readFile('dist/admin/admin.js','utf8')).replaceAll('</script','<\\/script');
+await checkGlobals('generated/admin.js',{browser:true,sourceType:'script'});
+const adminScript=(await readFile('generated/admin.js','utf8')).replaceAll('</script','<\\/script');
 const adminCss=await readFile('admin/admin.css','utf8')+'\n'+await readFile('admin/operations.css','utf8');
 const html = (await readPage('index.html')).replace('/* admin-css */',()=>adminCss).replace('/* admin-js */',()=>adminScript);
 const defectPhoto=asScript(await readFile('defect-photo.js','utf8'));
