@@ -1,3 +1,4 @@
+import {withSecurityHeaders} from './security-headers.mjs';
 import {rateLimited} from './rate-limit.mjs';
 import {bookingCalendarEvents,calendarChange,calendarSettings,setCalendarVisibility,setTarget,subscriptionFeed,targetOptions} from './calendar-service.mjs';
 import {addDefectObservation,defectBlock,defectCard,defectList,defectOccupancy,defectText,deleteDefect,knownDefects,materialBlock,reportDefect,reviewDefect,vehicleReady} from './defects.mjs';
@@ -628,7 +629,7 @@ function iosAdminPage(template) {
   return template.replace(/<!-- web-only -->[\s\S]*?<!-- \/web-only -->/g,'')
     .replaceAll('href="/verwaltung','href="/ios/verwaltung');
 }
-export default {async fetch(request,env,ctx) {
+async function handleRequest(request,env,ctx) {
   const url=new URL(request.url), path=url.pathname, db=env.DB;
   let user=request.headers.get('oai-authenticated-user-id');
   let email = request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();
@@ -935,6 +936,9 @@ export default {async fetch(request,env,ctx) {
     const message = /D1_ERROR|SQLITE/i.test(error.message) ? 'Die Daten konnten gerade nicht verarbeitet werden.' : error.message;
     return json({error:message},400);
   }
+}
+export default {async fetch(request,env,ctx) {
+  return withSecurityHeaders(await handleRequest(request,env,ctx));
 },async scheduled(event,env,ctx) {
   ctx.waitUntil(dispatchPush(env.DB,env));
 }};
