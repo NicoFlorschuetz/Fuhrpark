@@ -1,3 +1,4 @@
+import {rateLimited} from './rate-limit.mjs';
 import {bookingCalendarEvents,calendarChange,calendarSettings,setCalendarVisibility,setTarget,subscriptionFeed,targetOptions} from './calendar-service.mjs';
 import {addDefectObservation,defectBlock,defectCard,defectList,defectOccupancy,defectText,deleteDefect,knownDefects,materialBlock,reportDefect,reviewDefect,vehicleReady} from './defects.mjs';
 import {calendarMonth,fleet,saveVehicle,vehicleFor,vehicleTypes} from './fleet.mjs';
@@ -806,6 +807,7 @@ export default {async fetch(request,env,ctx) {
     }
     if (request.method!=='POST') return json({error:'Nicht gefunden.'},404);
     if (!validPost(request,url)) return json({error:'Seite bitte neu laden.'},403);
+    if (!admin) {const limited=await rateLimited(db,request,path);if(limited) return limited}
     const adminReport=path==='/api/defect-create';
     const limit=(report || adminReport)?1450000:100000;
     if (Number(request.headers.get('Content-Length'))>limit) return json({error:'Datei zu groß.'},413);

@@ -183,6 +183,13 @@
       "when": 1796472180000,
       "tag": "0025_workshop_inspection",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1796475780000,
+      "tag": "0026_rate_limits",
+      "breakpoints": true
     }
   ]
 }
