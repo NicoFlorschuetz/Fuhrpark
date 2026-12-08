@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fahrzeug anfragen | Fuhrpark</title>
+  <style>/* shared-theme */
+    main{width:min(100%,46rem);margin:auto;padding:clamp(1rem,4vw,3rem) 1rem}
+    header{border-bottom:1px solid var(--line);padding-bottom:1rem;margin-bottom:2rem;color:var(--strong)}
+    label{display:grid;gap:.35rem;margin-bottom:1rem;font-weight:600}
+    textarea{resize:vertical}fieldset{margin:1rem 0;border:1px solid var(--line);border-radius:.7rem;padding:1rem;min-width:0}
+    legend{color:var(--accent);padding:0 .4rem;font-weight:750}
+    .period{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:0 .75rem}
+    .choices{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}.choices label{margin:0;display:flex;align-items:center;gap:.4rem;padding:.4rem .65rem;border:1px solid var(--line);border-radius:.45rem;font-weight:500}
+    input[type=checkbox]{accent-color:var(--accent)}
+    #status:empty{display:none}.receipt-item{border-top:1px solid var(--line);padding:.85rem 0}.receipt-item p{margin:.25rem 0}
+    #notificationField{background:var(--wash);border-radius:.65rem;padding:1rem;margin:1rem 0}
+    #notificationField label{margin:0 0 .4rem}#notifyEmail{width:100%}#notificationHelp{font-size:.92rem;margin:.55rem 0 0}
+    .choices label{justify-content:space-between;gap:.7rem}.choices select{font:inherit;min-width:4rem;padding:.4rem;border:1px solid var(--line);border-radius:.4rem;background:white}
+    #copy{margin:.4rem}
+    .wizard-only{display:none}
+    .guided .wizard-only{display:block}
+    .guided:not([data-step="details"]) #details,.guided:not([data-step="review"]) #review,
+    .guided:not([data-step="review"]) #submit,.guided[data-step="review"] #next,
+    .guided:not([data-step="dates"]) #add,.guided:not([data-step="dates"]) #timeNotes,
+    .guided:not([data-step="vehicles"]) .vehicleFields,.guided:not([data-step="dates"]) .period,
+    .guided:not([data-step="vehicles"]):not([data-step="dates"]) #slots,
+    .guided #slots fieldset:not(.active-slot),.guided #slots legend,.guided .vehicleFields>strong{display:none}
+    .guided #slots fieldset{padding:0;border:0;margin:.8rem 0}
+    .guided .choices{display:grid}.guided .choices label{min-height:3rem;padding:.65rem .8rem;gap:.7rem}
+    .guided .period{grid-template-columns:1fr}.guided .period input:not([type=checkbox]){width:100%}
+    .guided button{min-height:44px}
+    #guideTitle{font-size:1.45rem;margin:.6rem 0 .3rem}#guideContext{margin:.25rem 0 1rem}
+    #guideProgress{display:block;width:100%;height:.4rem;accent-color:var(--accent);margin:.4rem 0 1rem}
+    .guided .guideNav{display:flex;gap:.5rem;justify-content:space-between;align-items:center;margin-top:1rem}
+    .guided #next,.guided #submit{margin-left:auto}
+    #review article{border-bottom:1px solid var(--line);padding:.65rem 0}#review h3,#review p{margin:.4rem 0}
+    #review p{white-space:pre-line;overflow-wrap:anywhere}#review button{margin:.25rem .25rem .25rem 0}
+  </style>
+</head>
+<body class="public-page">
+  <main>
+    <header class="public-mast"><span class="site-name">Fuhrpark Würzburg</span></header>
+    <h1>Fahrzeug anfragen</h1>
+    <p class="description" id="intro">Über dieses Portal kannst du Fahrzeuge für einen oder mehrere Termine in Würzburg anfragen und den Stand deiner Anfrage abrufen.</p>
+    <form id="requestForm">
+      <div class="wizard-only">
+        <small id="guideCount"></small><progress id="guideProgress" max="4" value="1" aria-label="Fortschritt"></progress>
+        <h2 id="guideTitle" tabindex="-1"></h2><p id="guideContext"></p>
+      </div>
+      <div id="details">
+      <label>Verantwortliche Person <input name="name" autocomplete="name" maxlength="100" required></label>
+      <label>Grund <textarea name="purpose" rows="2" maxlength="150" required></textarea></label>
+      <div id="notificationField" {{emailHidden}}>
+        <label for="notifyEmail">E-Mail-Adresse für Rückmeldungen (freiwillig)</label>
+        <input id="notifyEmail" type="email" name="notifyEmail" autocomplete="email" maxlength="254" aria-describedby="notificationHelp" {{emailDisabled}}>
+        <p id="notificationHelp">{{emailHelp}}</p>
+      </div>
+      </div>
+      <div id="slots"></div>
+      <button type="button" id="add" class="secondary" disabled>Weiteren Termin hinzufügen</button>
+      <div id="timeNotes"><p id="bookingRange"></p><p>Alle Zeiten gelten für Würzburg. Du bekommst für jedes Fahrzeug und jeden Termin eine eigene Entscheidung.</p></div>
+      <div id="review" class="wizard-only"></div>
+      <p id="status" class="feedback" data-tone="muted" role="status">Fahrzeuge werden geladen …</p>
+      <div class="guideNav">
+        <button type="button" class="wizard-only secondary" id="back">Zurück</button>
+        <button type="button" class="wizard-only" id="next" disabled>Weiter</button>
+        <button type="submit" id="submit" disabled>Anfrage absenden</button>
+      </div>
+    </form>
+    <section id="receipt" class="card" hidden>
+      <p id="confirmation" class="feedback" data-tone="success" role="status"></p>
+      <p id="linkInfo">Speichere deinen persönlichen Statuslink. Wer ihn hat, kann die Entscheidungen zu dieser Anfrage sehen.</p>
+      <a id="statusLink">Persönlicher Statuslink</a>
+      <button type="button" id="copy" class="secondary">Link kopieren</button>
+      <p id="reference"></p>
+      <div id="items"></div>
+      <p id="updateMessage" class="feedback" role="status"></p>
+      <button type="button" id="refresh" class="secondary">Status aktualisieren</button>
+      <p><a href="/">Neue Anfrage stellen</a></p>
+    </section>
+    <footer style="margin-top:2rem;display:flex;flex-wrap:wrap;gap:1rem"><a href="/datenschutz">Datenschutzerklärung</a><a href="/nutzungsbedingungen">Nutzungsbedingungen</a></footer>
+  </main>
+  <script>
+    /* booking-period */
+    const $ = id => document.getElementById(id);
+    const form = $('requestForm');
+    const slots = $('slots');
+    let types = [];
+    let statusToken = '';
+    let windowDates;
+    const requestKey = crypto.randomUUID().replaceAll('-','');
+
+    function numberSlots() {
+      [...slots.children].forEach((slot,index)=>{
+        slot.querySelector('legend').textContent='Termin '+(index+1);
+        slot.querySelector('[data-remove]').hidden=slots.children.length===1;
+      });
+    }
+
+    function addSlot(copyFrom) {
+      const slot=document.createElement('fieldset');
+      slot.innerHTML = '<legend></legend><div class="period"><label>Von <input name="start" type="datetime-local" required></label><label>Bis <input name="end" type="datetime-local" required></label><label class="all-day-option"><input type="checkbox" class="all-day">Ganztägig</label></div><div class="vehicleFields"><strong>Fahrzeugtyp und Anzahl</strong><div class="choices"></div></div><button type="button" class="secondary" data-remove>Termin entfernen</button>';
+      bookingPeriodControls(slot.querySelector('.all-day'),slot.querySelector('[name=start]'),slot.querySelector('[name=end]'),{},windowDates);
+      for (const {type,total} of types) {
+        const label=document.createElement('label'),count=document.createElement('select');
+        count.dataset.type=type;
+        count.setAttribute('aria-label','Anzahl '+type);
+        for (let n=0;n<=total;n++) count.add(new Option(String(n),String(n)));
+        count.value=String(copyFrom?.get(type) || 0);
+        label.append(type==='Anhänger'?'Anhänger mit Zugfahrzeug':type,count);
+        slot.querySelector('.choices').append(label);
+      }
+      slot.querySelector('[data-remove]').onclick=()=>{
+        slot.remove();
+        numberSlots();
+        activeSlot=Math.min(activeSlot,slots.children.length-1);
+        if (mobile.matches) goTo('vehicles');
+      };
+      slots.append(slot);
+      numberSlots();
+    }
+
+    async function loadVehicles() {
+      try {
+        const [response,dates]=await Promise.all([fetch('/api/vehicle-types?counts=1'),fetch('/api/request-window')]);
+        if (!response.ok || !dates.ok) throw Error();
+        windowDates=await dates.json();
+
+        $('bookingRange').textContent='Möglicher Terminbeginn: '+dateTime(windowDates.first)+' bis einschließlich '+dateTime(windowDates.last)+'.';
+        types=await response.json();
+        if (types.length) {
+          addSlot();
+          $('next').disabled=$('submit').disabled=$('add').disabled=false;
+          updateGuide();
+          $('status').textContent='';
+        } else { $('status').dataset.tone='pending';$('status').textContent='Zurzeit sind keine Fahrzeuge verfügbar.'; }
+      } catch { $('status').dataset.tone='error';$('status').textContent='Fahrzeuge konnten nicht geladen werden. Bitte lade die Seite erneut.'; }
+    }
+
+    function dateTime(value) {
+      const [day,time]=value.split('T');
+      return day.split('-').reverse().join('.')+(time?' '+time:'');
+    }
+
+    async function editItem(item,row,windowDates) {
+      const editor=document.createElement('form');
+      editor.innerHTML='<label>Verantwortliche Person<input name="name" maxlength="100" required></label><label>Grund<textarea name="purpose" maxlength="150" required></textarea></label><label>Fahrzeug<select name="vehicleId" required></select></label><div class="period"><label>Von<input type="datetime-local" name="start" required></label><label>Bis<input type="datetime-local" name="end" required></label><label class="all-day-option"><input type="checkbox" class="all-day">Ganztägig</label></div><button type="submit">Änderung zur Prüfung senden</button> <button type="button" class="secondary">Abbrechen</button><p class="feedback" data-tone="error" role="status"></p>';
+      const message=editor.querySelector('p'),send=editor.querySelector('[type=submit]');
+      const previous=item.proposal || item;
+      row.replaceChildren(editor);
+      for (const key of ['name','purpose']) editor.elements[key].value=previous[key];
+      bookingPeriodControls(editor.querySelector('.all-day'),editor.elements.start,editor.elements.end,previous,windowDates);
+      editor.querySelector('button.secondary').onclick=refresh;
+      send.disabled=true;
+      try {
+        const response=await fetch(item.requestedType?'/api/vehicle-types':'/api/vehicles');
+        if (!response.ok) throw Error('Fahrzeuge konnten nicht geladen werden.');
+        const select=editor.elements.vehicleId;
+        select.add(new Option('Bitte auswählen',''));
+        const options=await response.json();
+        if (item.requestedType) {
+          select.name='requestedType';
+          select.parentElement.firstChild.textContent='Fahrzeugtyp';
+          for (const type of new Set([...options,item.requestedType])) select.add(new Option(type,type));
+          select.value=previous.requestedType || item.requestedType;
+        } else {
+          for (const v of options) select.add(new Option(v.name+' · '+v.type,v.id));
+          select.value=previous.vehicleId;
+        }
+        send.disabled=false;
+      } catch(error) {message.textContent=error.message;}
+      editor.onsubmit=async event=>{
+        event.preventDefault();
+        if (send.disabled) return;
+        send.disabled=true;
+        try {
+          const response=await fetch('/api/status/revise',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin','X-Request-Status':'Bearer '+statusToken},
+            body:JSON.stringify({...Object.fromEntries(new FormData(editor)),...requestPeriodInput(editor),id:item.id,version:item.version})});
+          const result=await response.json();
+          if (!response.ok) throw Error(result.error);
+          await refresh();
+        } catch(error) {message.textContent=error.message;}
+        finally {send.disabled=false;}
+      };
+    }
+
+    async function refresh() {
+      if ($('refresh').disabled) return;
+      $('refresh').disabled=true;
+      try {
+        const response=await fetch('/api/status',{headers:{'X-Request-Status':'Bearer '+statusToken},cache:'no-store'});
+        const result=await response.json();
+        if (!response.ok) throw Error(result.error);
+        $('reference').textContent='Anfragenummer '+result.items[0].reference;
+        $('items').replaceChildren();
+        for (const item of result.items) {
+          const row=document.createElement('article'), title=document.createElement('strong');
+          const period=document.createElement('p'), status=document.createElement('p');
+          row.className='receipt-item';
+          title.textContent=item.vehicle;
+          period.textContent=bookingPeriodLabel(item,dateTime);
+          status.className='state-badge';
+          status.dataset.tone=({Offen:'pending',Freigegeben:'success'})[item.status] || 'muted';
+          status.textContent=item.status==='Offen'?'Offen · Entscheidung steht aus':item.status;
+          row.append(title,period,status);
+          if (item.proposal || item.changeDecision) {
+            const notice=document.createElement('p');
+            notice.textContent=item.proposal?'Änderung wartet auf Prüfung: '+item.proposal.vehicle+' · '+bookingPeriodLabel(item.proposal,dateTime)+' · '+item.proposal.purpose:item.changeDecision;
+            row.append(notice);
+          }
+          if (item.version) {
+            const edit=document.createElement('button');
+            edit.type='button';edit.className='secondary';edit.textContent='Anfrage bearbeiten';
+            edit.onclick=()=>editItem(item,row,result.window);
+            row.append(edit);
+          }
+          $('items').append(row);
+        }
+        $('updateMessage').dataset.tone='muted';$('updateMessage').textContent='Stand '+new Date().toLocaleTimeString('de-DE');
+      } catch(error) { $('updateMessage').dataset.tone='error';$('updateMessage').textContent=error.message || 'Status konnte nicht geladen werden.'; }
+      finally { $('refresh').disabled=false; }
+    }
+
+    function showReceipt(submitted=false) {
+      form.hidden=true;
+      $('intro').hidden=true;
+      $('receipt').hidden=false;
+      document.querySelector('h1').textContent='Status deiner Fahrzeuganfrage';
+      document.title='Anfragestatus | Fuhrpark';
+      statusToken=location.hash.slice(1);
+      if (statusToken.startsWith('edit.')) {
+        $('linkInfo').textContent='Speichere deinen persönlichen Bearbeitungslink. Wer diesen Link hat, kann den Status sehen und Änderungen einreichen.';
+        $('statusLink').textContent='Persönlicher Bearbeitungslink';
+      }
+      $('statusLink').href=location.href;
+      $('confirmation').textContent=submitted?'Deine Anfrage ist eingegangen.':'';
+      refresh();
+    }
+    const mobile=matchMedia('(max-width: 760px)');
+    const steps=['vehicles','dates','details','review'];
+    const titles=['Welchen Fahrzeugtyp brauchst du?','Zeitraum festlegen','Angaben zur Anfrage','Anfrage prüfen'];
+    let step='vehicles',activeSlot=0;
+
+    function demands(slot) {
+      return [...slot.querySelectorAll('select[data-type]')].filter(select=>Number(select.value)>0)
+        .map(select=>({type:select.dataset.type,count:Number(select.value)}));
+    }
+    function demandLabel(slot) {
+      return demands(slot).map(item=>item.count+' × '+item.type).join(', ');
+    }
+    function goTo(target,index=activeSlot) {
+      step=target;
+      activeSlot=index;
+      $('status').textContent='';
+      updateGuide();
+      $('guideTitle').focus();
+    }
+    function updateGuide() {
+      form.classList.toggle('guided',mobile.matches);
+      form.noValidate=mobile.matches;
+      if (!mobile.matches) return;
+      const pos=steps.indexOf(step);
+      form.dataset.step=step;
+      $('guideCount').textContent='Schritt '+(pos+1)+' von 4';
+      $('guideProgress').value=pos+1;
+      $('guideTitle').textContent=titles[pos];
+      const current=slots.children[activeSlot];
+      const slotLabel='Termin '+(activeSlot+1);
+      $('guideContext').textContent=step==='vehicles'?slotLabel+' · Gib die Anzahl je benötigtem Typ an. Die Verwaltung teilt die Fahrzeuge zu.':
+        step==='dates'?slotLabel+' · '+(current?demandLabel(current):''):
+        step==='details'?'Diese Angaben gelten für alle Termine.':'Prüfe deine Termine und Angaben vor dem Absenden.';
+      $('back').hidden=step==='vehicles' && activeSlot===0;
+      $('next').textContent=step==='details'?'Zur Übersicht':'Weiter';
+      [...slots.children].forEach((slot,i)=>slot.classList.toggle('active-slot',i===activeSlot));
+      if (step==='review') renderReview();
+    }
+    function validateSlot(index,part) {
+      const slot=slots.children[index];
+      if (!demands(slot).length) {
+        goTo('vehicles',index);
+        $('status').dataset.tone='error';$('status').textContent='Bitte für mindestens einen Fahrzeugtyp eine Anzahl wählen.';
+        slot.querySelector('select[data-type]')?.focus();
+        return false;
+      }
+      if (part==='vehicles') return true;
+      const start=slot.querySelector('[name=start]'),end=slot.querySelector('[name=end]');
+      for (const field of [start,end]) {
+        if (!field.checkValidity()) {
+          goTo('dates',index);field.reportValidity();return false;
+        }
+      }
+      const period=requestPeriodInput(slot);
+      if (period.end<=period.start) {
+        goTo('dates',index);$('status').dataset.tone='error';$('status').textContent='Das Ende muss nach dem Beginn liegen.';end.focus();return false;
+      }
+      return true;
+    }
+    function validateDetails() {
+      for (const field of $('details').querySelectorAll('input,textarea')) {
+        if (!field.checkValidity() || (field.required && !field.value.trim())) {
+          goTo('details');
+          if (!field.reportValidity()) return false;
+          $('status').dataset.tone='error';$('status').textContent='Bitte fülle die Pflichtfelder aus.';field.focus();return false;
+        }
+      }
+      return true;
+    }
+    function advance() {
+      if ($('next').disabled) return;
+      if (step==='vehicles' && validateSlot(activeSlot,'vehicles')) goTo('dates');
+      else if (step==='dates' && [...slots.children].every((_,i)=>validateSlot(i))) goTo('details');
+      else if (step==='details' && validateDetails()) goTo('review');
+    }
+    function renderReview() {
+      const review=$('review');
+      review.replaceChildren();
+      function section(title,lines,edit) {
+        const article=document.createElement('article'),heading=document.createElement('h3'),summary=document.createElement('p'),button=document.createElement('button');
+        heading.textContent=title;summary.textContent=lines.join('\n');
+        button.type='button';button.className='secondary';button.textContent='Bearbeiten';
+        button.setAttribute('aria-label',title+' bearbeiten');button.onclick=edit;
+        article.append(heading,summary,button);review.append(article);
+      }
+      [...slots.children].forEach((slot,i)=>{
+        section('Termin '+(i+1),[demandLabel(slot),bookingPeriodLabel(requestPeriodInput(slot),dateTime)],()=>goTo('vehicles',i));
+      });
+      const email=form.elements.notifyEmail;
+      section('Deine Angaben',[form.elements.name.value,form.elements.purpose.value,...(email.value && !email.disabled?[email.value]:[])],()=>goTo('details'));
+    }
+    $('back').onclick=()=>{
+      if (step==='vehicles' && activeSlot>0) goTo('dates',activeSlot-1);
+      else goTo(steps[Math.max(0,steps.indexOf(step)-1)]);
+    };
+    $('next').onclick=advance;
+    $('add').onclick=()=>{
+      if (!mobile.matches) {addSlot();return}
+      if (!validateSlot(activeSlot)) return;
+      addSlot(new Map(demands(slots.children[activeSlot]).map(item=>[item.type,item.count])));
+      goTo('vehicles',slots.children.length-1);
+    };
+    mobile.addEventListener('change',()=>{
+      if (mobile.matches) {activeSlot=0;step='vehicles'}
+      updateGuide();
+    });
+    updateGuide();
+    $('refresh').onclick=refresh;
+    $('copy').onclick=async()=>{
+      try { await navigator.clipboard.writeText(location.href); $('updateMessage').dataset.tone='success';$('updateMessage').textContent='Statuslink kopiert.'; }
+      catch { $('updateMessage').dataset.tone='pending';$('updateMessage').textContent='Kopiere den Statuslink aus der Adressleiste.'; }
+    };
+    form.addEventListener('submit', async event=>{
+      event.preventDefault();
+      if ($('submit').disabled) return;
+      if (mobile.matches) {
+        if (step!=='review') {advance();return}
+        if (![...slots.children].every((_,i)=>validateSlot(i)) || !validateDetails()) return;
+      }
+      const schedule=[];
+      for (const slot of slots.children) {
+        const {start,end,allDay}=requestPeriodInput(slot);
+        const requested=demands(slot);
+        if (!requested.length || end<=start) {
+          $('status').dataset.tone='error';$('status').textContent=slot.querySelector('legend').textContent+': '+(!requested.length?'Bitte für mindestens einen Fahrzeugtyp eine Anzahl wählen.':'Das Ende muss nach dem Beginn liegen.');
+          return;
+        }
+        schedule.push({start,end,allDay,demands:requested});
+      }
+      $('submit').disabled=true;
+      try {
+        const response=await fetch('/api/requests',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},
+          body:JSON.stringify({name:form.elements.name.value,purpose:form.elements.purpose.value,notifyKinds:{{emailKinds}},notifyEmail:form.elements.notifyEmail.disabled?'':form.elements.notifyEmail.value.trim(),slots:schedule,requestKey})});
+        const result=await response.json();
+        if (!response.ok) throw Error(result.error);
+        history.replaceState(null,'',result.editPath || result.statusPath);
+        showReceipt(true);
+      } catch(error) { $('status').dataset.tone='error';$('status').textContent=error.message || 'Anfrage konnte nicht gespeichert werden.'; }
+      finally { $('submit').disabled=false; }
+    });
+    if (location.pathname==='/status') showReceipt();
+    else loadVehicles();
+  </script>
+</body>
+</html>

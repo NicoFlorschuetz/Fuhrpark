@@ -1,0 +1,146 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1795478400000,
+      "tag": "0000_fuhrpark",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795526400000,
+      "tag": "0001_vehicles",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795526460000,
+      "tag": "0002_availability",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795526520000,
+      "tag": "0003_hold_request",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795526580000,
+      "tag": "0004_request_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795526640000,
+      "tag": "0005_mail",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795526700000,
+      "tag": "0006_mail_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795690800000,
+      "tag": "0007_vehicle_defects",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795690860000,
+      "tag": "0008_release_resolved_defects",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796065200000,
+      "tag": "0009_workshop_visits",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796065260000,
+      "tag": "0010_workshop_directory",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796109000000,
+      "tag": "0011_public_defect_title",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796109060000,
+      "tag": "0012_trailers_and_mileage",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796109120000,
+      "tag": "0013_all_day_workshop",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796109180000,
+      "tag": "0014_reviewed_assessment",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1796109240000,
+      "tag": "0015_checklist_calendar",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796202000000,
+      "tag": "0016_vehicle_change_mail",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796202060000,
+      "tag": "0017_license_plates",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796202120000,
+      "tag": "0018_workshop_note_inspections",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796202180000,
+      "tag": "0019_material_reports",
+      "breakpoints": true
+    }
+  ]
+}

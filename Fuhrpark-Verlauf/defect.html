@@ -1,0 +1,119 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mangel melden | Fuhrpark Würzburg</title>
+<style>/* shared-theme */
+main{max-width:42rem;margin:0 auto;padding:clamp(1rem,4vw,3rem)}header{margin:1rem 0 1.5rem}header p{margin:.4rem 0}h1{margin:.45rem 0}
+form{display:grid;gap:1.15rem}label{display:grid;gap:.4rem;font-weight:650}fieldset{border:0;padding:0;margin:0}legend{font-weight:650;margin-bottom:.5rem}.answers{display:flex;flex-wrap:wrap;gap:.5rem}.answers label{display:flex;align-items:center;border:1px solid var(--line);border-radius:.5rem;padding:.55rem .8rem}small{font-weight:400}footer{margin-top:1rem}textarea{resize:vertical}#message{margin:0}button{min-height:44px}
+#newDetails{display:grid;gap:1.15rem;min-width:0}#knownList{list-style:none;padding:0;margin:0}#knownList li{border-top:1px solid var(--line);padding:.7rem 0;display:grid;gap:.45rem;justify-items:start;overflow-wrap:anywhere}
+#known h2,#followUp h2{font-size:1.15rem;margin:0 0 .45rem}#known p,#followUp p{margin:.4rem 0}
+#followUp{padding:.8rem;background:var(--wash);border-radius:.5rem}#followUp button{margin-top:.65rem}
+</style></head><body class="public-page"><main><header class="public-mast"><span class="site-name">Fuhrpark Würzburg</span></header><h1>Mangel melden</h1><p class="description">Was ist dir am Fahrzeug oder an der Beladung aufgefallen?</p>
+<form class="card" id="report"><label>Fahrzeug<select id="vehicle" required><option value="">Funkrufnamen wählen</option></select></label>
+<fieldset id="area"><legend>Was möchtest du melden?</legend><div class="answers"><label><input type="radio" name="area" value="vehicle" checked>Fahrzeug</label><label><input type="radio" name="area" value="material">Material / Beladung</label></div><small id="recipient">Geht an die Fuhrparkverwaltung.</small></fieldset>
+<section id="known" aria-labelledby="knownHeading" hidden>
+<h2 id="knownHeading">Schon gemeldet?</h2><p id="knownStatus" role="status"></p><ul id="knownList"></ul>
+</section>
+<section id="followUp" aria-labelledby="observationHeading" hidden><h2 id="observationHeading">Weitere Beobachtung ergänzen</h2>
+<p id="chosenTitle"></p><label>Was ist dir zusätzlich aufgefallen?<textarea id="observation" maxlength="2000" rows="3" disabled required></textarea></label>
+<button type="button" class="secondary" id="backToReport">Eigenen Mangel melden</button></section>
+<fieldset id="newDetails"><fieldset id="materialFields" disabled hidden><label>Welches Material ist betroffen?<input id="item" required maxlength="120" placeholder="z. B. Absaugpumpe im Geräteschrank"></label><label>Was ist aufgefallen?<select id="issue"><option>Defekt</option><option>Fehlt</option><option>Sonstiges</option></select></label></fieldset><label>Beschreibung<textarea id="description" rows="4" required maxlength="2000" placeholder="Was ist defekt oder fehlt?"></textarea></label>
+<fieldset><legend>Kann das Fahrzeug aus deiner Sicht weiter eingesetzt werden?</legend><div class="answers"><label><input type="radio" name="assessment" value="Ja" required>Ja</label><label><input type="radio" name="assessment" value="Bedingt">Bedingt</label><label><input type="radio" name="assessment" value="Nein">Nein</label><label><input type="radio" name="assessment" value="Unsicher">Unsicher</label></div></fieldset>
+<label>Foto (optional)<input type="file" id="photo" accept="image/*"><small>Bitte keine Personen oder Patientendaten aufnehmen.</small></label>
+</fieldset>
+<label>Name oder Rückrufnummer (optional)<input id="contact" maxlength="150"><small>Für Rückfragen zu deiner Meldung.</small></label>
+<button id="send" disabled>Meldung senden</button></form>
+<p id="message" class="feedback" role="status" aria-live="polite"></p><section id="success" class="card" hidden><h2>Meldung eingegangen</h2><p id="receipt" class="feedback" data-tone="success"></p><a href="/maengelmeldung">Weiteren Mangel melden</a></section>
+<footer><a href="/datenschutz">Datenschutz</a></footer></main>
+<script>
+const byId=id=>document.getElementById(id);
+const form=byId('report'), select=byId('vehicle'), message=byId('message'), send=byId('send');
+const isMaterial=()=>form.elements.area.value==='material';
+const key=crypto.randomUUID().replaceAll('-','');
+async function load(){
+  try {
+    const response=await fetch('/api/defect-vehicles');
+    if(!response.ok) throw Error('Fahrzeuge konnten nicht geladen werden. Bitte erneut laden.');
+    const vehicles=await response.json();
+    for (const v of vehicles) select.add(new Option(v.name+' · '+v.type,v.id));
+    const preset=new URLSearchParams(location.search).get('fahrzeug');
+    if (preset && vehicles.some(v=>v.id===preset)) {select.value=preset;void loadKnown()}
+    else if (preset) message.textContent='Dieses Fahrzeug ist nicht mehr angelegt. Bitte einen Funkrufnamen wählen.';
+    if (vehicles.length) send.disabled=false;
+    else message.textContent='Zurzeit sind keine Fahrzeuge hinterlegt.';
+  }catch(error){message.dataset.tone='error';message.textContent=error.message}
+}
+let selectedReport=null,lookup=0;
+function chooseReport(report) {
+  selectedReport=report;
+  const adding=Boolean(report);
+  byId('newDetails').disabled=adding;
+  byId('newDetails').hidden=adding;
+  byId('followUp').hidden=!adding;
+  byId('observation').disabled=!adding;
+  byId('chosenTitle').textContent=report?.title || '';
+  byId('known').hidden=adding || !select.value;
+  send.textContent=adding?'Beobachtung senden':'Meldung senden';
+  if (adding) byId('observation').focus();
+}
+async function loadKnown() {
+  const turn=++lookup,vehicle=select.value,list=byId('knownList'),status=byId('knownStatus');
+  chooseReport(null);
+  list.replaceChildren();
+  status.textContent=vehicle?'Offene Mängel werden geladen …':'';
+  if (!vehicle) return;
+  try {
+    const response=await fetch('/api/known-defects?vehicle='+encodeURIComponent(vehicle)+(isMaterial()?'&bereich=material':''));
+    if (!response.ok) throw Error();
+    const rows=await response.json();
+    if (turn!==lookup) return;
+    status.textContent=rows.length?'Passt einer dieser Mängel zu deiner Beobachtung?':'Für dieses Fahrzeug sind keine offenen Mängel gemeldet.';
+    for (const row of rows) {
+      const item=document.createElement('li'),title=document.createElement('strong'),button=document.createElement('button');
+      title.textContent=row.title;
+      button.type='button';button.className='secondary';button.textContent='Weitere Beobachtung ergänzen';
+      button.onclick=()=>{if (!send.disabled) chooseReport(row)};
+      item.append(title,button);list.append(item);
+    }
+  } catch {
+    if (turn===lookup) status.textContent='Die bekannten Mängel konnten nicht geladen werden. Du kannst einen neuen Mangel melden.';
+  }
+}
+byId('area').onchange=()=>{
+  byId('materialFields').disabled=byId('materialFields').hidden=!isMaterial();
+  byId('recipient').textContent=isMaterial()?'Geht an den Materialwart.':'Geht an die Fuhrparkverwaltung.';
+  select.onchange();
+};
+select.onchange=()=>{byId('observation').value='';message.textContent='';void loadKnown()};
+byId('backToReport').onclick=()=>{chooseReport(null);byId('description').focus()};
+/* defect-photo */
+form.onsubmit=async event=>{
+  event.preventDefault();if(send.disabled) return;
+  const target=selectedReport,vehicleId=select.value;
+  byId('area').disabled=select.disabled=send.disabled=byId('backToReport').disabled=true;
+  message.dataset.tone='muted';message.textContent=target?'Beobachtung wird übertragen …':'Meldung wird übertragen …';
+  try {
+    const payload={area:isMaterial()?'material':'vehicle',requestKey:key,vehicleId,contact:byId('contact').value};
+    if (target) {
+      payload.reportId=target.id;payload.description=byId('observation').value;
+    } else {
+      payload.description=byId('description').value;payload.assessment=form.elements.assessment.value;
+      if (isMaterial()) {payload.item=byId('item').value;payload.issue=byId('issue').value}
+      payload.photo=await photoData(byId('photo').files[0]);
+    }
+    const response=await fetch(target?'/api/defect-observation':'/api/defect-report',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},body:JSON.stringify(payload)});
+    const result=await response.json();
+    if (!response.ok) {
+      if (target && response.status===409) {
+        byId('description').value ||= payload.description;
+        await loadKnown();
+      }
+      throw Error(result.error || 'Meldung konnte nicht gesendet werden.');
+    }
+    form.hidden=true;message.textContent='';
+    byId('success').querySelector('h2').textContent=target?'Beobachtung ergänzt':'Meldung eingegangen';
+    const recipient=isMaterial()?'beim Materialwart':'bei der Fuhrparkverwaltung';
+    byId('receipt').textContent=(target?'Deine Beobachtung':'Deine Meldung')+' zu '+select.selectedOptions[0].textContent+' ist '+recipient+' eingegangen.';
+    byId('success').hidden=false;
+  }catch(error){message.dataset.tone='error';message.textContent=error.message || 'Senden fehlgeschlagen. Bitte erneut versuchen.'}
+  finally{byId('area').disabled=select.disabled=send.disabled=byId('backToReport').disabled=false}
+};
+load();
+</script></body></html>

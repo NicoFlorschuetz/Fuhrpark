@@ -1,0 +1,1 @@
+ALTER TABLE workshop_visits ADD COLUMN all_day INTEGER NOT NULL DEFAULT 0;
