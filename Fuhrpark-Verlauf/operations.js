@@ -87,7 +87,7 @@ function taskRow(t){
 function renderChecklist(){
   const groups=taskQueue(),all=groups.flat();
   const checked=all.filter(isChecked),open=groups.map(g=>g.filter(t=>!isChecked(t)));
-  $('phoneCount').textContent=open[0].length;
+  $('phoneCount').textContent=open.flat().length;
   $('taskProgress').textContent=all.length?checked.length+' von '+all.length+' abgehakt':'Keine Aufgaben in dieser Auswahl.';
   const sections=open.map((items,i)=>items.length?'<details class="card task-group" data-group-index="'+i+'"'+(collapsedTasks.has(i)?'':' open')+'><summary>'+taskNames[i]+' ('+items.length+')</summary>'+items.map(taskRow).join('')+'</details>':'');
   if(checked.length)sections.push('<details class="card task-group completed-tasks"'+(completedExpanded?' open':'')+'><summary>Abgehakt ('+checked.length+')</summary>'+checked.map(taskRow).join('')+'</details>');

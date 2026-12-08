@@ -47,7 +47,7 @@ dialog::backdrop{background:#0b293a88}
 @media(max-width:760px){aside{position:static;width:100%;padding:1rem;gap:.7rem;display:grid;grid-template-columns:1fr auto;align-items:center}aside a{grid-column:2;grid-row:1;margin:0;padding:0;font-size:.9rem}aside nav{grid-row:2;grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.2rem}aside nav button{padding:.45rem;font-size:.9rem}main{margin:0}.grid{grid-template-columns:1fr}.date-cell{min-height:3.2rem}.chip,.more{display:none}.daycount{display:block;font-size:.75rem;color:var(--accent)}.weekday{padding:.3rem}.toolbar button{padding:.45rem .6rem}}
 .collision{background:#ffeded;color:#822628;border-inline-start:4px solid #ab3343}#conflicts{white-space:pre-line}#mailPrefs fieldset{border:1px solid var(--line);border-radius:.7rem;padding:1rem;margin:1.25rem 0;min-width:0}
 #mailPrefs legend{font-weight:700;color:var(--strong);padding:0 .4rem}#mailPrefs label{display:grid;gap:.3rem;margin:.65rem 0}
-#mailPrefs .mailToggle{display:flex;align-items:center;gap:.6rem}#mailPrefs .mailToggle input{width:auto;margin:0}
+#mailPrefs .mailToggle,#displayCalendarChoices .mailToggle{display:flex;align-items:center;gap:.6rem}#mailPrefs .mailToggle input,#displayCalendarChoices .mailToggle input{width:auto;margin:0}#displayCalendarChoices .mailToggle{margin:.5rem 0}
 #groupDeleteStatus:empty,#mailTestResult:empty,#mailSaveResult:empty{display:none}
 #dashboard h1{margin-bottom:1rem}
 #dashboard .stats{gap:0;border:1px solid var(--line);border-radius:.85rem;overflow:hidden;background:white;margin:0 0 1.25rem}
@@ -159,6 +159,8 @@ th{color:#47566a;background:#f1f4f8;text-align:left}
  .group-vehicle{grid-template-columns:1fr}
 }
 [data-tile]{cursor:pointer}
+#fleetTable .fleet-name{font-weight:700}#fleetTable .fleet-actions{display:flex;flex-direction:column;align-items:flex-start;white-space:nowrap}#fleetTable .fleet-actions>*{padding:.2rem 0}
+@media(max-width:1200px){#fleetTable,#fleetTable tbody,#fleetTable tr,#fleetTable td{display:block}#fleetTable thead{display:none}#fleetTable tr{display:grid;grid-template-columns:1fr 1fr;gap:.35rem 1rem;padding:.9rem 0;border-bottom:1px solid var(--line)}#fleetTable td{border:0;padding:0}#fleetTable .fleet-name,#fleetTable .fleet-actions{grid-column:1/-1}#fleetTable .fleet-actions{flex-direction:row;flex-wrap:wrap;gap:0 1rem;white-space:normal}#fleetTable td[data-label]::before{content:attr(data-label);display:block;font-size:.8rem;color:var(--muted)}}
 [data-tile].card:hover,[data-tile].card:focus-within{border-color:#9bb2c9}
 button.state-badge{text-align:start}
 button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
@@ -236,7 +238,7 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
   <div class="card">
     <button id="addVehicle" type="button" aria-haspopup="dialog">Fahrzeug hinzufügen</button>
     <div class="toolbar" id="fleetInventory"><label>Fahrzeugliste<select id="fleetFilter"><option value="">Alle Fahrzeuge</option><option value="ready">Einsatzklar</option><option value="limited">Bedingt einsetzbar oder Prüfung offen</option><option value="blocked">Gesperrt oder in der Werkstatt</option></select></label></div>
-    <div class="tablewrap"><table>
+    <div class="tablewrap"><table id="fleetTable">
       <thead><tr><th>Name</th><th>Kennzeichen</th><th>Typ</th><th>Status</th><th>Nächster TÜV-Termin</th><th>Aktion</th></tr></thead>
       <tbody id="vehicleRows"></tbody>
     </table></div>
@@ -920,8 +922,8 @@ function renderFleet() {
   $('vehicleRows').innerHTML = vehicles.filter(v=>!view || vehicleReadiness(v,now)===view).map(vehicle => {
     const readiness=vehicleReadiness(vehicle,now);
     const inspection = vehicle.inspectionDate?.split('-').reverse().join('.') || 'Offen';
-    return `<tr data-tile="button[data-edit-vehicle]"><td>${esc(vehicle.name)}</td><td>${esc(vehicle.licensePlate || '–')}</td><td>${esc(vehicle.type)}</td><td>${fleetStatusBadges(vehicle,readiness)}</td><td>${esc(inspection)}<br>${inspectionVisitButton(vehicle.id)}</td>
-      <td><button class="link" data-edit-vehicle data-vehicle-id="${esc(vehicle.id)}" aria-haspopup="dialog">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> ${defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r))?'<button class="link" data-readiness data-vehicle-id="'+esc(vehicle.id)+'">Einsatzfähigkeit bearbeiten</button>':''} <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
+    return `<tr data-tile="button[data-edit-vehicle]"><td class="fleet-name">${esc(vehicle.name)}</td><td data-label="Kennzeichen">${esc(vehicle.licensePlate || '–')}</td><td data-label="Typ">${esc(vehicle.type)}</td><td data-label="Status">${fleetStatusBadges(vehicle,readiness)}</td><td data-label="Nächster TÜV-Termin">${esc(inspection)}<br>${inspectionVisitButton(vehicle.id)}</td>
+      <td class="fleet-actions"><button class="link" data-edit-vehicle data-vehicle-id="${esc(vehicle.id)}" aria-haspopup="dialog">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> ${defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r))?'<button class="link" data-readiness data-vehicle-id="'+esc(vehicle.id)+'">Einsatzfähigkeit bearbeiten</button>':''} <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
   }).join('') || '<tr><td colspan="6">Keine passenden Fahrzeuge.</td></tr>';
 }
 
