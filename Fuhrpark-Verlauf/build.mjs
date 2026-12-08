@@ -1,6 +1,7 @@
 import {bereiche, produktNavigation} from './produktbereiche.mjs';
 import {mkdir, readFile, writeFile, copyFile} from 'node:fs/promises';
 import {build} from 'esbuild';
+import {existsSync} from 'node:fs';
 import {checkGlobals} from './tools/check-globals.mjs';
 const theme = await readFile('theme.css','utf8');
 // Geteilte Browser-Module, für Seiten ohne eigenen Bundle-Schritt als einfaches Skript eingesetzt.
@@ -72,4 +73,6 @@ await mkdir('dist/.openai', {recursive:true});
 await build({entryPoints:['worker.mjs'],outfile:'dist/server/index.js',bundle:true,format:'esm',platform:'neutral',target:'es2022',
   legalComments:'none',logLevel:'warning'});
 await checkGlobals('dist/server/index.js');
-await copyFile('.openai/hosting.json','dist/.openai/hosting.json');
+// hosting.json enthält die Sites-Projektzuordnung und liegt nicht im Repository.
+if (existsSync('.openai/hosting.json')) await copyFile('.openai/hosting.json','dist/.openai/hosting.json');
+else console.warn('Hinweis: .openai/hosting.json fehlt – Build nur für Tests, nicht zum Veröffentlichen.');

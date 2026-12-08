@@ -938,7 +938,7 @@ async function handleRequest(request,env,ctx) {
   }
 }
 export default {async fetch(request,env,ctx) {
-  return withSecurityHeaders(await handleRequest(request,env,ctx));
+  return withSecurityHeaders(await handleRequest(request,env,ctx),env);
 },async scheduled(event,env,ctx) {
   ctx.waitUntil(dispatchPush(env.DB,env));
 }};
