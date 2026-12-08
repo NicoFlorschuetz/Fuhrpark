@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fahrzeug buchen · Fuhrparkverwaltung</title>
+<style>/* shared-theme */
+main{max-width:48rem;margin:auto;padding:clamp(1rem,4vw,2rem)}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem 1rem;margin-bottom:2rem;padding-bottom:1rem;border-bottom:1px solid var(--line)}
+header strong{color:var(--strong)} form{display:grid;gap:1.5rem} fieldset{margin:0;padding:0;border:0;min-width:0}legend{font-size:1.15rem;font-weight:700;margin-bottom:.75rem}
+label{display:grid;gap:.3rem;font-weight:600}.fields{display:grid;gap:1rem}.dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.8rem}
+.check{display:flex;align-items:center;gap:.5rem}.check input{width:auto}input,select{width:100%}button{justify-self:start}p{margin:.5rem 0}.notice{padding:.75rem;background:var(--wash);border-radius:.5rem}.actions{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+</style></head>
+<body><main><header><strong>Fuhrparkverwaltung Würzburg</strong><div class="account-actions"><a href="/verwaltung#anfragen">Anfragenübersicht</a><!-- web-only --><a class="sign-out" href="/signout-with-chatgpt?return_to=%2F" target="_top">Abmelden</a><!-- /web-only --></div></header>
+<h1>Fahrzeug buchen</h1>
+<form class="card" id="booking">
+<fieldset><legend>Zeitraum und Fahrzeug</legend><div class="fields">
+<label class="check"><input type="checkbox" id="whole">Ganztägig</label>
+<div class="dates"><label>Von <input name="start" type="datetime-local" required></label><label>Bis <input name="end" type="datetime-local" required></label></div>
+<label>Fahrzeugtyp<select id="type" required><option value="">Bitte wählen</option></select></label>
+<div><label>Fahrzeugvorschlag<select id="vehicle" required disabled></select></label><p id="availability" role="status">Bitte Zeitraum und Fahrzeugtyp wählen.</p></div>
+<label id="towLabel" hidden>Zugfahrzeug<select id="tow" disabled></select></label>
+</div></fieldset>
+<fieldset><legend>Buchungsdetails</legend><div class="fields"><label>Verantwortliche Person<input name="name" maxlength="100" required></label>
+<label>Anlass<input name="purpose" maxlength="150" required placeholder="z. B. Sanitätsdienst"></label><label>Einsatzort (optional)<input name="location" maxlength="200"></label>
+<label>Hinweise (optional)<textarea name="notes" rows="2" maxlength="2000"></textarea></label></div></fieldset>
+<p id="error" role="alert" hidden></p><button id="submit" disabled>Verbindlich buchen</button>
+</form>
+<section id="receipt" class="card" hidden><h2 tabindex="-1" id="resultTitle">Buchung gespeichert</h2><p id="result"></p>
+<div class="actions"><a href="/verwaltung#anfragen">Buchungen ansehen</a><a href="/verwaltung/buchen">Weiteres Fahrzeug buchen</a></div></section>
+</main><script>
+/* booking-period */
+const $=id=>document.getElementById(id);
+const form=$('booking'),fields=form.elements,vehicle=$('vehicle'),tow=$('tow');
+const requestKey=crypto.randomUUID().replaceAll('-','');
+let vehicles=[],revision=0,saving=false,timer;
+bookingPeriodControls($('whole'),fields.start,fields.end);
+async function api(path,body) {
+  const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},body:JSON.stringify(body)});
+  if(response.status===403) throw Error('Bitte erneut in der Fuhrparkverwaltung anmelden.');
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error || 'Die Anfrage ist fehlgeschlagen.');
+  return result;
+}
+function showError(message) {
+  $('error').textContent=message;
+  $('error').hidden=!message;
+}
+function selectVehicle() {
+  const selected=vehicles.find(v=>v.id===vehicle.value);
+  const choices=selected?.towOptions;
+  tow.replaceChildren(...(choices || []).map(v=>new Option(v.name,v.id)));
+  $('towLabel').hidden=!choices;tow.disabled=!choices;
+  $('submit').disabled=saving || !selected || Boolean(choices && !tow.value);
+}
+function refresh() {
+  clearTimeout(timer);
+  const check=++revision,period=requestPeriodInput(form),type=$('type').value;
+  vehicles=[];vehicle.replaceChildren(new Option('–',''));vehicle.disabled=true;selectVehicle();
+  if(!type || !period.start || !period.end || period.end<=period.start) {
+    $('availability').textContent='Bitte Fahrzeugtyp und einen gültigen Zeitraum wählen.';return;
+  }
+  $('availability').textContent='Verfügbarkeit wird geprüft …';
+  timer=setTimeout(async()=>{
+    try {
+      const options=await api('/api/direct-booking/options',{...period,type});
+      if(check!==revision)return;
+      vehicles=options.filter(v=>!v.reason);
+      $('availability').textContent=vehicles.length===1?'Ein Fahrzeug ist in diesem Zeitraum frei.':vehicles.length?vehicles.length+' Fahrzeuge sind frei. Du kannst den Vorschlag ändern.':'Kein passendes Fahrzeug ist in diesem Zeitraum frei.';
+      if(vehicles.length)vehicle.replaceChildren(...vehicles.map(v=>new Option(v.name,v.id)));
+      vehicle.disabled=!vehicles.length;selectVehicle();
+    } catch(e){if(check===revision)$('availability').textContent='Verfügbarkeitsprüfung fehlgeschlagen. '+e.message}
+  },200);
+}
+form.addEventListener('input',e=>{if([fields.start,fields.end,$('type')].includes(e.target))refresh()});
+vehicle.onchange=selectVehicle;
+form.onsubmit=async e=>{
+  e.preventDefault();if(saving || $('submit').disabled)return;
+  const period=requestPeriodInput(form);
+  const input={...period,type:$('type').value,vehicleId:vehicle.value,towVehicleId:tow.disabled?'':tow.value,
+    name:fields.namedItem('name').value,purpose:fields.purpose.value,location:fields.location.value,notes:fields.notes.value,requestKey};
+  saving=true;$('submit').disabled=true;showError('');
+  form.inert=true;
+  try {
+    const saved=await api('/api/direct-booking',input);
+    form.hidden=true;$('receipt').hidden=false;
+    $('result').textContent=saved.vehicle+' ist gebucht. '+(saved.syncState==='synced'?(saved.calendarTarget==='google'?'Der Termin steht im Google Kalender.':'Der Termin steht im Fuhrparkkalender und im Google Kalender.'):saved.syncState==='local'?'Der Termin steht im Fuhrparkkalender.':'Der Google-Kalenderabgleich steht noch aus.');
+    $('resultTitle').focus();
+  } catch(e){showError(e.message);refresh()}
+  finally{form.inert=false;saving=false}
+};
+api('/api/vehicle-types').then(types=>{
+  for(const type of types)$('type').add(new Option(type,type));
+}).catch(e=>showError(e.message));
+</script></body></html>

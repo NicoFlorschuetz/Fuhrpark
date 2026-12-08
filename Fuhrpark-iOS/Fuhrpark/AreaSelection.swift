@@ -1,0 +1,169 @@
+import SwiftUI
+
+struct AppEntry: View {
+    @Environment(FleetStore.self) private var store
+    @Environment(\.scenePhase) private var phase
+    @State private var area: AppArea?
+    @State private var showingLaunch = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            FleetTheme.canvas.ignoresSafeArea()
+            Group {
+                if store.signedIn && !store.rolesConfirmed {
+                    SessionGate()
+                } else {
+                switch area {
+                case .fleet:
+                    Root(changeArea: { area = nil })
+                        .transition(.opacity)
+                case .material:
+                    MaterialHome(changeArea: { area = nil })
+                        .transition(.opacity)
+                case nil:
+                    AreaSelection { selected in
+                        area = selected
+                        store.access?.remember(selected)
+                    }
+                        .transition(.opacity)
+                }
+            }
+            }
+            .id(store.sessionEpoch)
+            .allowsHitTesting(!showingLaunch)
+            .accessibilityHidden(showingLaunch)
+            if showingLaunch {
+                LaunchScreen()
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: area)
+        .tint(FleetTheme.accent)
+        .task {
+            guard showingLaunch else { return }
+            do { try await Task.sleep(for: .milliseconds(650)) }
+            catch { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) {
+                showingLaunch = false
+            }
+        }
+        .task(id: store.signedIn) { if store.signedIn { await store.validateAccess() } }
+        .onChange(of: store.rolesConfirmed) { _, confirmed in
+            if confirmed {
+                if let last = store.access?.lastArea { area = last }
+                else if let selected = area, store.access?.allows(selected) != true { area = nil }
+            }
+        }
+        .onChange(of: store.access) { _, access in
+            if let selected = area, access?.allows(selected) != true { area = nil }
+        }
+        .onChange(of: store.signedIn) { _, signedIn in if !signedIn { area = nil } }
+        .onChange(of: phase) { _, phase in
+            if phase == .active && store.signedIn { Task { await store.validateAccess() } }
+        }
+        .onChange(of: FleetNotifications.shared.destination?.id, initial: true) { _, value in
+            if value != nil && store.rolesConfirmed && store.access?.allowsFleet == true {
+                showingLaunch = false
+                area = .fleet
+            }
+        }
+    }
+}
+
+struct LaunchScreen: View {
+    var body: some View {
+        ZStack {
+            FleetTheme.canvas.ignoresSafeArea()
+            RadialGradient(colors: [FleetTheme.accent.opacity(0.13), .clear],
+                           center: .center, startRadius: 20, endRadius: 340)
+                .ignoresSafeArea()
+            VStack(spacing: 24) {
+                HStack(spacing: 18) {
+                    Image(systemName: "car.2.fill")
+                    Image(systemName: "shippingbox.fill")
+                }
+                .font(.largeTitle.weight(.medium))
+                .foregroundStyle(FleetTheme.accent)
+                .padding(28)
+                .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 32))
+                .accessibilityHidden(true)
+                VStack(spacing: 8) {
+                    Text("Fuhrpark & Material").font(.title.bold())
+                    Text("Alles bereit für deinen Einsatz.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.center)
+            }
+            .padding(28)
+        }
+    }
+}
+
+enum AppArea: String, Codable {
+    case material
+    case fleet
+}
+
+struct AreaSelection: View {
+    @Environment(FleetStore.self) private var store
+    let select: (AppArea) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Willkommen").font(.largeTitle.bold())
+                    Text("Wähle deinen Arbeitsbereich.")
+                        .font(.title3).foregroundStyle(.secondary)
+                }
+                .padding(.top, 36)
+                if !store.logoutMessage.isEmpty { Text(store.logoutMessage).font(.footnote).foregroundStyle(.secondary) }
+                if !store.signedIn || store.access?.allowsMaterial == true {
+                areaButton(
+                    "Materialwart", detail: "Materialmeldungen, Ersatz und Sperren",
+                    symbol: "shippingbox.fill", color: FleetTheme.green, area: .material)
+                }
+                if !store.signedIn || store.access?.allowsFleet == true {
+                areaButton(
+                    "Fuhrpark", detail: "Fahrzeuge, Buchungen und Werkstatt",
+                    symbol: "car.2.fill", color: FleetTheme.accent, area: .fleet)
+                }
+                if store.signedIn {
+                    NavigationStack {
+                        NavigationLink("Einstellungen") { SettingsPage(mail: false, accountOnly: true) }
+                    }.frame(height: 60)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 600)
+            .frame(maxWidth: .infinity)
+        }
+        .background(FleetTheme.canvas.ignoresSafeArea())
+    }
+
+    private func areaButton(
+        _ title: String, detail: String, symbol: String, color: Color, area: AppArea
+    ) -> some View {
+        Button { select(area) } label: {
+            ContentCard {
+                FleetIcon(symbol: symbol, color: color)
+                Text(title).font(.title2.bold())
+                HStack(alignment: .top, spacing: 16) {
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.right")
+                        .font(.headline).foregroundStyle(color)
+                }
+            }
+            .foregroundStyle(.primary)
+            .contentShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+#Preview("Arbeitsbereich auswählen") {
+    AreaSelection { _ in }
+}

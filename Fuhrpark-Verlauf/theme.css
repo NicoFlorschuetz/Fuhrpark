@@ -41,3 +41,9 @@ label.all-day-option {grid-column:1/-1;justify-self:start;display:inline-flex;al
 .public-page #guideCount {color:var(--accent);font-weight:700}
 .public-page #guideProgress {height:.32rem;border:0;border-radius:1rem}
 .public-page .guideNav {margin-top:1.2rem;padding-top:1rem;border-top:1px solid var(--line)}
+
+.management-header,.account-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem 1rem}
+.management-header {justify-content:space-between}
+.account-actions {margin-inline-start:auto;justify-content:flex-end}
+a.sign-out {display:inline-flex;align-items:center;justify-content:center;min-height:2.75rem;padding:.4rem .9rem;border:1px solid var(--line);border-radius:.5rem;background:white;color:var(--ink);font-weight:650;letter-spacing:normal;text-decoration:none}
+a.sign-out:hover,a.sign-out:focus-visible {background:var(--wash);border-color:var(--accent)}

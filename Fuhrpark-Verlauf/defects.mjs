@@ -132,8 +132,20 @@ async function reviewDefect(db,input) {
   const publicTitle=input.publicTitle===undefined?old.public_title:defectText(input.publicTitle,120);
   if (reviewed===old.reviewed_assessment && publicTitle===old.public_title && old.workshop_required===required && old.status===status && Boolean(old.blocked)===blocked && !note) throw Error('Bitte einen Vermerk oder eine Änderung eintragen.');
   const entry={at:Date.now(),status,blocked,note,...(reviewed!==old.reviewed_assessment?{reviewedAssessment:reviewed}:{})};
-  const result=await db.prepare(`UPDATE vehicle_defects SET status=?,blocked=?,workshop_required=?,public_title=?,reviewed_assessment=?,history=json_insert(history,'$[#]',json(?)),version=version+1
-    WHERE id=? AND version=? AND status<>'Wird gelöscht'`).bind(status,Number(blocked),required,publicTitle,reviewed,JSON.stringify(entry),id,version).run();
+  const update=db.prepare(`UPDATE vehicle_defects SET status=?,blocked=?,workshop_required=?,public_title=?,reviewed_assessment=?,history=json_insert(history,'$[#]',json(?)),version=version+1
+    WHERE id=? AND version=? AND status<>'Wird gelöscht'`).bind(status,Number(blocked),required,publicTitle,reviewed,JSON.stringify(entry),id,version);
+  let result;
+  if (status==='Behoben' && old.status!==status) {
+    // Drop this repair from a shared appointment. An empty plan has no remaining work.
+    const [saved,changed]=await db.batch([update,db.prepare(`UPDATE workshop_visits
+      SET defects=(SELECT json_group_array(json(value)) FROM json_each(workshop_visits.defects) WHERE json_extract(value,'$.id')<>?),
+        status=CASE WHEN is_inspection=0 AND json_array_length(defects)=1 THEN 'Abgesagt' ELSE status END,
+        delete_pending=(is_inspection=0 AND json_array_length(defects)=1),version=version+1,calendar_repair_after=0,sync_error=''
+      WHERE status='Geplant' AND EXISTS (SELECT 1 FROM json_each(defects) WHERE json_extract(value,'$.id')=?)
+        AND EXISTS (SELECT 1 FROM vehicle_defects WHERE id=? AND status='Behoben') RETURNING id`).bind(id,id,id)]);
+    result=saved;
+    for (const visit of changed.results) await syncWorkshop(db,visit.id);
+  } else result=await update.run();
   if (!result.meta.changes) throw Error('Die Meldung wurde gerade geändert. Bitte erneut öffnen.');
 }
 
@@ -152,7 +164,7 @@ async function deleteDefect(env,{id,version}) {
   await db.prepare("DELETE FROM vehicle_defects WHERE id=? AND version=? AND status='Wird gelöscht'").bind(id,version).run();
 }
 
-function defectCard(origin,vehicle) {
+function defectCard(origin,vehicle,ios=false) {
   const link=new URL('/maengelmeldung',origin);
   link.searchParams.set('fahrzeug',vehicle.id);
   const qr=new QRCode(0,0);
@@ -161,7 +173,7 @@ function defectCard(origin,vehicle) {
   let path='';
   for (let y=0;y<n;y++) for(let x=0;x<n;x++) if(qr.isDark(y,x)) path+='M'+(x+4)+' '+(y+4)+'h1v1h-1z';
   const safe=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  return '<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Meldekarte · '+safe(vehicle.name)+'</title><style>body{font:18px system-ui;margin:2rem;color:#14343e}main{max-width:25rem;border:1px solid #9ab4b4;border-radius:1rem;padding:2rem;text-align:center}svg{width:min(100%,58mm)}a{color:inherit;overflow-wrap:anywhere}button{font:inherit;padding:.5rem 1rem}@media print{button{display:none}}</style><main><p>Fuhrpark Würzburg</p><h1>Mangel melden</h1><h2>'+safe(vehicle.name)+'</h2><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QR-Code zum Meldeformular" viewBox="0 0 '+(n+8)+' '+(n+8)+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="'+path+'"/></svg><p>Scannen und Mangel für dieses Fahrzeug melden.</p><a href="'+safe(link.href)+'">'+safe(link.href)+'</a></main><p><button onclick="print()">Meldekarte drucken</button></p></html>';
+  return '<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Meldekarte · '+safe(vehicle.name)+'</title><style>body{font:18px system-ui;margin:2rem;color:#14343e}main{max-width:25rem;border:1px solid #9ab4b4;border-radius:1rem;padding:2rem;text-align:center}svg{width:min(100%,58mm)}a{color:inherit;overflow-wrap:anywhere}button{font:inherit;padding:.5rem 1rem}@media print{button{display:none}}</style><main><p>Fuhrpark Würzburg</p><h1>Mangel melden</h1><h2>'+safe(vehicle.name)+'</h2><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QR-Code zum Meldeformular" viewBox="0 0 '+(n+8)+' '+(n+8)+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="'+path+'"/></svg><p>Scannen und Mangel für dieses Fahrzeug melden.</p>'+(ios?safe(link.href):'<a href="'+safe(link.href)+'">'+safe(link.href)+'</a>')+'</main><p><button onclick="print()">Meldekarte drucken</button></p></html>';
 }
 
 async function defectOccupancy(db) {
@@ -183,7 +195,7 @@ async function defectOccupancy(db) {
     if (vehicles.has(h.vehicle)) entries.push({vehicleId:h.vehicle,start:h.start,end:h.end,title:'Vorläufig reserviert · Anfrage in Bearbeitung',requestId:h.request_id});
   }
   try {
-    const events=await googleEventsBetween(db,new Date(now).toISOString(),new Date(end).toISOString());
+    const events=await bookingCalendarEvents(db,new Date(now).toISOString(),new Date(end).toISOString());
     for (const event of events) {
       const start=event.start?.dateTime || event.start?.date, finish=event.end?.dateTime || event.end?.date;
       if (!start || !finish) continue;

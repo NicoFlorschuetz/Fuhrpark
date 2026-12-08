@@ -1,0 +1,18 @@
+# Private Daten (DB-Snapshots, Zugangsdaten, alte Git-Verzeichnisse)
+.private/
+.env*
+hosting.json
+
+# Build und Abhängigkeiten
+dist/
+node_modules/
+__pycache__/
+*.pyc
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcuserstate
+
+# macOS
+.DS_Store

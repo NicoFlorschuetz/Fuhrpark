@@ -141,6 +141,48 @@
       "when": 1796202180000,
       "tag": "0019_material_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796202240000,
+      "tag": "0020_workshop_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796468400000,
+      "tag": "0021_ios_push",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1796472000000,
+      "tag": "0022_workshop_calendar_target",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1796472060000,
+      "tag": "0023_defect_material_push",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1796472120000,
+      "tag": "0024_mobile_handover",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1796472180000,
+      "tag": "0025_workshop_inspection",
+      "breakpoints": true
     }
   ]
 }

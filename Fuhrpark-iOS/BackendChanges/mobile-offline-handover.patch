@@ -1,0 +1,226 @@
+--- a/worker.mjs
++++ b/worker.mjs
+@@ -640,12 +640,20 @@
+       const key='device-session:'+await digest(deviceToken);
+       const session=await db.prepare('SELECT owner,verifier FROM oauth_states WHERE id=? AND expires>?').bind(key,Date.now()).first();
+       const materialEmail=await setting(db,'materialManagerEmail');
+-      if(!session || !session.verifier || (session.verifier!==adminEmail && session.verifier!==materialEmail)) return json({error:'Bitte erneut anmelden.'},401);
++      if(!session) return json({error:'Bitte erneut anmelden.'},401);
+       if(path==='/api/device-logout' && request.method==='POST') {
+         await db.batch([db.prepare('DELETE FROM push_jobs WHERE session_key=?').bind(key),db.prepare('DELETE FROM push_devices WHERE session_key=?').bind(key),db.prepare('DELETE FROM oauth_states WHERE id=?').bind(key)]);
+         return json({signedOut:true});
+       }
++      if(!session.verifier || (session.verifier!==adminEmail && session.verifier!==materialEmail)) return json({error:'Verwaltungszugang entzogen.'},401);
+       user=session.owner;email=session.verifier;admin=Boolean(adminEmail && email===adminEmail);
++    }
++    if(path==='/api/session' || path==='/api/handover') {
++      if(!deviceToken || !user || !email) return json({error:'Bestätigte iOS-Sitzung erforderlich.'},401);
++      const access=await mobileAccess(db,user,email,adminEmail);
++      if(!access.roles.length) return json({error:'Verwaltungszugang entzogen.'},403);
++      if(path==='/api/session') return request.method==='GET'?json(access):json({error:'Methode nicht erlaubt.'},405);
++      return await mobileHandover(request,url,db,access,'device-session:'+await digest(deviceToken));
+     }
+     if(path==='/api/push/device') {
+       if(!admin || !deviceToken) return json({error:'Fuhrpark-Zugang erforderlich.'},403);
+--- a/build.mjs
++++ b/build.mjs
+@@ -33,7 +33,7 @@
+ const icalSource=await readFile('vendor/ical/ical.js','utf8');
+ const ical='const ICAL=(()=>{'+icalSource.replace('export { ICALmodule as default };','return ICALmodule;')+'})();';
+ const calendarService=await readFile('calendar-service.mjs','utf8');
+-const worker = await readFile('worker.mjs', 'utf8');
++const worker = (await readFile('mobile.mjs', 'utf8'))+'\n'+(await readFile('worker.mjs', 'utf8'));
+ const defectPage=(await readPage('defect.html')).replace('/* defect-photo */',()=>defectPhoto);
+ const defectServer=await readFile('defects.mjs','utf8');
+ const qrModules=[];
+--- /dev/null
++++ b/mobile.mjs
+@@ -0,0 +1,59 @@
++// Native session capabilities are always derived from current server configuration.
++async function mobileAccess(db,user,email,adminEmail) {
++  const roles=[];
++  if(user && email && email===adminEmail) roles.push('fleet');
++  if(user && email && email===await setting(db,'materialManagerEmail')) roles.push('material');
++  return {accountId:await digest(JSON.stringify(['mobile-account',user,email])),roles};
++}
++async function handoverSnapshot(db,vehicleId,role) {
++  const before=await db.prepare('SELECT revision FROM mobile_state WHERE id=1').first();
++  const vehicle=await db.prepare('SELECT id,name,workshop FROM fleet_assets WHERE id=?').bind(vehicleId).first();
++  if(!vehicle) return null;
++  const defects=(await db.prepare("SELECT * FROM vehicle_defects WHERE vehicle_id=? AND status<>'Behoben' ORDER BY id").bind(vehicleId).all()).results;
++  const material=(await db.prepare("SELECT * FROM material_reports WHERE vehicle_id=? AND status<>'Behoben' ORDER BY id").bind(vehicleId).all()).results;
++  const visits=(await db.prepare("SELECT id,status,start,finish FROM workshop_visits WHERE vehicle_id=? AND status<>'Abgesagt' ORDER BY id").bind(vehicleId).all()).results;
++  const requests=(await db.prepare("SELECT data FROM requests WHERE json_extract(data,'$.status')='Freigegeben' ORDER BY id").all()).results.map(r=>JSON.parse(r.data));
++  const now=Date.now();
++  const next=requests.filter(r=>(r.vehicleId===vehicleId || r.towVehicleId===vehicleId || (!r.vehicleId && r.vehicle===vehicle.name)) && Date.parse(r.start)>=now)
++    .sort((a,b)=>Date.parse(a.start)-Date.parse(b.start))[0];
++  const blocks=[];
++  if(vehicle.workshop || visits.some(v=>v.status==='In der Werkstatt' || (v.status==='Geplant' && Date.parse(v.start)<=now && (!v.finish || Date.parse(v.finish)>now)))) blocks.push('Werkstatt');
++  if(defects.some(d=>d.blocked)) blocks.push('Fahrzeugmangel');
++  if(material.some(d=>d.blocked)) blocks.push('Materialsperre');
++  const after=await db.prepare('SELECT revision FROM mobile_state WHERE id=1').first();
++  if(before.revision!==after.revision) throw Error('Übergabestand hat sich geändert. Bitte erneut laden.');
++  const snapshot={vehicle:{id:vehicle.id,name:vehicle.name},role,revision:after.revision,blocks,
++    defects: defects.map(d=>({id:d.id,area:'fleet',title:role==='fleet'?d.description:publicDefectTitle(d),blocked:Boolean(d.blocked)})),
++    material: material.map(d=>({id:d.id,area:'material',title:role==='material'?d.item+' · '+d.description:(d.public_title || 'Offener Materialmangel'),blocked:Boolean(d.blocked)})),
++    nextBooking:next?{id:next.id,title:next.purpose || 'Bestätigte Buchung',start:next.start,end:next.end}:null};
++  return {...snapshot,snapshotKey:await digest(JSON.stringify(snapshot))};
++}
++async function mobileHandover(request,url,db,access,sessionKey) {
++  const role=url.searchParams.get('role');
++  if(!access.roles.includes(role)) return json({error:'Dieser Arbeitsbereich ist nicht freigeschaltet.'},403);
++  if(request.method==='GET') {
++    const snapshot=await handoverSnapshot(db,url.searchParams.get('vehicle'),role);
++    return snapshot?json(snapshot):json({error:'Fahrzeug nicht mehr vorhanden.'},404);
++  }
++  if(request.method!=='POST' || !validPost(request,url)) return json({error:'Ungültige Übergabebestätigung.'},403);
++  const raw=await request.text();
++  if(raw.length>2048) return json({error:'Eingabe zu lang.'},413);
++  const input=JSON.parse(raw);
++  if(!/^[a-f0-9]{32}$/.test(input.requestKey || '') || typeof input.vehicleId!=='string' || !Number.isSafeInteger(input.revision)) return json({error:'Ungültige Übergabebestätigung.'},400);
++  const id=access.accountId+':'+input.requestKey;
++  const previous=await db.prepare('SELECT * FROM vehicle_handovers WHERE id=?').bind(id).first();
++  if(previous) {
++    if(previous.vehicle_id!==input.vehicleId || previous.role!==role || previous.revision!==input.revision || JSON.parse(previous.snapshot).snapshotKey!==input.snapshotKey) return json({error:'Der Bestätigungsschlüssel wurde bereits verwendet.'},409);
++    return json({confirmed:true,accountId:previous.account_id,role:previous.role,seenAt:previous.seen_at});
++  }
++  const snapshot=await handoverSnapshot(db,input.vehicleId,role);
++  if(!snapshot) return json({error:'Fahrzeug nicht mehr vorhanden.'},404);
++  if(snapshot.revision!==input.revision || snapshot.snapshotKey!==input.snapshotKey) return json({error:'Übergabestand wurde geändert. Bitte erneut ansehen.'},409);
++  const seenAt=Date.now();
++  const saved=await db.prepare(`INSERT OR IGNORE INTO vehicle_handovers(id,vehicle_id,account_id,role,revision,snapshot,seen_at)
++    SELECT ?,?,?,?,?,?,? WHERE (SELECT revision FROM mobile_state WHERE id=1)=?
++      AND EXISTS(SELECT 1 FROM oauth_states WHERE id=? AND expires>?)`)
++    .bind(id,input.vehicleId,access.accountId,role,input.revision,JSON.stringify(snapshot),seenAt,input.revision,sessionKey,seenAt).run();
++  if(!saved.meta.changes) return json({error:'Sitzung oder Übergabestand geändert. Bitte erneut prüfen.'},409);
++  return json({confirmed:true,accountId:access.accountId,role,seenAt});
++}
+--- /dev/null
++++ b/drizzle/0024_mobile_handover.sql
+@@ -0,0 +1,69 @@
++CREATE TABLE mobile_state(id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL);
++--> statement-breakpoint
++INSERT INTO mobile_state(id,revision) VALUES(1,1);
++--> statement-breakpoint
++CREATE TABLE vehicle_handovers(id TEXT PRIMARY KEY, vehicle_id TEXT NOT NULL, account_id TEXT NOT NULL,
++ role TEXT NOT NULL CHECK(role IN ('fleet','material')), revision INTEGER NOT NULL, snapshot TEXT NOT NULL, seen_at INTEGER NOT NULL);
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_vehicles_insert AFTER INSERT ON vehicles
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_vehicles_update AFTER UPDATE ON vehicles
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_vehicles_delete AFTER DELETE ON vehicles
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_trailers_insert AFTER INSERT ON trailers
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_trailers_update AFTER UPDATE ON trailers
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_trailers_delete AFTER DELETE ON trailers
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_vehicle_defects_insert AFTER INSERT ON vehicle_defects
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_vehicle_defects_update AFTER UPDATE ON vehicle_defects
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_vehicle_defects_delete AFTER DELETE ON vehicle_defects
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_material_reports_insert AFTER INSERT ON material_reports
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_material_reports_update AFTER UPDATE ON material_reports
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_material_reports_delete AFTER DELETE ON material_reports
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_workshop_visits_insert AFTER INSERT ON workshop_visits
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_workshop_visits_update AFTER UPDATE ON workshop_visits
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_workshop_visits_delete AFTER DELETE ON workshop_visits
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_requests_insert AFTER INSERT ON requests
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_requests_update AFTER UPDATE ON requests
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_requests_delete AFTER DELETE ON requests
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_settings_insert AFTER INSERT ON settings
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_settings_update AFTER UPDATE ON settings
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
++--> statement-breakpoint
++CREATE TRIGGER mobile_revision_settings_delete AFTER DELETE ON settings
++BEGIN UPDATE mobile_state SET revision=revision+1 WHERE id=1; END;
+--- /dev/null
++++ b/tests/mobile.test.mjs
+@@ -0,0 +1,54 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {createHash} from 'node:crypto';
++import {testDatabase} from './sqlite-db.mjs';
++import worker from '../dist/server/index.js';
++const origin='https://fleet.invalid',admin='fleet@test.invalid',material='material@test.invalid';
++const hash=s=>createHash('sha256').update(s).digest('hex');
++function fixture(t) {
++ const DB=testDatabase(t),env={DB,FUHRPARK_ADMIN_EMAIL:admin};
++ DB.prepare('INSERT INTO settings(name,value) VALUES(?,?)').bind('materialManagerEmail',JSON.stringify(material)).run();
++ const tokens={fleet:'a'.repeat(64),material:'b'.repeat(64),revoked:'c'.repeat(64)};
++ for(const [role,token] of Object.entries(tokens)) DB.prepare('INSERT INTO oauth_states VALUES(?,?,?,?)').bind('device-session:'+hash(token),role+'-user',role==='fleet'?admin:role==='material'?material:'revoked@test.invalid',Date.now()+86400000).run();
++ const call=(role,path,body)=>worker.fetch(new Request(origin+path,{method:body?'POST':'GET',headers:{'X-Fuhrpark-Session':tokens[role],Origin:origin,'X-CSRF-Token':'same-origin','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}),env);
++ const vehicle=DB.prepare('SELECT id FROM fleet_assets ORDER BY id LIMIT 1').first().id;
++ return {DB,call,vehicle,tokens};
++}
++test('current account roles, revoked entry and logout independent of role',async t=>{
++ const {DB,call}=fixture(t);
++ const a=await (await call('fleet','/api/session')).json();assert.deepEqual(a.roles,['fleet']);
++ const b=await (await call('material','/api/session')).json();assert.deepEqual(b.roles,['material']);assert.notEqual(a.accountId,b.accountId);
++ assert.equal((await call('revoked','/api/session')).status,401);
++ DB.prepare('UPDATE settings SET value=? WHERE name=?').bind(JSON.stringify('different@test.invalid'),'materialManagerEmail').run();
++ assert.equal((await call('material','/api/session')).status,401);
++ assert.equal((await call('material','/api/device-logout',{})).status,200);
++});
++test('handover roles, stale revisions, identity and idempotent acknowledgement',async t=>{
++ const {DB,call,vehicle}=fixture(t);
++ const query='/api/handover?role=fleet&vehicle='+encodeURIComponent(vehicle);
++ assert.equal((await call('material',query)).status,403);
++ assert.equal((await call('revoked',query)).status,401);
++ const response=await call('fleet',query);assert.equal(response.status,200);
++ const snapshot=await response.json();
++ const body={vehicleId:vehicle,revision:snapshot.revision,snapshotKey:snapshot.snapshotKey,requestKey:'d'.repeat(32),accountId:'forged',seenAt:1};
++ const confirmed=await call('fleet',query,body);assert.equal(confirmed.status,200);
++ const receipt=await confirmed.json();assert.equal(receipt.confirmed,true);assert.notEqual(receipt.accountId,'forged');assert.ok(receipt.seenAt>1);
++ assert.deepEqual(await (await call('fleet',query,body)).json(),receipt);
++ assert.equal(DB.prepare('SELECT count(*) AS n FROM vehicle_handovers').first().n,1);
++ DB.prepare('UPDATE vehicles SET workshop=1 WHERE id=?').bind(vehicle).run();
++ assert.equal((await call('fleet',query,{...body,requestKey:'e'.repeat(32)})).status,409);
++ assert.equal((await call('fleet',query,{...body,snapshotKey:'wrong'})).status,409);
++ const materialQuery='/api/handover?role=material&vehicle='+encodeURIComponent(vehicle);
++ const m=await (await call('material',materialQuery)).json();
++ assert.equal((await call('material',materialQuery,{vehicleId:vehicle,revision:m.revision,snapshotKey:m.snapshotKey,requestKey:'f'.repeat(32)})).status,200);
++});
++test('persistent report key retries do not duplicate vehicle or material report',async t=>{
++ const {DB,call,vehicle}=fixture(t);
++ for(const area of ['fleet','material']) {
++  const body={area,vehicleId:vehicle,requestKey:(area==='fleet'?'1':'2').repeat(32),description:'TEST ONLY',assessment:'Unsicher',contact:'',item:'Testmaterial',issue:'Fehlt'};
++  for(let i=0;i<2;i++) {const result=await call('material','/api/defect-report',body);assert.ok(result.ok);assert.equal((await result.json()).received,true);}
++  const table=area==='fleet'?'vehicle_defects':'material_reports';
++  assert.equal(DB.prepare('SELECT count(*) AS n FROM '+table).first().n,1);
++ }
++ assert.equal(DB.prepare('SELECT workshop FROM fleet_assets WHERE id=?').bind(vehicle).first().workshop,0);
++});

@@ -69,5 +69,6 @@ test('Calendar conflicts across suggestions, editor and approval', async t => {
   assert.deepEqual(await free(),[first.id,second.id]);
   connected=false;
   const unavailable=await call('/api/vehicle-suggestions',{requestId:id,start,end});
-  assert.equal(unavailable.status,400);
+  assert.equal(unavailable.status,200);
+  assert.deepEqual((await unavailable.json()).filter(v=>!v.reason).map(v=>v.id),[first.id,second.id]);
 });

@@ -1,0 +1,396 @@
+import AuthenticationServices
+import CryptoKit
+import Foundation
+import Security
+import SwiftUI
+
+typealias Fields = [String: Any]
+struct Record: Identifiable {
+  var fields: Fields
+  init(_ fields: Fields = [:]) { self.fields = fields }
+  var id: String { text("id", text("name")) }
+  func text(_ key: String, _ fallback: String = "") -> String { fields[key] as? String ?? fallback }
+  func flag(_ key: String) -> Bool { (fields[key] as? NSNumber)?.boolValue ?? false }
+  func number(_ key: String) -> Int { (fields[key] as? NSNumber)?.intValue ?? 0 }
+  func object(_ key: String) -> Record { Record(fields[key] as? Fields ?? [:]) }
+  func rows(_ key: String) -> [Record] { (fields[key] as? [Fields] ?? []).map(Record.init) }
+  var identity: Fields { ["id": id, "version": number("version")] }
+}
+struct FleetError: LocalizedError {
+  let message: String
+  let statusCode: Int?
+  init(_ message: String, statusCode: Int? = nil) {
+    self.message = message
+    self.statusCode = statusCode
+  }
+  var errorDescription: String? { message }
+}
+
+private enum Credential {
+  static let query: Fields = [
+    kSecClass as String: kSecClassGenericPassword,
+    kSecAttrService as String: "de.nicofl.fuhrpark.verwaltung",
+    kSecAttrAccount as String: "device-session",
+  ]
+  static func read() -> String? {
+    guard !UserDefaults.standard.bool(forKey: "sessionLocallyRevoked") else { return nil }
+    var item: CFTypeRef?
+    var q = query
+    q[kSecReturnData as String] = true
+    guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data
+    else { return nil }
+    return String(data: data, encoding: .utf8)
+  }
+  static func save(_ value: String) throws {
+    let data = Data(value.utf8)
+    var q = query
+    q[kSecValueData as String] = data
+    q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    let status = SecItemAdd(q as CFDictionary, nil)
+    if status == errSecDuplicateItem {
+      guard
+        SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+          == errSecSuccess
+      else { throw FleetError("Schlüsselbund konnte nicht aktualisiert werden.") }
+    } else if status != errSecSuccess {
+      throw FleetError("Schlüsselbund konnte nicht gespeichert werden.")
+    }
+  }
+  static func clear() {
+    // The tombstone also prevents reusing credentials if Keychain is temporarily locked.
+    UserDefaults.standard.set(true, forKey: "sessionLocallyRevoked")
+    SecItemDelete(query as CFDictionary)
+  }
+}
+
+private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+    completionHandler: @escaping (URLRequest?) -> Void
+  ) { completionHandler(nil) }
+}
+
+@MainActor
+final class Identity: NSObject, ASWebAuthenticationPresentationContextProviding {
+  private var session: ASWebAuthenticationSession?
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+      ?? ASPresentationAnchor()
+  }
+  func confirm(_ url: URL) async throws -> URL {
+    guard session == nil else { throw FleetError("Eine Anmeldung läuft bereits.") }
+    defer { session = nil }
+    return try await withCheckedThrowingContinuation { continuation in
+      let flow = ASWebAuthenticationSession(url: url, callbackURLScheme: "juhfuhrpark") {
+        callback, error in
+        if let callback {
+          continuation.resume(returning: callback)
+        } else {
+          continuation.resume(throwing: error ?? FleetError("Anmeldung abgebrochen."))
+        }
+      }
+      flow.presentationContextProvider = self
+      session = flow
+      if !flow.start() {
+        continuation.resume(throwing: FleetError("Anmeldung konnte nicht gestartet werden."))
+      }
+    }
+  }
+}
+@MainActor @Observable
+final class FleetStore {
+  static let origin = "https://fuhrpark-wuerzburg.nifl01.chatgpt.site"
+  private let network = URLSession(
+    configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+  private let identity = Identity()
+  private var token: String?
+  private(set) var access: SessionAccess?
+  private(set) var rolesConfirmed = false
+  private(set) var sessionEpoch = UUID()
+  var accessError = ""
+  var checkingAccess = false
+  var logoutMessage = UserDefaults.standard.string(forKey: "logoutMessage") ?? ""
+  #if targetEnvironment(simulator)
+  private var fixture: MobileFixture?
+  init(fixture: MobileFixture) {
+    self.fixture = fixture
+    token = "fixture-token"
+    access = try? SessionAccess(fixture.profile)
+  }
+  #endif
+  init() {
+    token = Credential.read()
+    access = SessionAccess.restore(token: token)
+  }
+  var signedIn: Bool { token != nil }
+  var data = Record()
+  var notice: String?
+  var loading = false
+  private var generation = 0
+
+  func bytes(_ path: String, _ body: Fields? = nil) async throws -> Data {
+    try await requestBytes(path, body)
+  }
+
+  private func requestBytes(_ path: String, _ body: Fields? = nil, roleProbe: Bool = false) async throws -> Data {
+    guard path.hasPrefix("/api/") || path == "/ios/exchange",
+      let url = URL(string: Self.origin + path), url.host == URL(string: Self.origin)?.host
+    else { throw FleetError("Ungültiges Ziel.") }
+    let epoch = sessionEpoch
+    #if targetEnvironment(simulator)
+    if let fixture {
+      do {
+        let response = try await fixture.respond(path, body)
+        guard epoch == sessionEpoch else { throw CancellationError() }
+        return response
+      } catch {
+        guard epoch == sessionEpoch else { throw CancellationError() }
+        if (error as? FleetError)?.statusCode == 401 { clear() }
+        if (error as? FleetError)?.statusCode == 403 && !roleProbe {
+          sessionEpoch = UUID(); rolesConfirmed = false; data = Record(); checkingAccess = false
+        }
+        throw error
+      }
+    }
+    #endif
+    var req = URLRequest(url: url)
+    req.timeoutInterval = 90
+    if let token, path.hasPrefix("/api/") {
+      req.setValue(token, forHTTPHeaderField: "X-Fuhrpark-Session")
+    }
+    if let body {
+      req.httpMethod = "POST"
+      req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      req.setValue(Self.origin, forHTTPHeaderField: "Origin")
+      req.setValue("same-origin", forHTTPHeaderField: "X-CSRF-Token")
+      req.httpBody = try JSONSerialization.data(withJSONObject: body)
+    }
+    let (bytes, response) = try await network.data(for: req)
+    guard epoch == sessionEpoch else { throw CancellationError() }
+    guard let http = response as? HTTPURLResponse else { throw FleetError("Keine Serverantwort.") }
+    if http.statusCode == 401, path != "/ios/exchange",
+      req.value(forHTTPHeaderField: "X-Fuhrpark-Session") == token
+    {
+      clear()
+    }
+    if http.statusCode == 403 && !roleProbe {
+      sessionEpoch = UUID()
+      rolesConfirmed = false
+      checkingAccess = false
+      data = Record()
+      accessError = "Zugang nicht bestätigt. Bitte Rollen erneut prüfen."
+    }
+    guard (200..<300).contains(http.statusCode) else {
+      let error = (try? JSONSerialization.jsonObject(with: bytes)) as? Fields
+      throw FleetError(
+        error?["error"] as? String ?? "Der Server antwortet mit HTTP \(http.statusCode).", statusCode: http.statusCode)
+    }
+    return bytes
+  }
+  func result(_ path: String, _ body: Fields? = nil) async throws -> Any {
+    try await JSONSerialization.jsonObject(with: bytes(path, body))
+  }
+  @discardableResult func action(_ path: String, _ body: Fields) async throws -> Record {
+    let epoch = sessionEpoch
+    let response = Record(try await result(path, body) as? Fields ?? [:])
+    guard epoch == sessionEpoch else { throw CancellationError() }
+    if response.fields["vehicles"] != nil {
+      generation += 1
+      data = response
+      FleetNotifications.shared.schedule(response)
+    }
+    return response
+  }
+  func refresh() async throws {
+    generation += 1
+    let revision = generation
+    let fresh = Record(try await result("/api/bootstrap") as? Fields ?? [:])
+    guard fresh.fields["vehicles"] != nil else {
+      throw FleetError("Verwaltungsdaten fehlen in der Antwort.")
+    }
+    if generation == revision && signedIn {
+      data = fresh
+      #if targetEnvironment(simulator)
+      if fixture == nil { await FleetNotifications.shared.synchronize(self) }
+      #else
+      await FleetNotifications.shared.synchronize(self)
+      #endif
+    }
+  }
+  func login() async throws {
+    #if targetEnvironment(simulator)
+    if fixture != nil {
+      clear()
+      token = "fixture-token"
+      logoutMessage = ""
+      await validateAccess()
+      return
+    }
+    #endif
+    let verifier = key() + key()
+    let state = key() + key()
+    let challenge = SHA256.hash(data: Data(verifier.utf8)).map { String(format: "%02x", $0) }
+      .joined()
+    let callback = try await identity.confirm(
+      URL(string: Self.origin + "/ios/login?challenge=" + challenge + "&state=" + state)!)
+    let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    guard callback.host == "login", items.first(where: { $0.name == "state" })?.value == state,
+      let code = items.first(where: { $0.name == "code" })?.value
+    else { throw FleetError("Ungültige Anmeldebestätigung.") }
+    let grant = try await action("/ios/exchange", ["verifier": verifier, "code": code])
+    let newToken = grant.text("token")
+    guard newToken.count == 64 else { throw FleetError("Keine Sitzung erhalten.") }
+    try Credential.save(newToken)
+    UserDefaults.standard.set(false, forKey: "sessionLocallyRevoked")
+    sessionEpoch = UUID()
+    token = newToken
+    access = nil
+    logoutMessage = ""
+    UserDefaults.standard.removeObject(forKey: "logoutMessage")
+    await validateAccess()
+  }
+  func connectGoogle(_ path: String, _ body: Fields) async throws {
+    let response = try await action(path, body)
+    guard let url = URL(string: response.text("url")), url.scheme == "https",
+      url.host == "accounts.google.com"
+    else { throw FleetError("Ungültiges Google-Anmeldeziel.") }
+    let callback = try await identity.confirm(url)
+    guard callback.host == "google" else { throw FleetError("Google-Verbindung nicht bestätigt.") }
+    try await refresh()
+  }
+  private func clear() {
+    sessionEpoch = UUID()
+    generation += 1
+    access = nil
+    rolesConfirmed = false
+    checkingAccess = false
+    notice = nil
+    loading = false
+    UserDefaults.standard.removeObject(forKey: "sessionProfile")
+    UserDefaults.standard.removeObject(forKey: "sessionProfileToken")
+    FleetNotifications.shared.clear()
+    #if targetEnvironment(simulator)
+    if fixture == nil { Credential.clear() }
+    #else
+    Credential.clear()
+    #endif
+    token = nil
+    data = Record()
+  }
+  func logout() async throws {
+    let retiringToken = token
+    clear()
+    let epoch = sessionEpoch
+    setLogoutMessage("Lokal abgemeldet. Serverwiderruf wird versucht …")
+    #if targetEnvironment(simulator)
+    if let fixture {
+      do {
+        _ = try await fixture.respond("/api/device-logout", [:])
+        guard sessionEpoch == epoch else { return }
+        setLogoutMessage("Lokal abgemeldet. Serverwiderruf bestätigt.")
+      } catch {
+        guard sessionEpoch == epoch else { return }
+        setLogoutMessage("Lokal abgemeldet. Serverwiderruf nicht bestätigt – Server nicht erreichbar.")
+      }
+      return
+    }
+    #endif
+    guard let retiringToken, let url = URL(string: Self.origin + "/api/device-logout") else { return }
+    // Only this bounded in-flight request holds the old token; it is never saved for retry.
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.timeoutInterval = 8
+    request.setValue(retiringToken, forHTTPHeaderField: "X-Fuhrpark-Session")
+    request.setValue(Self.origin, forHTTPHeaderField: "Origin")
+    request.setValue("same-origin", forHTTPHeaderField: "X-CSRF-Token")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = Data("{}".utf8)
+    do {
+      let (_, response) = try await network.data(for: request)
+      guard sessionEpoch == epoch else { return }
+      let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+      setLogoutMessage((200..<300).contains(code) || code == 401
+        ? "Lokal abgemeldet. Serverwiderruf bestätigt."
+        : "Lokal abgemeldet. Serverwiderruf nicht bestätigt.")
+    } catch {
+      guard sessionEpoch == epoch else { return }
+      setLogoutMessage("Lokal abgemeldet. Serverwiderruf nicht bestätigt – Server nicht erreichbar.")
+    }
+  }
+  private func setLogoutMessage(_ message: String) {
+    logoutMessage = message
+    UserDefaults.standard.set(message, forKey: "logoutMessage")
+  }
+  func validateAccess() async {
+    guard signedIn, !checkingAccess else { return }
+    let epoch = sessionEpoch
+    let wasConfirmed = rolesConfirmed
+    checkingAccess = true
+    accessError = ""
+    defer { if epoch == sessionEpoch { checkingAccess = false } }
+    do {
+      guard let sessionToken = token else { return }
+      let verified: SessionAccess
+      do {
+        let response = try await requestBytes("/api/session", roleProbe: true)
+        let record = Record(try JSONSerialization.jsonObject(with: response) as? Fields ?? [:])
+        verified = try SessionAccess(record)
+      } catch let failure as FleetError where failure.statusCode == 404 || failure.statusCode == 403 {
+        // Older servers have no session endpoint; material-only accounts may receive
+        // 403 before route lookup. Probe only existing role-protected read endpoints.
+        verified = try await SessionAccess.legacy(token: sessionToken) { path in
+          try JSONSerialization.jsonObject(with: await self.requestBytes(path, roleProbe: true))
+        }
+      }
+      guard epoch == sessionEpoch, let token else { return }
+      if access?.accountID != verified.accountID || access?.roles != verified.roles {
+        data = Record()
+        sessionEpoch = UUID()
+        checkingAccess = false
+      }
+      access = verified
+      #if targetEnvironment(simulator)
+      if fixture == nil { verified.cache(token: token) }
+      #else
+      verified.cache(token: token)
+      #endif
+      rolesConfirmed = true
+    } catch {
+      guard epoch == sessionEpoch else { return }
+      rolesConfirmed = wasConfirmed && (error as? FleetError)?.statusCode == nil
+      accessError = error.localizedDescription
+    }
+  }
+}
+func key() -> String { UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "") }
+let fleetTypes = ["KTW", "RTW", "MTW", "ELW", "GW", "Kommandowagen", "Anhänger"]
+let berlinZone = TimeZone(identifier: "Europe/Berlin")!
+var fleetCalendar: Calendar {
+  var cal = Calendar(identifier: .gregorian)
+  cal.timeZone = berlinZone
+  cal.firstWeekday = 2
+  return cal
+}
+func dateFormat(_ format: String) -> DateFormatter {
+  let f = DateFormatter()
+  f.locale = Locale(identifier: "en_US_POSIX")
+  f.timeZone = berlinZone
+  f.dateFormat = format
+  return f
+}
+func timestamp(_ date: Date, day: Bool = false) -> String {
+  dateFormat(day ? "yyyy-MM-dd" : "yyyy-MM-dd'T'HH:mm").string(from: date)
+}
+func parseDate(_ text: String) -> Date? {
+  dateFormat(text.count == 10 ? "yyyy-MM-dd" : "yyyy-MM-dd'T'HH:mm").date(from: text)
+}
+func shift(_ date: Date, _ days: Int) -> Date {
+  fleetCalendar.date(byAdding: .day, value: days, to: date)!
+}
+func readable(_ text: String) -> String {
+  if let date = parseDate(text) {
+    return dateFormat(text.count == 10 ? "dd.MM.yyyy" : "dd.MM.yyyy, HH:mm").string(from: date)
+  }
+  return text
+}

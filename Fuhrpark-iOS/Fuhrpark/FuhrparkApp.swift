@@ -1,0 +1,462 @@
+import SwiftUI
+
+@main
+struct FuhrparkApp: App {
+  @UIApplicationDelegateAdaptor(NotificationDelegate.self) private var notificationDelegate
+  @State private var store = FleetStore()
+  var body: some Scene {
+    WindowGroup {
+      #if targetEnvironment(simulator)
+      if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil || ProcessInfo.processInfo.environment["FUHRPARK_TEST_HOST"] == "1" {
+        Color.clear
+      } else if MobileFixture.active != nil {
+        MobileAcceptanceRoot()
+      } else if let fixture = CalendarFixture.active {
+        CalendarFixtureRoot(fixture: fixture)
+      } else {
+        applicationContent
+      }
+      #else
+      applicationContent
+      #endif
+    }
+  }
+
+  private var applicationContent: some View {
+      AppEntry().environment(store)
+        .task(id: FleetNotifications.shared.deviceToken) {
+          await FleetNotifications.shared.synchronize(store)
+        }
+        .environment(\.locale, Locale(identifier: "de_DE"))
+        .environment(\.timeZone, berlinZone)
+  }
+}
+
+struct ActionButton: View {
+  let title: String
+  var role: ButtonRole? = nil
+  var confirm = false
+  var prominent = false
+  var compact = false
+  private var isCompact: Bool { compact || title == "☑" || title == "☐" }
+  let perform: () async throws -> Void
+  @State private var working = false
+  @State private var confirmation = false
+  @State private var error: String?
+  var body: some View {
+    Button(role: role) {
+      if confirm { confirmation = true } else { run() }
+    } label: {
+      HStack {
+        Text(title).fontWeight(.semibold)
+        if working { ProgressView() }
+      }
+      .frame(minHeight: 28)
+      .frame(maxWidth: isCompact ? nil : .infinity, alignment: .leading)
+    }
+    .buttonStyle(FleetActionStyle(prominent: prominent, compact: isCompact))
+    .disabled(working)
+    .confirmationDialog(title + "?", isPresented: $confirmation, titleVisibility: .visible) {
+      Button(title, role: role) { run() }
+      Button("Abbrechen", role: .cancel) {}
+    }
+    .alert(
+      "Vorgang fehlgeschlagen",
+      isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })
+    ) {
+      Button("OK") {}
+    } message: {
+      Text(error ?? "")
+    }
+  }
+  private func run() {
+    guard !working else { return }
+    working = true
+    Task {
+      defer { working = false }
+      do { try await perform() } catch is CancellationError {} catch {
+        self.error = error.localizedDescription
+      }
+    }
+  }
+}
+struct Root: View {
+  @State private var selectedTab = 0
+  @State private var notificationVehicle: Record?
+  var changeArea: (() -> Void)? = nil
+  @Environment(FleetStore.self) private var store
+  @Environment(\.scenePhase) private var phase
+  var body: some View {
+    Group {
+      if !store.signedIn {
+        SignInScreen()
+          .safeAreaInset(edge: .top) {
+            if let changeArea {
+              Button("Arbeitsbereich wechseln", systemImage: "arrow.left", action: changeArea)
+                .font(.subheadline).padding(12)
+            }
+          }
+      } else if store.data.fields.isEmpty {
+        NavigationStack {
+        LoadingScreen()
+          .safeAreaInset(edge: .top) {
+            if let changeArea {
+              Button("Arbeitsbereich wechseln", systemImage: "arrow.left", action: changeArea)
+                .font(.subheadline).padding(12)
+            }
+          }
+          .safeAreaInset(edge: .bottom) {
+            if store.notice != nil {
+              NavigationLink("Einstellungen") { SettingsPage(mail: false, accountOnly: true) }
+                .padding(20)
+            }
+          }
+        }
+      } else {
+        TabView(selection: $selectedTab) {
+          NavigationStack {
+            Vehicles(board: true)
+          }.tabItem {
+            Label("Fahrzeugtafel", systemImage: "car.2")
+          }.tag(0)
+          NavigationStack { Requests() }.tabItem { Label("Anfragen", systemImage: "tray.full") }.tag(1)
+          NavigationStack { Agenda() }.tabItem { Label("Plan", systemImage: "calendar") }.tag(2)
+          NavigationStack { More(changeArea: changeArea) }.tabItem { Label("Mehr", systemImage: "ellipsis.circle") }.tag(3)
+        }
+        .task(id: FleetNotifications.shared.destination?.id) {
+          guard let destination = FleetNotifications.shared.destination else { return }
+          await load()
+          guard store.signedIn, !Task.isCancelled else { return }
+          if destination.kind == "request" {
+            selectedTab = 1
+          } else {
+            selectedTab = 0
+            notificationVehicle = store.data.rows("vehicles").first { $0.id == destination.vehicleID }
+          }
+          FleetNotifications.shared.destination = nil
+        }
+        .sheet(item: $notificationVehicle) { vehicle in
+          NavigationStack {
+            VehicleDetail(carID: vehicle.id)
+              .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                  Button("Fertig") { notificationVehicle = nil }
+                }
+              }
+          }
+        }
+      }
+    }
+    .task(id: store.signedIn) { if store.signedIn { await load() } }
+    .onChange(of: phase) { _, value in
+      if value == .active && store.signedIn && !store.data.fields.isEmpty { Task { await load() } }
+    }
+    .tint(FleetTheme.accent)
+  }
+  private func load() async {
+    do {
+      try await store.refresh()
+      store.notice = nil
+    } catch { store.notice = error.localizedDescription }
+  }
+}
+
+struct More: View {
+    var changeArea: (() -> Void)? = nil
+    @Environment(FleetStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let changeArea {
+                    Button(action: changeArea) {
+                        Label("Arbeitsbereich wechseln", systemImage: "arrow.left.arrow.right")
+                    }
+                    .buttonStyle(FleetActionStyle())
+                }
+                NavigationLink { ReportCenter() } label: {
+                    ContentCard { MenuRow(title: "Mangel melden / QR scannen", detail: "Geschützte Entwürfe und Versand", symbol: "qrcode.viewfinder") }
+                }
+                SectionHeading(title: "Betrieb", detail: "Deine Arbeitsbereiche")
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 300 : 150))], spacing: 14) {
+                    NavigationLink { TaskList() } label: {
+                        NavigationTile(title: "Aufgaben", detail: "Prüfen und erledigen", symbol: "checklist")
+                    }
+                    NavigationLink { Maintenance() } label: {
+                        NavigationTile(title: "Instandhaltung", detail: "Mängel und Werkstatt", symbol: "wrench.and.screwdriver", color: FleetTheme.amber)
+                    }
+                    NavigationLink { Vehicles(board: false) } label: {
+                        NavigationTile(title: "Fahrzeuge", detail: "Stammdaten und Akten", symbol: "car.2.fill")
+                    }
+                    NavigationLink { SettingsPage(mail: true) } label: {
+                        NavigationTile(title: "E-Mail", detail: "Versand und Mitteilungen", symbol: "envelope", color: FleetTheme.green)
+                    }
+                }
+                NavigationLink { NotificationSettings() } label: {
+                    ContentCard {
+                        MenuRow(title: "Benachrichtigungen", detail: "Anfragen, Mängel und TÜV-Erinnerungen", symbol: "bell.badge")
+                    }
+                }
+                SectionHeading(title: "Verbindungen")
+                NavigationLink { SettingsPage(mail: false) } label: {
+                    ContentCard {
+                        MenuRow(title: "Einstellungen", detail: "Kalender, Verbindungen und Konto", symbol: "slider.horizontal.3")
+                    }
+                }
+            }.padding(20).buttonStyle(.plain)
+        }.background(FleetTheme.canvas).navigationTitle("Verwaltung")
+    }
+}
+struct RowTitle: View {
+  let title: String
+  let detail: String
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title).font(.headline)
+      if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+    }.padding(.vertical, 7)
+  }
+}
+struct StringPicker: View {
+    let title: String
+    @Binding var value: String
+    let options: [String]
+    var body: some View {
+        FleetSelection(title: title, selection: $value,
+                       choices: options.map { SelectionChoice(id: $0, title: $0.isEmpty ? "Alle / keine Auswahl" : $0) })
+    }
+}
+struct AssetPicker: View {
+    var title = "Fahrzeug"
+    @Binding var value: String
+    let options: [Record]
+    var body: some View {
+        FleetSelection(title: title, selection: $value,
+                       choices: [SelectionChoice(id: "", title: "Bitte wählen")]
+                         + options.map { SelectionChoice(id: $0.id, title: $0.text("name")) })
+    }
+}
+struct Vehicles: View {
+    @Environment(FleetStore.self) private var store
+    let board: Bool
+    @State private var query = ""
+    @State private var type = ""
+    var body: some View {
+        let vehicles = store.data.rows("vehicles")
+        let visible = vehicles.filter {
+            (type.isEmpty || $0.text("type") == type)
+                && (query.isEmpty || ($0.text("name") + " " + $0.text("licensePlate")).localizedCaseInsensitiveContains(query))
+        }
+        let due = vehicles.filter { car in
+            guard let deadline = parseDate(car.text("inspectionDate")),
+                  let reminder = fleetCalendar.date(byAdding: .month, value: -1, to: deadline) else { return false }
+            return reminder <= Date()
+        }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                if board {
+                    FleetOverview(vehicles: vehicles, data: store.data)
+                    NavigationLink { BookingEditor() } label: { BookingShortcut() }
+                    NavigationLink { ReplacementList() } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(FleetTheme.accent)
+                            Text("Ersatzfahrzeuge prüfen").font(.subheadline.weight(.medium))
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                        }.padding(.vertical, 8)
+                    }
+                    if !due.isEmpty {
+                        ContentCard(title: "TÜV im Blick", symbol: "exclamationmark.shield") {
+                            ForEach(due) { car in
+                                NavigationLink { VehicleDetail(carID: car.id) } label: {
+                                    RowTitle(title: car.text("name"), detail: "Fällig am " + readable(car.text("inspectionDate")))
+                                }
+                            }
+                        }
+                    }
+                }
+                SectionHeading(title: "Fahrzeuge", detail: "\(visible.count) angezeigt")
+                FilterChips(options: [""] + fleetTypes, selection: $type)
+                if visible.isEmpty {
+                    ContentUnavailableView("Keine Fahrzeuge", systemImage: "car.side",
+                        description: Text("Passe die Suche oder den Fahrzeugtyp an."))
+                }
+                ForEach(visible) { car in
+                    NavigationLink { VehicleDetail(carID: car.id) } label: {
+                        ContentCard { VehicleSummary(car: car, data: store.data, showSchedule: board) }
+                    }
+                }
+            }.padding(20).buttonStyle(.plain)
+                .fleetListMotion(visible.map(\.id))
+        }
+        .background(FleetTheme.canvas)
+        .navigationTitle(board ? "Fuhrpark" : "Fahrzeuge")
+        .searchable(text: $query, prompt: "Funkrufname oder Kennzeichen")
+        .toolbar {
+            if !board {
+                NavigationLink { VehicleEditor(car: Record()) } label: {
+                    Label("Fahrzeug anlegen", systemImage: "plus")
+                }
+            }
+        }
+        .refreshable {
+            do { try await store.refresh() } catch { store.notice = error.localizedDescription }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let notice = store.notice {
+                Label(notice, systemImage: "exclamationmark.circle")
+                    .font(.footnote).padding(12).frame(maxWidth: .infinity).background(.regularMaterial)
+            }
+        }
+    }
+}
+func bookings(_ car: Record, _ data: Record) -> [Record] {
+  data.rows("requests").filter {
+    $0.text("status") == "Freigegeben"
+      && ($0.text("vehicleId") == car.id || $0.text("towVehicleId") == car.id
+        || ($0.text("vehicleId").isEmpty && $0.text("vehicle") == car.text("name")))
+  }.sorted { $0.text("start") < $1.text("start") }
+}
+func readiness(_ car: Record, _ data: Record) -> String {
+  if car.flag("materialBlocked") { return "Nicht einsatzklar · Material" }
+  if car.flag("defectBlocked") { return "Mängelsperre" }
+  let now = timestamp(Date())
+  if car.flag("workshop")
+    || data.rows("visits").contains(where: { v in
+      v.text("vehicle_id") == car.id
+        && (v.text("status") == "In der Werkstatt"
+          || (v.text("status") == "Geplant" && v.text("start") <= now
+            && (v.text("finish").isEmpty || v.text("finish") > now)))
+    })
+  {
+    return "Werkstatt"
+  }
+  let open = data.rows("defects").filter { $0.text("vehicleId") == car.id && openDefect($0) }
+  if open.contains(where: {
+    ["Unsicher", "Nein"].contains($0.text("reviewedAssessment", $0.text("assessment")))
+  }) {
+    return "Einsatzfähigkeit prüfen"
+  }
+  if open.contains(where: { $0.text("reviewedAssessment", $0.text("assessment")) == "Bedingt" }) {
+    return "Bedingt einsetzbar"
+  }
+  return "Einsatzbereit"
+}
+struct VehicleDetail: View {
+  @Environment(FleetStore.self) var store
+  let carID: String
+  var body: some View {
+    if let car = store.data.rows("vehicles").first(where: { $0.id == carID }) {
+      ScrollView {
+      VStack(alignment: .leading, spacing: 18) {
+        ContentCard {
+          VehicleSummary(car: car, data: store.data)
+        }
+        ContentCard(title: "Fahrzeugakte", symbol: "square.grid.2x2") {
+          LabeledContent("Status", value: readiness(car, store.data))
+          LabeledContent("Kennzeichen", value: car.text("licensePlate", "–"))
+          LabeledContent("TÜV", value: readable(car.text("inspectionDate", "–")))
+          NavigationLink("Stammdaten bearbeiten") { VehicleEditor(car: car) }
+          NavigationLink("QR-Meldekarte") { VehicleCard(car: car) }
+          NavigationLink("Mangel erfassen") { ReportCenter(initialVehicle: car.id) }
+          NavigationLink("Fahrzeugübergabe") { VehicleHandover(vehicleID: car.id) }
+        }
+        ContentCard(title: "Mängelverlauf", symbol: "square.grid.2x2") {
+          if !store.data.rows("defects").contains(where: { $0.text("vehicleId") == carID }) {
+            EmptyRow(title: "Keine Mängel hinterlegt", symbol: "checkmark.shield")
+          }
+          ForEach(store.data.rows("defects").filter { $0.text("vehicleId") == carID }) {
+            DefectLink(record: $0)
+          }
+        }
+        ContentCard(title: "Werkstatt", symbol: "square.grid.2x2") {
+          if !store.data.rows("visits").contains(where: { $0.text("vehicle_id") == carID }) {
+            EmptyRow(title: "Keine Werkstatttermine", symbol: "wrench.and.screwdriver")
+          }
+          ForEach(store.data.rows("visits").filter { $0.text("vehicle_id") == carID }) {
+            VisitLink(record: $0)
+          }
+        }
+        ContentCard(title: "Buchungen", symbol: "square.grid.2x2") {
+          if bookings(car, store.data).isEmpty {
+            EmptyRow(title: "Keine Buchungen hinterlegt", symbol: "calendar")
+          }
+          ForEach(bookings(car, store.data)) { RequestLink(record: $0) }
+        }
+        }.padding(20).buttonStyle(.plain)
+    }.background(FleetTheme.canvas).navigationTitle(car.text("name"))
+    } else {
+      ContentUnavailableView("Fahrzeug entfernt", systemImage: "car")
+    }
+  }
+}
+struct VehicleEditor: View {
+  @Environment(FleetStore.self) var store
+  @Environment(\.dismiss) var dismiss
+  let car: Record
+  @State var name: String
+  @State var plate: String
+  @State var type: String
+  @State var inspection: Date
+  @State var hasInspection: Bool
+  @State var workshop: Bool
+  @State var tow: Set<String>
+  init(car: Record) {
+    self.car = car
+    _name = State(initialValue: car.text("name"))
+    _plate = State(initialValue: car.text("licensePlate"))
+    _type = State(initialValue: car.text("type", "KTW"))
+    _inspection = State(initialValue: parseDate(car.text("inspectionDate")) ?? Date())
+    _hasInspection = State(initialValue: !car.text("inspectionDate").isEmpty)
+    _workshop = State(initialValue: car.flag("workshop"))
+    _tow = State(initialValue: Set(car.fields["towIds"] as? [String] ?? []))
+  }
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 18) {
+      ContentCard(title: "Fahrzeug", symbol: "square.grid.2x2") {
+        FleetTextField(title: "Funkrufname", text: $name)
+        FleetTextField(title: "Kennzeichen", text: $plate)
+        StringPicker(title: "Fahrzeugtyp", value: $type, options: fleetTypes)
+      }
+      ContentCard(title: "Betriebsstatus", symbol: "square.grid.2x2") {
+        Toggle("Werkstattsperre", isOn: $workshop)
+      }
+      ContentCard(title: "Hauptuntersuchung", symbol: "square.grid.2x2") {
+        Toggle("TÜV hinterlegen", isOn: $hasInspection)
+        if hasInspection {
+          DatePicker("Nächster TÜV", selection: $inspection, displayedComponents: .date)
+        }
+      }
+      if type == "Anhänger" {
+        ContentCard(title: "Zugfahrzeuge", symbol: "square.grid.2x2") {
+          ForEach(
+            store.data.rows("vehicles").filter { $0.text("type") != "Anhänger" && $0.id != car.id }
+          ) { v in Toggle(v.text("name"), isOn: membership($tow, v.id)) }
+        }
+      }
+      ActionButton(title: "Speichern") {
+        var input: Fields = [
+          "name": name, "licensePlate": plate, "type": type,
+          "inspectionDate": hasInspection ? timestamp(inspection, day: true) : "",
+          "workshop": workshop ? "1" : "0", "towIds": Array(tow),
+        ]
+        if !car.id.isEmpty { input["id"] = car.id }
+        try await store.action("/api/vehicles", input)
+        dismiss()
+      }.disabled(name.isEmpty)
+      if !car.id.isEmpty {
+        ActionButton(title: "Fahrzeug löschen", role: .destructive, confirm: true) {
+          try await store.action("/api/vehicles/delete", ["id": car.id])
+          dismiss()
+        }
+      }
+      }.padding(20).buttonStyle(.plain)
+    }.background(FleetTheme.canvas).navigationTitle(car.id.isEmpty ? "Fahrzeug anlegen" : "Stammdaten")
+  }
+}
+func membership(_ binding: Binding<Set<String>>, _ key: String) -> Binding<Bool> {
+  Binding(
+    get: { binding.wrappedValue.contains(key) },
+    set: { if $0 { binding.wrappedValue.insert(key) } else { binding.wrappedValue.remove(key) } })
+}

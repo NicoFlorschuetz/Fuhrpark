@@ -7,6 +7,7 @@
   <style>/* shared-theme */
     main{width:min(100%,46rem);margin:auto;padding:clamp(1rem,4vw,3rem) 1rem}
     header{border-bottom:1px solid var(--line);padding-bottom:1rem;margin-bottom:2rem;color:var(--strong)}
+    .public-mast{justify-content:space-between;gap:.5rem 1rem;flex-wrap:wrap}
     label{display:grid;gap:.35rem;margin-bottom:1rem;font-weight:600}
     textarea{resize:vertical}fieldset{margin:1rem 0;border:1px solid var(--line);border-radius:.7rem;padding:1rem;min-width:0}
     legend{color:var(--accent);padding:0 .4rem;font-weight:750}
@@ -42,7 +43,7 @@
   <main>
     <header class="public-mast"><span class="site-name">Fuhrpark Würzburg</span></header>
     <h1>Fahrzeug anfragen</h1>
-    <p class="description" id="intro">Über dieses Portal kannst du Fahrzeuge für einen oder mehrere Termine in Würzburg anfragen und den Stand deiner Anfrage abrufen.</p>
+    <p class="description" id="intro">Wähle Fahrzeugtyp und Zeitraum für einen oder mehrere Termine in Würzburg. Die Fuhrparkverwaltung prüft die Verfügbarkeit und teilt ein Fahrzeug zu. Nach dem Absenden kannst du den Stand deiner Anfrage abrufen.</p>
     <form id="requestForm">
       <div class="wizard-only">
         <small id="guideCount"></small><progress id="guideProgress" max="4" value="1" aria-label="Fortschritt"></progress>
@@ -77,7 +78,7 @@
       <div id="items"></div>
       <p id="updateMessage" class="feedback" role="status"></p>
       <button type="button" id="refresh" class="secondary">Status aktualisieren</button>
-      <p><a href="/">Neue Anfrage stellen</a></p>
+      <p><a href="/anfrage">Neue Anfrage stellen</a></p>
     </section>
     <footer style="margin-top:2rem;display:flex;flex-wrap:wrap;gap:1rem"><a href="/datenschutz">Datenschutzerklärung</a><a href="/nutzungsbedingungen">Nutzungsbedingungen</a></footer>
   </main>
@@ -134,7 +135,7 @@
           $('next').disabled=$('submit').disabled=$('add').disabled=false;
           updateGuide();
           $('status').textContent='';
-        } else { $('status').dataset.tone='pending';$('status').textContent='Zurzeit sind keine Fahrzeuge verfügbar.'; }
+        } else { $('status').dataset.tone='pending';$('status').textContent='Zurzeit sind keine Fahrzeugtypen für Anfragen hinterlegt.'; }
       } catch { $('status').dataset.tone='error';$('status').textContent='Fahrzeuge konnten nicht geladen werden. Bitte lade die Seite erneut.'; }
     }
 

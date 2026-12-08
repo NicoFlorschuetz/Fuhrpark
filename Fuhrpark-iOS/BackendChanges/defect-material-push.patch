@@ -1,0 +1,173 @@
+--- a/push.mjs
++++ b/push.mjs
+@@ -9,15 +9,17 @@
+   const input=JSON.parse(raw);
+   if(!/^[a-f0-9]{64,200}$/.test(input.token || '') || input.token.length%2 || !['development','production'].includes(input.environment)
+     || typeof input.enabled!=='boolean' || typeof input.sound!=='boolean') return json({error:'Ungültige Push-Einstellungen.'},400);
++  if(['defects','materialBlocks'].some(key=>input[key]!==undefined && typeof input[key]!=='boolean')) return json({error:'Ungültige Push-Einstellungen.'},400);
++  const defects=input.defects===true,materialBlocks=input.materialBlocks===true;
+   const id=input.environment+':'+input.token;
+   // Old queued messages must not cross an account/session change or opt-out.
+   await db.batch([
+-    db.prepare('DELETE FROM push_jobs WHERE device_id=? AND (session_key<>? OR ?=0)').bind(id,sessionKey,Number(input.enabled)),
+-    db.prepare(`INSERT INTO push_devices(id,token,environment,session_key,enabled,sound) VALUES(?,?,?,?,?,?)
+-      ON CONFLICT(id) DO UPDATE SET session_key=excluded.session_key,enabled=excluded.enabled,sound=excluded.sound`)
+-      .bind(id,input.token,input.environment,sessionKey,Number(input.enabled),Number(input.sound))
++    db.prepare(`DELETE FROM push_jobs WHERE device_id=? AND (session_key<>? OR (kind='request' AND ?=0) OR (kind='defect' AND ?=0) OR (kind='materialBlock' AND ?=0))`).bind(id,sessionKey,Number(input.enabled),Number(defects),Number(materialBlocks)),
++    db.prepare(`INSERT INTO push_devices(id,token,environment,session_key,enabled,sound,defects_enabled,material_blocks_enabled) VALUES(?,?,?,?,?,?,?,?)
++      ON CONFLICT(id) DO UPDATE SET session_key=excluded.session_key,enabled=excluded.enabled,sound=excluded.sound,defects_enabled=excluded.defects_enabled,material_blocks_enabled=excluded.material_blocks_enabled`)
++      .bind(id,input.token,input.environment,sessionKey,Number(input.enabled),Number(input.sound),Number(defects),Number(materialBlocks))
+   ]);
+-  return json({configured:pushConfigured(env),enabled:input.enabled});
++  return json({configured:pushConfigured(env),enabled:input.enabled,defects,materialBlocks,defectsSupported:true,materialBlocksSupported:true});
+ }
+ function pushBase64(bytes) {
+   return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+@@ -42,7 +44,7 @@
+   if(!admin) return;
+   await db.prepare(`DELETE FROM push_jobs WHERE created_at<? OR NOT EXISTS (
+     SELECT 1 FROM push_devices d JOIN oauth_states s ON s.id=d.session_key
+-    WHERE d.id=push_jobs.device_id AND d.session_key=push_jobs.session_key AND d.enabled=1 AND s.expires>? AND s.verifier=?)`)
++    WHERE d.id=push_jobs.device_id AND d.session_key=push_jobs.session_key AND ((push_jobs.kind='request' AND d.enabled=1) OR (push_jobs.kind='defect' AND d.defects_enabled=1) OR (push_jobs.kind='materialBlock' AND d.material_blocks_enabled=1)) AND s.expires>? AND s.verifier=?)`)
+     .bind(now-86400000,now,admin).run();
+   const {results}=await db.prepare(`SELECT j.*,d.token,d.environment,d.sound FROM push_jobs j
+     JOIN push_devices d ON d.id=j.device_id WHERE j.done=0 AND j.attempts<8 AND j.next_at<=? ORDER BY j.created_at LIMIT 30`).bind(now).all();
+@@ -54,14 +56,18 @@
+       .bind(lease,now+60000,job.id,now).run();
+     if(!claimed.meta.changes) continue;
+     try {
+-      const aps={alert:{title:'Neue Fahrzeuganfrage',body:'Eine neue Anfrage wartet auf deine Bearbeitung.'},'thread-id':'requests'};
++      const defect=job.kind==='defect',materialBlock=job.kind==='materialBlock';
++      const aps={alert: materialBlock
++        ? {title:'Fahrzeug durch Materialwart gesperrt',body:'Eine neue Materialsperre liegt vor. Bitte die Fahrzeugakte prüfen.'}
++        : defect ? {title:'Neuer Fahrzeugmangel',body:'Eine neue Mängelmeldung wartet auf deine Bearbeitung.'}
++        : {title:'Neue Fahrzeuganfrage',body:'Eine neue Anfrage wartet auf deine Bearbeitung.'},'thread-id':materialBlock?'material-blocks':defect?'defects':'requests'};
+       if(job.sound) aps.sound='default';
+       const host=job.environment==='production'?'api.push.apple.com':'api.sandbox.push.apple.com';
+       const response=await fetch('https://'+host+'/3/device/'+job.token,{method:'POST',headers:{
+         authorization:'bearer '+jwt,'apns-topic':env.APNS_TOPIC,'apns-push-type':'alert','apns-priority':'10',
+         'apns-expiration':String(Math.floor((job.created_at+86400000)/1000)),
+         'apns-collapse-id':(await digest(job.event_key)).slice(0,64)
+-      },body:JSON.stringify({aps,kind:'request',requestId:job.request_id}),signal:AbortSignal.timeout(15000)});
++      },body:JSON.stringify({aps,kind:job.kind,...(materialBlock?{materialId:job.request_id,vehicleId:job.vehicle_id}:defect?{defectId:job.request_id,vehicleId:job.vehicle_id}:{requestId:job.request_id})}),signal:AbortSignal.timeout(15000)});
+       const body=await response.json().catch(()=>({}));
+       if(response.ok) {
+         await db.prepare('UPDATE push_jobs SET done=1 WHERE id=? AND lease=?').bind(job.id,lease).run();
+--- a/worker.mjs
++++ b/worker.mjs
+@@ -663,7 +663,9 @@
+       if (!validPost(request,url)) return json({error:'Seite bitte neu laden.'},403);
+       const body=await request.text();
+       if (body.length>12000) return json({error:'Eingabe zu lang.'},413);
+-      return await reviewMaterial(db,JSON.parse(body));
++      const response=await reviewMaterial(db,JSON.parse(body));
++      if(response.ok) await flush();
++      return response;
+     }
+     if (request.method==='GET') {
+       const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+@@ -774,7 +776,7 @@
+     if (raw.length>limit) return json({error:'Datei zu groß.'},413);
+     const input=JSON.parse(raw);
+     if (observe) return await addDefectObservation(db,input,input.area==='material');
+-    if (report) return await reportDefect(env,input,false,input.area==='material');
++    if (report) {const response=await reportDefect(env,input,false,input.area==='material');if(response.ok) await flush();return response}
+     if(path==='/api/direct-booking/options') {
+       if (!vehicleTypes.includes(input.type)) throw Error('Bitte einen Fahrzeugtyp wählen.');
+       return json(await availableOptions(db,{start:input.start,end:input.end},input.type));
+@@ -801,7 +803,7 @@
+       return await state();
+     }
+     if (path==='/api/workshop/action') {await workshopAction(db,input);return await state()}
+-    if (adminReport) {await reportDefect(env,input,true);return await state()}
++    if (adminReport) {await reportDefect(env,input,true);await flush();return await state()}
+     if (path==='/api/defect-delete') {await deleteDefect(env,input);return await state()}
+     if (path==='/api/defect-review') {await reviewDefect(db,input);return await state()}
+     if (revise) {const response=await propose(db,await grantFor(db,request.headers.get('X-Request-Status')),input);if(response.ok) await flush();return response}
+--- /dev/null
++++ b/drizzle/0023_defect_material_push.sql
+@@ -0,0 +1,30 @@
++ALTER TABLE push_devices ADD COLUMN defects_enabled INTEGER NOT NULL DEFAULT 0;
++--> statement-breakpoint
++ALTER TABLE push_devices ADD COLUMN material_blocks_enabled INTEGER NOT NULL DEFAULT 0;
++--> statement-breakpoint
++ALTER TABLE push_jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'request';
++--> statement-breakpoint
++ALTER TABLE push_jobs ADD COLUMN vehicle_id TEXT NOT NULL DEFAULT '';
++--> statement-breakpoint
++CREATE TRIGGER defect_push_insert AFTER INSERT ON vehicle_defects
++BEGIN
++  INSERT OR IGNORE INTO push_jobs(id,device_id,session_key,event_key,request_id,kind,vehicle_id)
++  SELECT 'defect:'||NEW.id||':'||d.id,d.id,d.session_key,'defect:'||NEW.id,NEW.id,'defect',NEW.vehicle_id
++  FROM push_devices d JOIN oauth_states s ON s.id=d.session_key
++  WHERE d.defects_enabled=1 AND s.expires>unixepoch()*1000;
++END;
++--> statement-breakpoint
++-- A second blocked report on an already blocked vehicle does not create another alert.
++-- The version distinguishes a later re-block after the vehicle has been released.
++CREATE TRIGGER material_block_push_update AFTER UPDATE ON material_reports
++WHEN NEW.blocked=1 AND NEW.status<>'Behoben'
++  AND (OLD.blocked=0 OR OLD.status='Behoben')
++  AND NOT EXISTS (SELECT 1 FROM material_reports m WHERE m.vehicle_id=NEW.vehicle_id
++    AND m.id<>NEW.id AND m.blocked=1 AND m.status<>'Behoben')
++BEGIN
++  INSERT OR IGNORE INTO push_jobs(id,device_id,session_key,event_key,request_id,kind,vehicle_id)
++  SELECT 'materialBlock:'||NEW.id||':'||NEW.version||':'||d.id,d.id,d.session_key,
++    'materialBlock:'||NEW.id||':'||NEW.version,NEW.id,'materialBlock',NEW.vehicle_id
++  FROM push_devices d JOIN oauth_states s ON s.id=d.session_key
++  WHERE d.material_blocks_enabled=1 AND s.expires>unixepoch()*1000;
++END;
+--- a/tests/push.test.mjs
++++ b/tests/push.test.mjs
+@@ -73,3 +73,51 @@
+   DB.prepare('UPDATE oauth_states SET expires=0 WHERE id=?').bind(session).run();
+   await dispatch(env);assert.equal(calls,1);assert.equal(jobs().length,0);
+ });
++
++test('defect and material subscriptions are independent and deliver vehicle destinations',async t=>{
++  const {DB,env,jobs}=fixture(t);configure(env);
++  const register=async(defects,materialBlocks,enabled=false)=>worker.fetch(new Request(origin+'/api/push/device',{
++    method:'POST',headers:{'X-Fuhrpark-Session':token,Origin:origin,'X-CSRF-Token':'same-origin'},
++    body:JSON.stringify({token:device,environment:'development',enabled,sound:true,defects,materialBlocks})
++  }),env);
++  const addDefect=id=>DB.prepare(`INSERT OR IGNORE INTO vehicle_defects(id,vehicle_id,callsign,description,assessment,contact,created_at)
++    VALUES(?,'car','Car','Private details','Ja','Private contact',?)`).bind(id,Date.now()).run();
++  const addMaterial=id=>DB.prepare(`INSERT INTO material_reports(id,vehicle_id,callsign,item,issue,description,assessment,contact,created_at)
++    VALUES(?,'car','Car','Item','Fehlt','Private details','Nein','Private contact',?)`).bind(id,Date.now()).run();
++  const block=(id,value)=>DB.prepare('UPDATE material_reports SET blocked=?,version=version+1 WHERE id=?').bind(value,id).run();
++  let response=await register(true,true);assert.equal(response.status,200);
++  assert.equal((await response.json()).materialBlocksSupported,true);
++  addDefect('d');addDefect('d');addMaterial('m');addMaterial('m2');
++  block('m',1);block('m',1);block('m2',1);
++  assert.deepEqual(jobs().map(j=>j.kind).sort(),['defect','materialBlock']);
++  const oldFetch=globalThis.fetch;t.after(()=>globalThis.fetch=oldFetch);
++  const sent=[];globalThis.fetch=async(url,options)=>{sent.push(JSON.parse(options.body));return new Response(null,{status:200})};
++  await dispatch(env);await dispatch(env);
++  assert.equal(sent.length,2);
++  for(const payload of sent) {assert.equal(payload.vehicleId,'car');assert.equal(payload.aps.sound,'default');assert.ok(!JSON.stringify(payload).includes('Private'));}
++  assert.equal(sent.find(p=>p.kind==='defect').defectId,'d');
++  assert.equal(sent.find(p=>p.kind==='materialBlock').materialId,'m');
++  block('m',0);block('m2',0);block('m',1);
++  assert.equal(jobs().filter(j=>j.kind==='materialBlock').length,2);
++  addDefect('d2');await register(false,true);
++  assert.equal(jobs().filter(j=>j.kind==='defect').length,0);
++  assert.equal(jobs().filter(j=>j.kind==='materialBlock').length,2);
++  await register(false,false);assert.equal(jobs().length,0);
++  addDefect('d3');block('m',0);block('m',1);assert.equal(jobs().length,0);
++});
++
++test('material review triggers immediate push only for a successful new block',async t=>{
++  const {DB,env}=fixture(t);configure(env);
++  await worker.fetch(new Request(origin+'/api/push/device',{method:'POST',headers:{'X-Fuhrpark-Session':token,Origin:origin,'X-CSRF-Token':'same-origin'},
++    body:JSON.stringify({token:device,environment:'development',enabled:false,sound:false,materialBlocks:true})}),env);
++  DB.prepare('INSERT INTO settings(name,value) VALUES(?,?)').bind('materialManagerEmail',JSON.stringify('material@fleet.test')).run();
++  DB.prepare(`INSERT INTO material_reports(id,vehicle_id,callsign,item,issue,description,assessment,contact,created_at)
++    VALUES('m','car','Car','Item','Fehlt','Description','Nein','',?)`).bind(Date.now()).run();
++  const oldFetch=globalThis.fetch;t.after(()=>globalThis.fetch=oldFetch);
++  const sent=[];globalThis.fetch=async(url,options)=>{sent.push(JSON.parse(options.body));return new Response(null,{status:200})};
++  const review=version=>worker.fetch(new Request(origin+'/api/material/review',{method:'POST',headers:{'oai-authenticated-user-id':'material-user','oai-authenticated-user-email':'material@fleet.test',Origin:origin,'X-CSRF-Token':'same-origin'},
++    body:JSON.stringify({id:'m',version,status:'In Bearbeitung',blocked:true,note:'Fehlendes Material',publicTitle:''})}),env);
++  assert.equal((await review(1)).status,200);assert.equal(sent.length,1);
++  assert.equal((await review(1)).status,409);assert.equal(sent.length,1);
++  assert.equal((await review(2)).status,200);assert.equal(sent.length,1);
++});

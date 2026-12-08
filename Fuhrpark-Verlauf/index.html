@@ -100,6 +100,7 @@ aside nav button{border-radius:.5rem;padding:.65rem .85rem;color:#d4deea;font-we
 aside nav button.active{background:#344a61;color:white;box-shadow:inset 3px 0 #b1cce7}
 aside a{font-size:.9rem;color:#d5e0eb;text-underline-offset:.2rem}
 main>header{letter-spacing:.04em}
+.new-request{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:.65rem .95rem;background:var(--accent);color:white;border-radius:.55rem;font-weight:650;text-decoration:none}.new-request:hover{text-decoration:underline}
 .dashboard-title{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem 1rem;flex-wrap:wrap;margin-bottom:1.15rem}
 #dashboard .dashboard-title h1{margin:0}.dashboard-title time{color:var(--muted);font-size:.95rem}
 #dashboard .stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:.9rem;background:none;border:0;border-radius:0;overflow:visible}
@@ -119,6 +120,7 @@ th{color:#47566a;background:#f1f4f8;text-align:left}
 #requestList tr:focus-within{background:#f6f9fc}
 #requests :is(b,strong),#vehicleRows td:first-child,.workshop-tasks strong,#openDefectPreview button,.defect-entry h3{font-weight:690;font-variant-numeric:tabular-nums;letter-spacing:-.012em}
 #openDefectPreview button{text-align:start;color:var(--strong)}
+#addCalendarEntry{margin-inline-start:auto;align-self:end;min-height:44px}
 #monthAgenda,#calendarMode{display:none}
 #monthAgenda h2{font-size:1.05rem;margin:1.35rem 0 .4rem}
 #monthAgenda ul{list-style:none;padding:0;margin:0}
@@ -151,6 +153,7 @@ th{color:#47566a;background:#f1f4f8;text-align:left}
  #dashboard .stat span{font-size:.86rem}
  #calendarMode,#monthAgenda{display:block}
  #calendar:not(.mobile-grid) :is(#monthGrid,#dayTitle,#events),#calendar.mobile-grid #monthAgenda{display:none}
+ #addCalendarEntry{flex:1 0 100%;margin-inline-start:0}
  #calendar .toolbar{gap:.5rem;align-items:end}
  #calendar .toolbar label{max-width:100%}
  .group-vehicle{grid-template-columns:1fr}
@@ -161,7 +164,8 @@ button.state-badge{text-align:start}
 button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 .fleet-status{display:grid;justify-items:start;gap:.3rem}
 /* operations-css */
-</style><aside><div class="site-name">Fuhrpark Würzburg</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Fahrzeugtafel</button><button data-page="aufgaben">Aufgaben</button><button data-page="woche">Wochenplan</button><button data-page="anfragen">Anfragen</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="instandhaltung">Instandhaltung</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><a href="/">Zum Anfrageformular</a></aside><main><header>Verwaltung</header><p id="reconcileError" role="status" hidden></p><section id="replacementWarning" class="card" hidden aria-labelledby="replacementTitle"><h2 id="replacementTitle">Ersatzfahrzeug prüfen</h2><p id="replacementCount" role="status"></p><div id="replacementRows"></div><p id="replacementError" role="status" hidden></p></section><div id="typeBar" aria-label="Nach Fahrzeugtyp filtern"></div>
+.calendar-items{list-style:none;padding:0}.calendar-items li{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;padding:.55rem 0}.calendar-items li span{margin-right:auto;padding-inline-start:.5rem}#calendarItemForm{display:grid;gap:1rem}#calendarIntegrations{max-width:850px}#calendarDayDetails{margin:0 0 1rem;padding:0 0 .75rem;border-bottom:1px solid var(--line)}#targetSelects label{display:grid;gap:.35rem;margin:.75rem 0}#calendarTargets{margin:1rem 0}#entryTarget{width:100%}
+</style><aside><div class="site-name">Fuhrpark Würzburg</div><nav aria-label="Hauptnavigation"><button data-page="dashboard" class="active">Fahrzeugtafel</button><button data-page="aufgaben">Aufgaben</button><button data-page="woche">Wochenplan</button><button data-page="anfragen">Anfragen</button><button data-page="calendar">Kalender</button><button data-page="fleet">Fahrzeuge</button><button data-page="instandhaltung">Instandhaltung</button><button data-page="mail">E-Mail</button><button data-page="settings">Einstellungen</button></nav><!-- web-only --><a href="/anfrage">Zum Anfrageformular</a><!-- /web-only --></aside><main><header class="management-header">Verwaltung<!-- web-only --><a class="sign-out" href="/signout-with-chatgpt?return_to=%2F" target="_top">Abmelden</a><!-- /web-only --></header><p id="reconcileError" role="status" hidden></p><section id="replacementWarning" class="card" hidden aria-labelledby="replacementTitle"><h2 id="replacementTitle">Ersatzfahrzeug prüfen</h2><p id="replacementCount" role="status"></p><div id="replacementRows"></div><p id="replacementError" role="status" hidden></p></section><div id="typeBar" aria-label="Nach Fahrzeugtyp filtern"></div>
 <section id="dashboard">
   <div class="dashboard-title"><h1>Fahrzeugtafel</h1><time id="dashboardDate"></time></div>
   <section id="inspectionNotice" class="card task-peek" hidden><div class="panel-heading"><h2>TÜV-Erinnerungen</h2><a href="#fleet">Fahrzeuge ansehen</a></div><ul id="inspectionList"></ul></section>
@@ -190,7 +194,8 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
     <a href="#settings">Kalenderanbindung</a><span id="dashboardCalendarState"></span>
     <a href="#mail">E-Mail-Versand</a><span id="dashboardMailState">Status wird geladen …</span>
   </footer>
-</section><section id="anfragen" class="hidden"><h1>Anfragen</h1>
+</section><section id="anfragen" class="hidden">
+  <div class="maintenance-head"><h1>Anfragen</h1><a class="new-request" href="/verwaltung/buchen">Fahrzeug buchen</a></div>
   <section id="revisions" data-tile="button" class="card" role="status" hidden><h2>Überarbeitete Anfragen prüfen</h2><div class="toolbar" id="revisionList"></div></section>
 
     <div class="card" id="requestList" data-tile="#search"><div class="row"><div><h2 style="margin-bottom:5px">Fahrzeuganfragen</h2></div><span class="pill" id="count"></span></div><div class="toolbar"><input id="search" aria-label="Fahrzeuganfragen durchsuchen" placeholder="Fahrzeug, Anlass oder Name suchen …" oninput="render()"><select id="filter" aria-label="Anfragestatus" style="max-width:190px" onchange="render()"><option value="">Alle Status</option><option>Offen</option><option>Freigegeben</option><option>Abgelehnt</option><option>Storniert</option></select></div><p id="groupDeleteStatus" role="status"></p><div class="tablewrap"><table><thead><tr><th>Fahrzeug / Anlass</th><th>Zeitraum</th><th>Anfragende Person</th><th>Status</th><th></th></tr></thead><tbody id="requests"></tbody></table></div></div>
@@ -199,25 +204,27 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 <section id="woche" class="hidden"><div class="dashboard-title"><h1>Wochenplan</h1><a href="#calendar">Monatskalender öffnen</a></div>
 <div class="toolbar"><button type="button" class="secondary" id="weekPrev">Vorwoche</button><label>Woche wählen<input type="date" id="weekDate"></label><button type="button" class="secondary" id="weekNext">Folgewoche</button><button type="button" class="secondary" id="weekToday">Diese Woche</button></div>
 <h2 id="weekTitle"></h2><p id="weekNotice" role="status"></p><div id="weekSelection"></div>
-<div class="week-key"><span class="book">Buchung</span><span class="shop">Werkstatt</span><span class="external">Google Kalender</span></div><div class="week-layout"><div><div id="weekGrid" tabindex="0" aria-label="Belegungen nach Fahrzeug und Wochentag"></div><div id="weekDayView"></div><div id="weekOther"></div></div><section class="card"><h2>Offene Anfragen der Woche</h2><div id="weekRequests"></div></section></div>
-</section><section id="calendar" class="hidden">
-  <div class="dashboard-title"><h1>Kalenderübersicht</h1><a href="#woche">Wochenplan öffnen</a></div>
+<div class="week-key"><span class="book">Buchung</span><span class="shop">Werkstatt</span><span class="external">Externe Kalender</span></div><div class="week-layout"><div><div id="weekGrid" tabindex="0" aria-label="Belegungen nach Fahrzeug und Wochentag"></div><div id="weekDayView"></div><div id="weekOther"></div></div><section class="card"><h2>Offene Anfragen der Woche</h2><div id="weekRequests"></div></section></div>
+</section><section id="calendar" class="hidden mobile-grid">
+  <div class="dashboard-title"><h1>Fuhrparkkalender</h1><a href="#woche">Wochenplan öffnen</a></div>
   <div class="card">
     <div class="toolbar">
       <button id="prevMonth" class="secondary" type="button">Zurück</button>
       <label>Monat <input id="calendarMonth" type="month" placeholder="JJJJ-MM" aria-describedby="calendarStatus"></label>
       <button id="nextMonth" class="secondary" type="button">Weiter</button><button class="secondary" id="today" type="button">Heute</button>
+      <button id="addCalendarEntry" type="button">Termin anlegen</button>
     </div>
-    <button class="link" id="calendarMode" type="button" aria-pressed="false">Monatsraster anzeigen</button>
+    <button class="link" id="calendarMode" type="button" aria-pressed="true">Terminliste anzeigen</button>
+    <p><strong id="displayCalendarSummary"></strong> <a href="#settings">Kalender auswählen</a></p>
     <p id="calendarStatus" role="status"></p>
-    <div id="monthAgenda" aria-label="Terminliste nach Tagen"></div><div class="month-grid" id="monthGrid" aria-label="Monatsübersicht"></div>
+    <details id="ownCalendarGroup" hidden><summary>Planungstermine verwalten</summary><ul class="calendar-items" id="ownCalendarList"></ul></details><div id="monthAgenda" aria-label="Terminliste nach Tagen"></div><div class="month-grid" id="monthGrid" aria-label="Monatsübersicht"></div>
   </div>
 </section>
 <section id="instandhaltung" class="hidden">
 <div class="maintenance-head"><h1>Instandhaltung</h1><div class="toolbar"><button type="button" id="createDefect" disabled>Mangel anlegen</button><button type="button" class="secondary" id="planVisit">Werkstatttermin planen</button></div></div>
 <nav class="maintenance-nav" aria-label="Ansichten der Instandhaltung"><a href="#instandhaltung">Überblick</a><a href="#defects">Mängel</a><a href="#werkstatt">Werkstatt</a></nav>
 <section id="maintenanceOverview" aria-label="Offene Vorgänge"><div id="maintenanceBoard"></div></section>
-<section id="defects" class="hidden"><div class="panel-heading"><h2>Mängelmeldungen <span class="record-count" id="defectCount"></span></h2><a href="/maengelmeldung" target="_blank" rel="noopener">Meldeformular öffnen</a></div>
+<section id="defects" class="hidden"><div class="panel-heading"><h2>Mängelmeldungen <span class="record-count" id="defectCount"></span></h2><!-- web-only --><a href="/maengelmeldung" target="_blank" rel="noopener">Meldeformular öffnen</a><!-- /web-only --></div>
 <div class="toolbar"><label>Fahrzeug<select id="defectVehicle"><option value="">Alle Fahrzeuge</option></select></label>
 <label>Ansicht<select id="defectStatus"><option value="offen">Offene Meldungen und Sperren</option><option value="alle">Gesamte Historie</option></select></label></div>
 <details id="replan" class="record-fold" hidden><summary>Buchungen gesperrter Fahrzeuge</summary><div id="replanList"></div></details><div id="defectList" class="record-list"></div></section>
@@ -259,7 +266,7 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
         <label>Entscheidungen und Stornierungen versenden<select name="applicantCadence">
           <option value="immediate">Sofort</option><option value="hourly">Stündliche Zusammenfassung</option><option value="daily">Täglich ab 08:00 Uhr</option>
         </select></label>
-        <label class="mailToggle"><input name="afterGroup" type="checkbox"> Bei Sammelanfragen warten, bis über alle Positionen entschieden wurde</label>
+        <label class="mailToggle"><input name="afterGroup" type="checkbox"> Bei Anfragen mit mehreren Fahrzeugpositionen warten, bis über alle Positionen entschieden wurde</label>
         <small>Der persönliche Link zeigt jede Entscheidung sofort. Wenn du alle drei Anlässe ausschaltest, entfällt das E-Mail-Feld im Anfrageformular.</small>
       </fieldset>
       <fieldset><legend>Antworten</legend>
@@ -272,7 +279,7 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
     </form>
   </div>
 </section>
-<section id="settings" class="hidden"><h1>Einstellungen</h1><p>Kalenderverbindung und Google-Zugangsdaten verwalten. <a href="#mail">Zum E-Mail-Versand</a></p><form id="materialRole" class="card" style="max-width:850px"><h2>Materialwart</h2><label>ChatGPT-E-Mail-Adresse<input id="materialEmail" type="email" maxlength="254" autocomplete="off"></label><p>Dieses Konto darf Materialmeldungen bearbeiten und Materialsperren setzen oder aufheben. Zum Entziehen des Zugangs das Feld leeren und speichern.</p><button id="saveMaterialRole" disabled>Zugang speichern</button> <a href="/materialverwaltung">Materialverwaltung öffnen</a><p role="status" id="materialRoleResult"></p></form><div class="card" style="max-width:850px"><h2>Google Kalender</h2><span class="pill" id="googleState">Verbindung wird geprüft …</span><p id="connectionDetail" role="status">Der Verbindungsstatus wird geladen.</p><p id="configState">Zielkalender: juh.fuhrpark@gmail.com</p><p>Nach der Verbindung werden freigegebene Anfragen automatisch in Google eingetragen. Änderungen aktualisieren den Termin; Stornierungen entfernen den von dieser Anwendung erstellten Termin. Bei Fehlern bleibt der Kalenderabgleich sichtbar ausstehend. Erneutes Speichern wiederholt den Abgleich.</p><label>Google OAuth-Client importieren (JSON, Typ Webanwendung)<input type="file" accept="application/json,.json" onchange="importClient(this)"></label><button id="connectGoogle" style="margin-top:15px" onclick="connectGoogle()" disabled>Mit Google verbinden</button> <button id="checkGoogle" class="secondary" onclick="checkGoogle()" disabled>Verbindung prüfen</button><section id="clientMigration" hidden aria-labelledby="migrationTitle">
+<section id="settings" class="hidden"><h1>Einstellungen</h1><section class="card" id="calendarIntegrations"><h2>Kalender</h2><fieldset id="displayCalendarSettings" disabled><legend>Angezeigte Kalender</legend><p>Diese Auswahl gilt für die Monatsansicht der Verwaltung. Die Fahrzeugverfügbarkeit wird weiterhin anhand aller zugeordneten Kalender geprüft.</p><div id="displayCalendarChoices"></div></fieldset><p role="status" id="displayCalendarNotice"></p><fieldset id="calendarTargets" disabled><legend>Zielkalender für neue Termine</legend><p>Lege fest, wo neue Termine gespeichert werden. Bei Planungsterminen kannst du das Ziel beim Anlegen ändern.</p><div id="targetSelects"></div><p id="targetNotice" role="status"></p></fieldset><h3>Kalender-Abos</h3><p>Jeder mit dem Link kann die Termine lesen. Ein Abo kann auf ein Fahrzeug begrenzt und jederzeit widerrufen werden.</p><ul class="calendar-items" id="linkCalendarList"></ul><button id="addCalendarLink">Abo-Link erstellen</button><div id="newCalendarLink" hidden><label>Neuer Abo-Link · jetzt kopieren<input id="newCalendarLinkURL" readonly></label><button class="secondary" id="copyCalendarLink">Link kopieren</button></div><h3>Externe Kalender</h3><p>Termine einblenden oder einem Fahrzeug als Belegung zuordnen.</p><ul class="calendar-items" id="sourceCalendarList"></ul><button id="addCalendarSource">Kalender einbinden</button><p id="calendarConfigNotice" role="status"></p></section><p>Kalenderverbindung und Google-Zugangsdaten verwalten. <a href="#mail">Zum E-Mail-Versand</a></p><!-- web-only --><form id="materialRole" class="card" style="max-width:850px"><h2>Materialwart</h2><label>ChatGPT-E-Mail-Adresse<input id="materialEmail" type="email" maxlength="254" autocomplete="off"></label><p>Dieses Konto darf Materialmeldungen bearbeiten und Materialsperren setzen oder aufheben. Zum Entziehen des Zugangs das Feld leeren und speichern.</p><button id="saveMaterialRole" disabled>Zugang speichern</button> <a href="/materialverwaltung">Materialverwaltung öffnen</a><p role="status" id="materialRoleResult"></p></form><!-- /web-only --><div class="card" style="max-width:850px"><h2>Google Kalender</h2><span class="pill" id="googleState">Verbindung wird geprüft …</span><p id="connectionDetail" role="status">Der Verbindungsstatus wird geladen.</p><p id="configState">Zielkalender: juh.fuhrpark@gmail.com</p><p>Bei den Zielkalendern „Google Kalender“ und „Beide Kalender“ überträgt die Verwaltung neue Termine zu Google. Änderungen aktualisieren den Termin; Stornierungen entfernen den von dieser Anwendung erstellten Termin. Bei Fehlern bleibt der Kalenderabgleich sichtbar ausstehend. Erneutes Speichern wiederholt den Abgleich.</p><label>Google OAuth-Client importieren (JSON, Typ Webanwendung)<input type="file" accept="application/json,.json" onchange="importClient(this)"></label><button id="connectGoogle" style="margin-top:15px" onclick="connectGoogle()" disabled>Mit Google verbinden</button> <button id="checkGoogle" class="secondary" onclick="checkGoogle()" disabled>Verbindung prüfen</button><section id="clientMigration" hidden aria-labelledby="migrationTitle">
 <h3 id="migrationTitle">Google-Client wechseln</h3>
 <p>Gib Kalender und Mailversand für den neuen Client mit <strong>juh.fuhrpark@gmail.com</strong> frei. Bis du den Wechsel aktivierst, verwendet der Fuhrpark die bisherigen Zugangsdaten.</p>
 <div class="toolbar"><button type="button" id="newCalendar">Kalender freigeben</button><button type="button" id="newMail">Mailversand freigeben</button><button type="button" id="activateClient" disabled>Wechsel aktivieren</button></div>
@@ -282,7 +289,7 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 <li>Unter „Autorisierte Weiterleitungs-URIs“ <code>https://fuhrpark-wuerzburg.nifl01.chatgpt.site/oauth/callback</code> eintragen.</li>
 <li>Direkt nach dem Erstellen „JSON herunterladen“ wählen. Im selben Projekt die <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener noreferrer">Google Calendar API</a> und die <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer">Gmail API</a> aktivieren.</li>
 <li>Die Datei hier importieren und die Google-Freigaben abschließen. Bei einem Clientwechsel anschließend „Wechsel aktivieren“ wählen.</li></ol></details></div></section></main><nav class="phone-nav" aria-label="Schnellnavigation"><a href="#dashboard">Fahrzeuge</a><a href="#aufgaben">Aufgaben <span id="phoneCount"></span></a><a href="#woche">Woche</a></nav>
-<dialog id="vehicleDialog" aria-labelledby="vehicleHeading"><header class="drawer-head"><h2 id="vehicleHeading">Fahrzeug hinzufügen</h2><button type="button" class="secondary" id="cancelVehicleEdit">Schließen</button></header>    <form id="vehicleForm">
+<dialog id="calendarItemDialog" aria-labelledby="calendarItemHeading"><header class="drawer-head"><h2 id="calendarItemHeading">Kalender</h2><button class="secondary" id="calendarItemClose">Schließen</button></header><section id="calendarDayDetails" hidden><h3 id="dayTitle"></h3><div class="calendar" id="events"></div></section><form id="calendarItemForm"><label>Name<input id="calendarItemName" required maxlength="80"></label><div id="calendarSourceFields"><label>ICS-Abonnementlink von Google, Outlook oder iCloud<input id="calendarSourceURL" autocomplete="off"></label><label>Kalenderfarbe<input type="color" id="calendarSourceColor"></label></div><label id="calendarScope"><span id="calendarScopeLabel"></span><select id="calendarScopeSelect"></select></label><div id="calendarPeriodFields"><label><input type="checkbox" id="calendarAllDay"> Ganztägig</label><label>Von <input id="calendarItemStart"></label><label>Bis <input id="calendarItemEnd"></label><label>Speichern in <select id="entryTarget"></select></label><p>Eigene Termine dienen der Übersicht. Fahrzeuge über „Fahrzeug buchen“ reservieren.</p></div><p id="calendarItemError" role="alert"></p><button id="saveCalendarItem">Speichern</button></form></dialog><dialog id="vehicleDialog" aria-labelledby="vehicleHeading"><header class="drawer-head"><h2 id="vehicleHeading">Fahrzeug hinzufügen</h2><button type="button" class="secondary" id="cancelVehicleEdit">Schließen</button></header>    <form id="vehicleForm">
       <div class="grid">
         <label>Name <input name="name" maxlength="100" required></label>
         <label>Kennzeichen <input name="licensePlate" maxlength="32" placeholder="z. B. WÜ-AB 123" spellcheck="false"></label>
@@ -300,13 +307,14 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
       </div>
     </form>
 </dialog>
-<dialog id="dayDialog" aria-labelledby="dayTitle"><header class="drawer-head"><h2 id="dayTitle"></h2><form method="dialog"><button class="secondary">Schließen</button></form></header><div class="calendar" id="events"></div></dialog>
+
 <dialog id="recordDialog" aria-labelledby="recordTitle"><header class="drawer-head"><h2 id="recordTitle"></h2><form method="dialog"><button class="secondary">Schließen</button></form></header><div id="recordBody"></div></dialog><dialog id="directoryDialog" aria-labelledby="directoryHeading"><header class="drawer-head"><h2 id="directoryHeading">Werkstatt anlegen</h2><button class="secondary" type="button" data-visit-close>Schließen</button></header>
 <form id="directoryForm"><label>Name der Werkstatt<input id="directoryName" maxlength="120" required></label>
 <label>Art der Werkstatt<input id="directoryKind" list="directoryKinds" maxlength="100" required><datalist id="directoryKinds"><option>Kfz-Werkstatt</option><option>Aufbauhersteller</option><option>Funktechnik</option></datalist></label>
 <p id="directoryError" role="alert"></p><div class="toolbar"><button id="directorySubmit">Werkstatt speichern</button><button class="secondary" type="button" data-visit-close>Abbrechen</button></div></form></dialog>
-<dialog id="visitDetails" aria-labelledby="visitDetailTitle"><header class="drawer-head"><h2 id="visitDetailTitle"></h2><form method="dialog"><button class="secondary">Schließen</button></form></header><p class="defect-text" id="visitDetailText"></p><button type="button" id="editVisitDetails">Termin bearbeiten</button></dialog><dialog id="visitDialog" aria-labelledby="visitHeading"><header class="drawer-head"><h2 id="visitHeading">Werkstatttermin planen</h2><button class="secondary" type="button" data-visit-close>Schließen</button></header>
+<dialog id="visitDetails" aria-labelledby="visitDetailTitle"><header class="drawer-head"><h2 id="visitDetailTitle"></h2><form method="dialog"><button class="secondary">Schließen</button></form></header><p class="defect-text" id="visitDetailText"></p><button type="button" id="editVisitDetails">Termin bearbeiten</button><button type="button" class="secondary" id="deleteVisitDetails">Termin löschen</button></dialog><dialog id="visitDialog" aria-labelledby="visitHeading"><header class="drawer-head"><h2 id="visitHeading">Werkstatttermin planen</h2><button class="secondary" type="button" data-visit-close>Schließen</button></header>
 <form id="visitForm"><label>Fahrzeug<select id="visitVehicle" required></select></label>
+<label>Anlass<select id="visitPurpose"><option value="general">Werkstattbesuch</option><option value="inspection">Hauptuntersuchung (TÜV)</option></select></label>
 <label>Werkstatt<select id="visitDirectory" required></select></label><button class="link" id="visitAddWorkshop" type="button">Neue Werkstatt anlegen</button>
 <div class="grid"><label>Geplante Abgabe<input id="visitStart" type="date" required></label>
 <label>Bis einschließlich <input id="visitFinish" type="date" required></label><label class="all-day-option"><input type="checkbox" class="all-day" id="visitAllDay">Ganztägig</label></div><label class="block-toggle"><input type="checkbox" id="visitOpenEnd">Rückgabetag noch offen</label>
@@ -315,8 +323,8 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 <fieldset><legend>Mängel für diesen Besuch</legend><div id="visitDefects"></div></fieldset>
 <div class="notice" id="visitCheck" role="status" hidden></div>
 <label id="visitAckLabel" hidden><input type="checkbox" id="visitAck" style="width:auto"> Termin mit diesen Hinweisen eintragen</label>
-<p id="visitError" role="alert"></p><div class="toolbar"><button id="visitSave">Termin speichern</button><button class="secondary" type="button" data-visit-close>Abbrechen</button></div></form></dialog>
-<dialog id="returnDialog" aria-labelledby="returnHeading"><header class="drawer-head"><h2 id="returnHeading">Fahrzeug zurücknehmen</h2><button class="secondary" type="button" data-visit-close>Schließen</button></header><form id="returnForm"><p id="returnCar"></p><div id="returnDefects"></div><p id="returnError" role="alert"></p><div class="toolbar"><button>Rücknahme speichern</button><button type="button" class="secondary" data-visit-close>Abbrechen</button></div></form></dialog>
+<p id="visitError" role="alert"></p><div class="toolbar"><button id="visitSave">Termin speichern</button><button type="button" class="secondary" id="deleteVisit" hidden>Termin löschen</button><button class="secondary" type="button" data-visit-close>Abbrechen</button></div></form></dialog>
+<dialog id="returnDialog" aria-labelledby="returnHeading"><header class="drawer-head"><h2 id="returnHeading">Fahrzeug zurücknehmen</h2><button class="secondary" type="button" data-visit-close>Schließen</button></header><form id="returnForm"><p id="returnCar"></p><label id="returnInspectionField" hidden>Neue TÜV-Fälligkeit (optional)<input type="date" id="returnInspectionDate"><small>Datum laut Prüfbericht. Bei leerem Feld bleibt die bisherige Fälligkeit bestehen.</small></label><div id="returnDefects"></div><p id="returnError" role="alert"></p><div class="toolbar"><button>Rücknahme speichern</button><button type="button" class="secondary" id="deleteReturnVisit">Termin löschen</button><button type="button" class="secondary" data-visit-close>Abbrechen</button></div></form></dialog>
 <dialog id="newDefectDialog" aria-labelledby="newDefectTitle">
 <header class="drawer-head"><h2 id="newDefectTitle">Mangel anlegen</h2><button type="button" class="secondary" id="newDefectCancel">Schließen</button></header>
 <form id="newDefectForm"><label>Fahrzeug<select id="newDefectVehicle" required></select></label>
@@ -356,6 +364,7 @@ function toast(message,tone='success'){
 }
 const adminPages=['dashboard','aufgaben','woche','anfragen','calendar','fleet','instandhaltung','mail','settings'];
 function show(p){
+  if(p==="settings")void reloadCalendarConfig();
   const maintenance=['instandhaltung','defects','werkstatt'].includes(p);
   const page=maintenance?'instandhaltung':p;
   for(const id of adminPages)$(id).classList.toggle('hidden',id!==page);
@@ -444,6 +453,10 @@ function groupDates(rows) {
   return [...dates.values()].sort((a,b)=>a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
 }
 
+function requestGroupLabel(rows) {
+  return groupDates(rows).length>1?'Sammelanfrage':'Anfrage';
+}
+
 async function loadListSuggestions(rows,results) {
   const queue=requestGroups(rows).values();
   async function nextGroup() {
@@ -470,7 +483,7 @@ async function loadListSuggestions(rows,results) {
               const tow=match.towOptions?.find(t=>unused(t.id));
               if (tow) proposed.push({id:tow.id,start,end});
               label=typed?'Vorschlag: '+match.name+(tow?' + '+tow.name:''):'Im Zeitraum verfügbar';
-            } else if (free.length) label='Kein weiteres Fahrzeug für diese Sammelanfrage frei';
+            } else if (free.length) label='Kein weiteres Fahrzeug für diese Anfrage frei';
             else label=typed==='Anhänger'?'Kein freies Gespann für diesen Zeitraum':typed?'Kein Fahrzeug dieses Typs frei':'Im Zeitraum nicht verfügbar';
           } catch {label='Verfügbarkeit konnte nicht geprüft werden'}
           if (results!==listSuggestions) return;
@@ -495,7 +508,7 @@ const fmt=s=>new Date(s).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',y
   $('dashboardCalendarState').textContent=connection?.calendarCheck?.status==='ok'?'Zugriff geprüft':connection?.calendarCheck?.status==='error'?'Zugriff fehlgeschlagen':connection?.connected?'Autorisiert, Prüfung ausstehend':connection?.configured?'Anmeldung ausstehend':'Einrichtung ausstehend';
   const q=$('search').value.trim().toLowerCase(),status=$('filter').value;
   const visible=groups.filter(group=>group.some(r=>(!status || r.status===status) &&
-    [r.vehicle,openType(r),listSuggestions.get(r.id),r.purpose,r.name,r.reference,group.length>1?'Sammelanfrage':''].join(' ').toLowerCase().includes(q)));
+    [r.vehicle,openType(r),listSuggestions.get(r.id),r.purpose,r.name,r.reference,requestGroupLabel(group)].join(' ').toLowerCase().includes(q)));
   $('count').textContent=open+' offen';
   $('requests').innerHTML=visible.map(group=>group.length===1?singleRequest(group[0]):groupRequest(group)).join('') ||
     '<tr><td colspan="5">Keine Anfragen gefunden.</td></tr>';
@@ -508,14 +521,14 @@ function singleRequest(r) {
   return `<tr data-tile="button[data-id]"><td>${listVehicle(r)}${r.quantity>1?'<small>Position '+r.position+' von '+r.quantity+'</small>':''}<small>${esc(r.purpose)}</small>${r.reference ? '<small>Anfrage '+esc(r.reference)+'</small>' : ''}</td><td>${requestPeriod(r).allDay ? bookingPeriodLabel(requestPeriod(r),calendarTime) : fmt(requestPeriod(r).start)+'<small>bis '+fmt(requestPeriod(r).end)+'</small>'}</td><td>${esc(r.name)}<small>${esc(r.location)}</small></td><td>${requestStatusLabel(r)}</td><td><button class="link" data-id="${esc(r.id)}">Prüfen</button>${r.status==='Offen'||r.proposal?weekLink(r):''}</td></tr>`;
 }
 function groupRequest(group) {
-  const row=group[0],key=row.requestGroup,dates=groupDates(group);
+  const row=group[0],key=row.requestGroup,dates=groupDates(group),label=requestGroupLabel(group);
   const expanded=expandedGroups.has(key);
   const counts=new Map();
   for (const r of group) counts.set(r.status,(counts.get(r.status)||0)+1);
   const status=[...counts].map(([label,n])=>n+' '+esc(label.toLowerCase())).join(' · ');
-  const summary=`<tr data-tile="button[data-group]"><td><b>Sammelanfrage</b><small>${esc(row.purpose)}</small><small>${esc(row.reference)}</small></td>
+  const summary=`<tr data-tile="button[data-group]"><td><b>${label}</b><small>${esc(row.purpose)}</small><small>${esc(row.reference)}</small></td>
     <td>${dates.length} ${dates.length===1?'Termin':'Termine'} · ${group.length} Fahrzeugpositionen<small>Ab ${fmt(dates[0].start)}</small></td>
-    <td>${esc(row.name)}</td><td>${status}</td><td><button type="button" class="link" data-group="${esc(key)}" aria-expanded="${expanded}">${expanded?'Termine ausblenden':'Termine anzeigen'}</button><button type="button" class="link" data-delete-group="${esc(key)}">Sammelanfrage löschen</button></td></tr>`;
+    <td>${esc(row.name)}</td><td>${status}</td><td><button type="button" class="link" data-group="${esc(key)}" aria-expanded="${expanded}">${expanded?'Details ausblenden':'Details anzeigen'}</button><button type="button" class="link" data-delete-group="${esc(key)}">${label} löschen</button></td></tr>`;
   if (!expanded) return summary;
   const sections=dates.map(({start,end,rows})=>`<section class="group-date"><h3>${rows.every(r=>requestPeriod(r).allDay)?bookingPeriodLabel({...requestPeriod(rows[0]),start,end},calendarTime):fmt(start)+' bis '+fmt(end)}</h3>
     ${[...rows].sort((a,b)=>String(a.requestedType||a.vehicle).localeCompare(String(b.requestedType||b.vehicle)) || (a.position||1)-(b.position||1)).map(r=>{
@@ -541,9 +554,9 @@ $('requests').addEventListener('click',event=>{
 async function removeGroup(key) {
   const group=data.filter(row=>row.requestGroup===key);
   if (busy || !group.length) return;
-  const dates=groupDates(group).length;
+  const dates=groupDates(group).length,label=requestGroupLabel(group);
   const description=dates+' '+(dates===1?'Termin':'Termine')+' und '+group.length+' Fahrzeugpositionen';
-  if (!confirm('Sammelanfrage '+(group[0].reference || '')+' mit '+description+' endgültig löschen? Zugehörige Google-Kalendertermine werden ebenfalls gelöscht.')) return;
+  if (!confirm(label+' '+(group[0].reference || '')+' mit '+description+' endgültig löschen? Zugehörige Google-Kalendertermine werden ebenfalls gelöscht.')) return;
   const positions=group.map(({id,version})=>({id,version}));
   busy=true;
   const message=$('groupDeleteStatus');
@@ -551,12 +564,12 @@ async function removeGroup(key) {
   try {
     let remaining=group.length;
     while (remaining>0) {
-      message.textContent='Sammelanfrage wird gelöscht. Noch '+remaining+' Position(en).';
+      message.textContent=label+' wird gelöscht. Noch '+remaining+' Position(en).';
       ({remaining}=await call('/api/requests/delete-group',{groupId:key,positions}));
     }
     complete=true;
     expandedGroups.delete(key);
-    message.textContent='Sammelanfrage gelöscht.';
+    message.textContent=label+' gelöscht.';
   } catch(error) {
     message.textContent='Löschen unterbrochen. '+error.message+' Verbleibende Positionen können erneut gelöscht werden.';
   } finally {
@@ -565,10 +578,10 @@ async function removeGroup(key) {
     busy=false;
   }
 }
-function edit(id){current=id;let r=data.find(x=>x.id===id);setupRevision(r);fields('editfields',{...r,...r.proposal});$('conflicts').textContent=overlaps(r).length?'Achtung: Für dieses Fahrzeug besteht eine Überschneidung mit einer freigegebenen Reservierung.':'Keine Überschneidung mit freigegebenen Reservierungen. Zeiten: Europe/Berlin.';$('calendarActions').classList.toggle('hidden',r.status!=='Freigegeben');$('syncDetail').textContent=r.syncState==='synced'?'Mit Google synchronisiert.':r.syncState==='pending'?'Kalenderabgleich ausstehend: '+(r.syncError||'Bitte erneut speichern.'):'Noch kein Google-Abgleich. Demo-Export optional.';$('detail').showModal();startHold()}let backend=false, csrf='', busy=false;
+function edit(id){current=id;let r=data.find(x=>x.id===id);setupRevision(r);fields('editfields',{...r,...r.proposal});$('conflicts').textContent=overlaps(r).length?'Achtung: Für dieses Fahrzeug besteht eine Überschneidung mit einer freigegebenen Reservierung.':'Keine Überschneidung mit freigegebenen Reservierungen. Zeiten: Europe/Berlin.';$('calendarActions').classList.toggle('hidden',r.status!=='Freigegeben');$('syncDetail').textContent=r.syncState==='synced'?(r.calendarTarget==='google'?'Im Google Kalender gespeichert.':'Im Fuhrparkkalender und in Google gespeichert.'):r.syncState==='local'?'Im Fuhrparkkalender gespeichert.':r.syncState==='pending'?'Kalenderabgleich ausstehend: '+(r.syncError||'Bitte erneut speichern.'):'Noch kein Google-Abgleich. Demo-Export optional.';$('detail').showModal();startHold()}let backend=false, csrf='', busy=false;
 async function call(path,body){const res=await fetch(path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body===undefined?undefined:JSON.stringify(body)});const result=await res.json();if(!res.ok)throw Error(result.error||'Serverfehler');return result}
-$('materialEmail').oninput=()=>{$('materialRole').dataset.dirty='1'};
-$('materialRole').onsubmit=async event=>{
+if ($('materialEmail')) $('materialEmail').oninput=()=>{$('materialRole').dataset.dirty='1'};
+if ($('materialRole')) $('materialRole').onsubmit=async event=>{
   event.preventDefault();
   $('saveMaterialRole').disabled=true;
   try {
@@ -581,8 +594,10 @@ $('materialRole').onsubmit=async event=>{
 };
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
-  if (!$('materialRole').dataset.dirty) $('materialEmail').value=state.materialManagerEmail || '';
-  $('saveMaterialRole').disabled=false;
+  if ($('materialRole')) {
+    if (!$('materialRole').dataset.dirty) $('materialEmail').value=state.materialManagerEmail || '';
+    $('saveMaterialRole').disabled=false;
+  }
   listSuggestions=new Map();
   taskChecks=new Map((state.checkmarks || []).map(x=>[x.task_key,x.revision]));visits=state.visits || [];loadWorkshopDirectory(state.directory || [],visits);defects=state.defects || [];renderWorkshop();renderMaintenanceBoard();render();renderFleet();renderInspectionNotice();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();void refreshReplacementAlerts();
   void loadListSuggestions(data,listSuggestions);
@@ -645,7 +660,7 @@ function renderRevisions() {
       button.textContent=row.proposal.vehicle+' · '+fmt(row.proposal.start)+' · '+row.proposal.name;
       button.onclick=()=>edit(row.id);
     } else {
-      button.textContent='Sammelanfrage '+row.reference+' · '+group.filter(r=>r.proposal).length+' Änderungen prüfen';
+      button.textContent=requestGroupLabel(group)+' '+row.reference+' · '+group.filter(r=>r.proposal).length+' Änderungen prüfen';
       button.onclick=()=>{
         expandedGroups.add(row.requestGroup);
         location.hash='anfragen';
@@ -816,7 +831,7 @@ async function checkGoogle(){
   if(!requireBackend())return;
   $('checkGoogle').disabled=true;
   $('connectionDetail').textContent='Kalenderzugriff wird geprüft …';
-  try{applyState(await call('/api/calendar/check',{}))}
+  try{applyState(await call('/api/calendar/check',{}));await reloadCalendarConfig()}
   catch(e){$('connectionDetail').textContent=e.message;toast(e.message,'error')}
   finally{$('checkGoogle').disabled=!connection?.connected}
 }
@@ -845,13 +860,14 @@ $('mailTest').onclick=async()=>{
   finally{$('mailTest').disabled=!connection?.mail.enabled}
 };
 $('mailConnect').onclick=async()=>{
-  try {location.href=(await call('/api/mail/connect',{})).url} catch(error){toast(error.message,'error')}
+  try {location.href=(await call('/api/mail/connect',googleReturnView())).url} catch(error){toast(error.message,'error')}
 };
 $('mailRetry').onclick=async()=>{
   $('mailRetry').disabled=true;
   try {applyState(await call('/api/mail/retry',{}))} catch(error){toast(error.message,'error')} finally {$('mailRetry').disabled=false}
 };
-async function connectGoogle(){if(!requireBackend())return;try{location.href=(await call('/api/connect',{})).url}catch(e){toast(e.message,'error')}}
+function googleReturnView(){return {ios:location.pathname.startsWith('/ios/')}}
+async function connectGoogle(){if(!requireBackend())return;try{location.href=(await call('/api/connect',googleReturnView())).url}catch(e){toast(e.message,'error')}}
 async function importClient(input){
   if(!requireBackend() || !input.files[0])return;
   try {
@@ -862,7 +878,7 @@ async function importClient(input){
   } catch(error){toast(error.message,'error')} finally {input.value=''}
 }
 async function authorizeMigration(service) {
-  try {location.href=(await call('/api/migration/'+service,{id:connection.migration.id})).url}
+  try {location.href=(await call('/api/migration/'+service,{id:connection.migration.id,...googleReturnView()})).url}
   catch(error){toast(error.message,'error')}
 }
 $('newCalendar').onclick=()=>authorizeMigration('calendar');
@@ -896,7 +912,7 @@ function renderInspectionNotice(){
   $('inspectionList').innerHTML=due.map(v=>{
     const past=v.inspectionDate<today;
     return '<li><strong>'+esc(v.name)+'</strong>'+esc(v.licensePlate?' · '+v.licensePlate:'')+' · '+
-      badge((past?'Überfällig seit ':v.inspectionDate===today?'Heute fällig · ':'Fällig am ')+calendarTime(v.inspectionDate),past?'error':'pending')+'</li>';
+      badge((past?'Überfällig seit ':v.inspectionDate===today?'Heute fällig · ':'Fällig am ')+calendarTime(v.inspectionDate),past?'error':'pending')+' '+inspectionVisitButton(v.id)+'</li>';
   }).join('');
 }
 function renderFleet() {
@@ -904,7 +920,7 @@ function renderFleet() {
   $('vehicleRows').innerHTML = vehicles.filter(v=>!view || vehicleReadiness(v,now)===view).map(vehicle => {
     const readiness=vehicleReadiness(vehicle,now);
     const inspection = vehicle.inspectionDate?.split('-').reverse().join('.') || 'Offen';
-    return `<tr data-tile="button[data-edit-vehicle]"><td>${esc(vehicle.name)}</td><td>${esc(vehicle.licensePlate || '–')}</td><td>${esc(vehicle.type)}</td><td>${fleetStatusBadges(vehicle,readiness)}</td><td>${esc(inspection)}</td>
+    return `<tr data-tile="button[data-edit-vehicle]"><td>${esc(vehicle.name)}</td><td>${esc(vehicle.licensePlate || '–')}</td><td>${esc(vehicle.type)}</td><td>${fleetStatusBadges(vehicle,readiness)}</td><td>${esc(inspection)}<br>${inspectionVisitButton(vehicle.id)}</td>
       <td><button class="link" data-edit-vehicle data-vehicle-id="${esc(vehicle.id)}" aria-haspopup="dialog">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> ${defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r))?'<button class="link" data-readiness data-vehicle-id="'+esc(vehicle.id)+'">Einsatzfähigkeit bearbeiten</button>':''} <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
   }).join('') || '<tr><td colspan="6">Keine passenden Fahrzeuge.</td></tr>';
 }
@@ -993,6 +1009,9 @@ const calendarDate = new Intl.DateTimeFormat('sv-SE',{
 });
 calendarMonth.value = calendarDate.format(new Date());
 let calendarLoad = 0;
+let loadedMonth='';
+let lastMonthView='';
+let lastManagedEntries='';
 
 function moveMonth(offset) {
   const date = new Date(calendarMonth.value+'-01T00:00:00Z');
@@ -1042,13 +1061,15 @@ function drawMonth() {
   const last=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();
   const today=todayKey();
   if (!selectedDay.startsWith(month+'-')) selectedDay=today.startsWith(month+'-')?today:month+'-01';
+  const view=JSON.stringify([month,today,selectedDay,monthEntries]);
+  if(view===lastMonthView)return;
   const cells=['Mo','Di','Mi','Do','Fr','Sa','So'].map(day=>'<div class="weekday">'+day+'</div>');
   const blanks=count=>Array(count).fill('<div class="blank" aria-hidden="true"></div>');
   const agenda=[];
   cells.push(...blanks(offset));
   for (let n=1;n<=last;n++) {
     const date=month+'-'+String(n).padStart(2,'0'), entries=onDay(date);
-    const label=dayLabel.format(new Date(date+'T00:00:00Z'))+', '+entries.length+' Termine';
+    const label=dayLabel.format(new Date(date+'T00:00:00Z'))+', '+entries.length+(entries.length===1?' Termin':' Termine');
     if (entries.length) {
       const rows=entries.map(event=>{
         const start=event.localStart.slice(11,16),end=event.localEnd.slice(11,16);
@@ -1059,13 +1080,13 @@ function drawMonth() {
           else if (first) time='Ab '+start;
           else if (last) time='Bis '+end;
         }
-        return '<li><time>'+esc(time)+'</time><div><strong>'+esc(event.title)+'</strong><small>'+esc(event.source)+'</small></div></li>';
+        return '<li style="'+(event.external?'border-inline-start:4px solid '+event.color:'')+'"><time>'+esc(time)+'</time><div><strong>'+esc(event.title)+'</strong><small>'+esc(event.source)+'</small></div></li>';
       }).join('');
       agenda.push('<section data-tile="button[data-date]"><h2><button class="link" data-date="'+date+'" aria-haspopup="dialog">'+esc(dayLabel.format(new Date(date+'T00:00:00Z')))+'</button></h2><ul>'+rows+'</ul></section>');
     }
     const previews=entries.slice(0,2).map(event=>{
       const time=event.start.length>10 && event.localStart.startsWith(date)?event.localStart.slice(11,16)+' ':'';
-      return `<span data-tone="${event.tone || ''}" class="chip ${event.source==='Google Kalender'?'google':''}">${time}${esc(event.title)}</span>`;
+      return `<span style="${event.external?'border-inline-start:4px solid '+event.color:''}" data-tone="${event.tone || ''}" title="${esc(event.source)}" class="chip ${event.source==='Google Kalender'?'google':''}">${time}${esc(event.title)}</span>`;
     }).join('');
     cells.push(`<button type="button" class="date-cell ${date===today?'today':''}" data-date="${date}" aria-label="${label}" aria-pressed="${date===selectedDay}">
       <span class="num">${n}</span>${previews}${entries.length>2?`<small class="more">+${entries.length-2} weitere</small>`:''}
@@ -1076,11 +1097,12 @@ function drawMonth() {
   $('monthGrid').innerHTML=cells.join('');
   $('dayTitle').textContent=dayLabel.format(new Date(selectedDay+'T00:00:00Z'));
   const entries=onDay(selectedDay);
-  $('events').innerHTML=entries.map(event=>`<article class="event" data-tone="${event.tone || ''}">
+  $('events').innerHTML=entries.map(event=>`<article class="event" style="${event.external?'border-inline-start:4px solid '+event.color:''}" data-tone="${event.tone || ''}">
     <small>${esc(event.source)}</small><br><b>${esc(event.title)}</b>
     <p>${esc(event.openEnd?calendarTime(event.start)+' · Rückgabe offen':calendarRange(event.start,event.end))}</p>
     ${event.location?`<small>${esc(event.location)}</small>`:''}
     </article>`).join('') || '<p>Keine Termine an diesem Tag.</p>';
+  lastMonthView=view;
 }
 $('calendarMode').onclick=()=>{
   const grid=$('calendar').classList.toggle('mobile-grid');
@@ -1093,7 +1115,7 @@ function openCalendarDay(event){
   selectedDay=button.dataset.date;
   drawMonth();
   event.currentTarget.querySelector('[data-date="'+selectedDay+'"]')?.focus({preventScroll:true});
-  $('dayDialog').showModal();
+  openCalendarItem('entry',{},selectedDay);
 }
 $('monthGrid').addEventListener('click',openCalendarDay);
 $('monthAgenda').addEventListener('click',openCalendarDay);
@@ -1105,28 +1127,50 @@ $('today').onclick=()=>{
 
 async function loadCalendar() {
   const load = ++calendarLoad;
-  monthEntries=[];
-  $('monthGrid').replaceChildren();
-  $('monthAgenda').replaceChildren();
-  $('dayTitle').textContent='';
-  $('events').replaceChildren();
-  $('calendarStatus').textContent = 'Kalender wird geladen …';
+  const month=calendarMonth.value;
+  if(!loadedMonth || loadedMonth!==month){
+    if(loadedMonth){
+      monthEntries=[];
+      lastMonthView='';
+      lastManagedEntries='';
+      loadedMonth='';
+      drawOwnEntries([]);
+      for(const id of ['monthGrid','monthAgenda','dayTitle','events','displayCalendarSummary'])$(id).replaceChildren();
+    }
+    $('addCalendarEntry').disabled=true;
+    $('calendarStatus').textContent='Kalender wird geladen …';
+  }
   try {
-    const result = await call('/api/calendar?month='+encodeURIComponent(calendarMonth.value));
+    const result = await call('/api/calendar?view=display&month='+encodeURIComponent(month));
     if (load !== calendarLoad) return;
+    const shown=result.displaySources.filter(s=>s.available && s.visible);
+    const showFleet=shown.some(s=>s.id==='fleet');
+    const summary=shown.length?'Angezeigt: '+shown.map(s=>s.name).join(' · '):'Kein Kalender eingeblendet.';
+    if($('displayCalendarSummary').textContent!==summary)$('displayCalendarSummary').textContent=summary;
+    calendarConfig.targetOptions=result.targetOptions;
+    $('addCalendarEntry').disabled=false;
     monthEntries = [
       ...result.reservations.map(row => ({
         ...row,
-        ...(row.google || {}),
-        source: row.google ? 'Freigegeben · Google Kalender' : 'Freigegeben · Fuhrpark'
+
+        source: 'Eigener Fuhrparkkalender · Buchung'+(row.google?' · mit Google synchronisiert':'')
       })),
-      ...visits.filter(v=>v.status!=='Abgesagt').map(v=>({title:v.callsign+' · '+v.shop,...v.calendarRange,
-        source:'Werkstatt · '+v.status+(v.calendarRange.openEnd?' · Rückgabe offen':''),tone:statusTone(v.status),location:v.kind})),
-      ...result.events.map(event => ({...event,source:'Google Kalender'}))
+      ...visits.filter(v=>showFleet && v.calendar_target!=='google' && v.status!=='Abgesagt').map(v=>({title:v.callsign+' · '+v.shop,...v.calendarRange,
+        source:'Eigener Fuhrparkkalender · Werkstatt · '+v.status+(v.calendarRange.openEnd?' · Rückgabe offen':''),tone:statusTone(v.status),location:v.kind})),
+      ...result.events.map(event => ({...event,source:'Google Kalender'})),
+      ...result.externalEvents.map(e=>({...e,external:true})),
+      ...result.entries.map(e=>({...e,source:'Eigener Fuhrparkkalender · Planungstermin',start:e.allDay?e.start.slice(0,10):e.start,end:e.allDay?e.end.slice(0,10):e.end}))
     ].map(event=>({...event,localStart:localStamp(event.start),localEnd:localStamp(event.end)}))
       .sort((a,b)=>a.localStart.localeCompare(b.localStart));
-    $('calendarStatus').textContent = result.googleError ? 'Google Kalender: '+result.googleError : '';
+    const managed=JSON.stringify(result.managedEntries);
+    if(managed!==lastManagedEntries){
+      drawOwnEntries(result.managedEntries);
+      lastManagedEntries=managed;
+    }
+    const status=[result.googleError,...result.sourceWarnings.map(w=>w.source+' · '+w.message)].filter(Boolean).join(' ');
+    if($('calendarStatus').textContent!==status)$('calendarStatus').textContent=status;
     drawMonth();
+    loadedMonth=month;
   } catch (error) {
     if (load === calendarLoad) $('calendarStatus').textContent = error.message;
   }
@@ -1165,6 +1209,7 @@ document.addEventListener('visibilitychange',()=>{if (!document.hidden) refreshF
 calendarMonth.onchange = loadCalendar;
 $('prevMonth').onclick = () => moveMonth(-1);
 $('nextMonth').onclick = () => moveMonth(1);
+/* calendar-admin */
 /* defect-admin */
 boot();
 

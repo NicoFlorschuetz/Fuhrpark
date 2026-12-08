@@ -41,11 +41,11 @@ async function replacementAlerts(db){
       if(!a || !b)continue;
       const ids=fleetRows.filter(v=>matchingGoogleEvent([e],{vehicle:v.name,vehicleId:v.id})).map(v=>v.id);
       const requestId=e.extendedProperties?.private?.fuhrparkRequest;
-      add({start:alertStamp(a),end:alertStamp(b),allDay:a.length===10,title:e.summary || 'Kalenderbelegung',source:'Google Kalender',requestId,googleId:e.id},ids);
+      add({start:alertStamp(a),end:alertStamp(b),allDay:a.length===10,title:e.summary || 'Kalenderbelegung',source:e.calendarSource || 'Google Kalender',requestId,googleId:e.id},ids);
     }
   }
   let error='';
-  try{addGoogle(await googleEventsBetween(db,new Date(now).toISOString(),new Date(stop).toISOString()))}
+  try{addGoogle(await bookingCalendarEvents(db,new Date(now).toISOString(),new Date(stop).toISOString()))}
   catch{error='Google Kalender ist nicht vollständig erreichbar.'}
   const affected=[];
   for(const slot of slots){
@@ -63,8 +63,8 @@ async function replacementAlerts(db){
     const from=affected.reduce((a,{slot})=>slot.start<a?slot.start:a,window.start);
     const to=affected.reduce((a,{slot})=>slot.end>a?slot.end:a,window.end);
     try{
-      if(from<window.start)addGoogle(await googleEventsBetween(db,instant(from),new Date(now).toISOString()));
-      if(to>window.end)addGoogle(await googleEventsBetween(db,new Date(stop).toISOString(),instant(to)));
+      if(from<window.start)addGoogle(await bookingCalendarEvents(db,instant(from),new Date(now).toISOString()));
+      if(to>window.end)addGoogle(await bookingCalendarEvents(db,new Date(stop).toISOString(),instant(to)));
     }catch{error='Google Kalender ist nicht für den gesamten Buchungszeitraum erreichbar.'}
   }
   const alerts=affected.sort((a,b)=>a.slot.start.localeCompare(b.slot.start) || a.car.name.localeCompare(b.car.name,'de')).map(({car,slot,block})=>{

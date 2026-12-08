@@ -96,10 +96,11 @@ async function check(db) {
 }
 
 async function googleEventsForPeriod(db,start,end) {
-  return googleEventsBetween(db,instant(start),instant(end));
+  return bookingCalendarEvents(db,instant(start),instant(end));
 }
 
 async function googleEventsBetween(db,timeMin,timeMax) {
+  if(!await setting(db,'tokens'))return [];
   const token=await access(db),events=[];
   const query=new URLSearchParams({timeMin,timeMax,singleEvents:'true',timeZone:'Europe/Berlin',fields:'nextPageToken,items(id,status,summary,description,location,start,end,transparency,extendedProperties)'});
   do {
@@ -136,8 +137,9 @@ function matchingGoogleEvent(events,row) {
   const namePattern=calendarVehiclePattern(row.vehicle);
   return events.find(event=>{
     if ((row.eventKey && event.id===row.eventKey) || event.status==='cancelled' || event.transparency==='transparent') return false;
+    if(event.assignedAsset)return event.assignedAsset===row.vehicleId;
     const details=event.extendedProperties?.private;
-    if (details?.fuhrparkWorkshop) return false;
+    if (details?.fuhrparkEntry || details?.fuhrparkWorkshop) return false;
     if (row.vehicleId && [details?.vehicleId,details?.towVehicleId].includes(row.vehicleId)) return true;
     return [details?.vehicle,event.summary,event.description,event.location].some(field=>field && namePattern.test(calendarText(field)));
   });
@@ -147,7 +149,7 @@ async function checkGoogleCollision(db,row) {
   const conflict=matchingGoogleEvent(await googleEventsForPeriod(db,row.start,row.end),row);
   if (conflict) {
       const lastDay=conflict.end?.date;
-      return {vehicle:row.vehicleId,reason:'Google-Kalendertermin',purpose:conflict.summary || 'Ohne Titel',start:conflict.start?.dateTime || conflict.start?.date,end:conflict.end?.dateTime || (lastDay && new Date(Date.parse(lastDay+'T00:00:00Z')-86400000).toISOString().slice(0,10))};
+      return {vehicle:row.vehicleId,reason:conflict.calendarSource || 'Google-Kalendertermin',purpose:conflict.summary || 'Ohne Titel',start:conflict.start?.dateTime || conflict.start?.date,end:conflict.end?.dateTime || (lastDay && new Date(Date.parse(lastDay+'T00:00:00Z')-86400000).toISOString().slice(0,10))};
   }
 }
 
@@ -158,15 +160,18 @@ async function suggestions(db,input) {
   const record=await db.prepare('SELECT data FROM requests WHERE id=?').bind(input.requestId).first();
   if (!record) throw Error('Die Anfrage existiert nicht mehr.');
   const row=JSON.parse(record.data);
-  const type=row.proposal?.requestedType || row.requestedType;
+  return availableOptions(db,input,row.proposal?.requestedType || row.requestedType,row.eventKey);
+}
+
+async function availableOptions(db,input,type,eventKey) {
   if ((type && !vehicleTypes.includes(type)) || instant(input.end)<=instant(input.start)) throw Error('Bitte Fahrzeugtyp und Zeitraum prüfen.');
   const inventory=await fleet(db,true);
-  const occupied=await conflictQuery(db,input.token || '',input.requestId,input.start,input.end,Date.now()).all();
+  const occupied=await conflictQuery(db,input.token || '',input.requestId || '',input.start,input.end,Date.now()).all();
   const events=await googleEventsForPeriod(db,input.start,input.end);
   const options=inventory.map(vehicle=>{
     const local=occupied.results.find(item=>item.vehicle===vehicle.id);
-    const event=matchingGoogleEvent(events,{vehicle:vehicle.name,vehicleId:vehicle.id,eventKey:row.eventKey});
-    return {id:vehicle.id,name:vehicle.name,reason:local?conflictLabel(local):event?'Google-Kalendertermin · '+(event.summary || 'Ohne Titel'):''};
+    const event=matchingGoogleEvent(events,{vehicle:vehicle.name,vehicleId:vehicle.id,eventKey});
+    return {id:vehicle.id,name:vehicle.name,reason:local?conflictLabel(local):event?(event.calendarSource || 'Google-Kalendertermin')+' · '+(event.summary || 'Ohne Titel'):''};
   }).sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true}));
   const byId=new Map(inventory.map(v=>[v.id,v]));
   return options.filter(v=>!type || byId.get(v.id).type===type).map(item=>{
@@ -178,6 +183,7 @@ async function suggestions(db,input) {
 }
 
 async function sync(db,row) {
+  if(row.calendarTarget==='fleet' || (!row.calendarTarget && !row.googleEventId && !await setting(db,'tokens'))){row.syncState='local';return}
   const token=await access(db);
   const id=row.eventKey;
   if (row.status!=='Freigegeben') {
@@ -228,7 +234,13 @@ function conflictLabel(item) {
 }
 
 function conflictQuery(db,token,requestId,start,end,now) {
-  return db.prepare(`SELECT h.vehicle,'Andere Anfrage in Bearbeitung' AS reason,
+  // D1 allows five terms per compound SELECT. Group standing vehicle blocks separately.
+  return db.prepare(`WITH vehicle_blocks(vehicle,reason) AS (
+      SELECT id,'Fahrzeug in der Werkstatt' FROM fleet_assets AS vehicles WHERE workshop=1
+      UNION ALL SELECT id,'Wegen Mangel gesperrt' FROM fleet_assets AS vehicles WHERE ${defectBlock}
+      UNION ALL SELECT id,'Materialsperre' FROM fleet_assets AS vehicles WHERE ${materialBlock}
+    )
+    SELECT h.vehicle,'Andere Anfrage in Bearbeitung' AS reason,
       json_extract(r.data,'$.purpose') AS purpose,h.start,h.end,json_extract(r.data,'$.name') AS name
       FROM edit_holds h LEFT JOIN requests r ON r.id=h.request_id
       WHERE h.token!=? AND h.expires>? AND h.start<? AND h.end>?
@@ -238,9 +250,7 @@ function conflictQuery(db,token,requestId,start,end,now) {
       FROM requests r JOIN json_each(json_array(${reservedVehicle},${reservedTow})) booked ON booked.value IS NOT NULL WHERE r.id!=? AND ${occupied} AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?
     UNION ALL SELECT vehicle_id,'Werkstatttermin',shop,coalesce(dropped,start),finish,NULL
       FROM workshop_visits WHERE ${visitOverlaps}
-    UNION ALL SELECT id,'Fahrzeug in der Werkstatt',NULL,NULL,NULL,NULL FROM fleet_assets AS vehicles WHERE workshop=1
-    UNION ALL SELECT id,'Wegen Mangel gesperrt',NULL,NULL,NULL,NULL FROM fleet_assets AS vehicles WHERE ${defectBlock}
-    UNION ALL SELECT id,'Materialsperre',NULL,NULL,NULL,NULL FROM fleet_assets AS vehicles WHERE ${materialBlock}`)
+    UNION ALL SELECT vehicle,reason,NULL,NULL,NULL,NULL FROM vehicle_blocks`)
     .bind(token,now,end,start,requestId,end,start,end,start);
 }
 
@@ -264,13 +274,12 @@ async function reconcileDeletedEvents(db,cursor='') {
     } catch(error) {
       if (error.status!==404 && error.status!==410) throw error;
     }
-    row.status='Storniert';
-    row.syncState='none';
-    row.cancelledInGoogle=true;
+    // The local reservation remains authoritative when its external copy disappears.
+    row.syncState='pending';
+    row.syncError='Google-Kopie fehlt. Zum erneuten Übertragen die Buchung speichern.';
     row.eventKey=random();
     delete row.googleEventId;
     delete row.googleUrl;
-    delete row.syncError;
     const saved=await db.prepare('UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=?')
       .bind(JSON.stringify(row),entry.id,entry.version).run();
     changed+=saved.meta.changes;
@@ -338,8 +347,17 @@ async function update(db,id,input) {
     row.changeDecision='Änderung geprüft';
   }
   if (!['Offen','Freigegeben','Storniert','Abgelehnt'].includes(row.status)) throw Error('Unbekannter Status.');
+  if(row.status==='Freigegeben' && !row.calendarTarget){
+    row.calendarTarget=old.googleEventId || old.syncState==='pending'?'both':
+      old.status==='Freigegeben'?(old.syncState==='local'?'fleet':'both'):(await targetOptions(db)).defaults.booking;
+  }
   const needed=row.status==='Freigegeben'||old.syncState==='pending'||Boolean(old.googleEventId);
   if (needed) {row.syncState='pending';row.lockUntil=Date.now()+180000;}
+  await saveBookingRow(db,row,input,previous.version,needed);
+}
+
+async function saveBookingRow(db,row,input,version,needsSync) {
+  const {id,requestedType}=row;
   // Reserve and check overlaps in the same atomic database statement.
   let towing=false;
   if (row.status==='Freigegeben') {
@@ -354,7 +372,7 @@ async function update(db,id,input) {
     const events=await googleEventsForPeriod(db,row.start,row.end);
     for (const asset of [row,...(towing?[{vehicle:row.towVehicle,vehicleId:row.towVehicleId,eventKey:row.eventKey}]:[])]) {
       const conflict=matchingGoogleEvent(events,asset);
-      if (conflict) throw Error('Google-Kalendertermin für '+asset.vehicle+' · '+(conflict.summary || 'Ohne Titel'));
+      if (conflict) throw Error((conflict.calendarSource || 'Google-Kalendertermin')+' für '+asset.vehicle+' · '+(conflict.summary || 'Ohne Titel'));
     }
     delete row.cancelledInGoogle;
   } else if (row.status==='Offen') {delete row.towVehicleId;delete row.towVehicle}
@@ -363,23 +381,44 @@ async function update(db,id,input) {
       AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.id!=? AND ${occupied} AND ${occupiedByVehicle}
         AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?)`;
   const args=vehicle=>[vehicle,row.end,row.start,vehicle,input.editToken || '',Date.now(),row.end,row.start,id,vehicle,row.end,row.start];
-  const sql=`UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=? AND
-    (? != 'Freigegeben' OR (
+  const write=version===null?'INSERT INTO requests(data,id) SELECT ?,? WHERE':
+    'UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=? AND';
+  const sql=`${write} (? != 'Freigegeben' OR (
       EXISTS(SELECT 1 FROM fleet_assets WHERE id=? AND (? IS NULL OR type=?))
       AND ${available}${towing?' AND '+available+' AND EXISTS(SELECT 1 FROM trailers t,json_each(t.tow_ids) j WHERE t.id=? AND j.value=?)':''}))`;
-  const saved=await db.prepare(sql).bind(JSON.stringify(row),id,previous.version,row.status,row.vehicleId,requestedType || null,requestedType || null,
+  const saved=await db.prepare(sql).bind(JSON.stringify(row),id,...(version===null?[]:[version]),row.status,row.vehicleId,requestedType || null,requestedType || null,
     ...args(row.vehicleId),...(towing?[...args(row.towVehicleId),row.vehicleId,row.towVehicleId]:[])).run();
   if (!saved.meta.changes) {
     const {results}=await conflictQuery(db,input.editToken || '',id,row.start,row.end,Date.now()).all();
     const details=results.filter(item=>[row.vehicleId,row.towVehicleId].includes(item.vehicle)).map(conflictLabel);
     throw Error(details.join(' · ') || 'Anfrage oder Fahrzeug inzwischen geändert. Bitte die Übersicht neu laden.');
   }
-  if (needed) {
+  if (needsSync) {
     try {await sync(db,row);row.syncError='';}
     catch(error) {row.syncError=error.message;}
     delete row.lockUntil;
-    await db.prepare('UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=?').bind(JSON.stringify(row),id,previous.version+1).run();
+    await db.prepare('UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=?').bind(JSON.stringify(row),id,(version ?? 0)+1).run();
   }
+}
+
+async function directBooking(db,input) {
+  if (!vehicleTypes.includes(input.type) || !/^[a-f0-9]{32}$/.test(input.requestKey)) throw Error('Bitte die Buchungsseite neu öffnen.');
+  const details=await booking(db,input);
+  const fingerprint=await digest(JSON.stringify([input.requestKey,details,input.type,input.towVehicleId || '']));
+  const id=fingerprint.slice(0,32);
+  const existing=async()=>await db.prepare('SELECT data FROM requests WHERE id=?').bind(id).first();
+  const receipt=row=>({id,vehicle:assignedName(row),syncState:row.syncState,calendarTarget:row.calendarTarget});
+  const previous=await existing();
+  if (previous) return receipt(JSON.parse(previous.data));
+  const row={...details,id,calendarTarget:(await targetOptions(db)).defaults.booking,eventKey:random(),requestedType:input.type,status:'Freigegeben',syncState:'pending',lockUntil:Date.now()+180000};
+  try {
+    await saveBookingRow(db,row,{towVehicleId:input.towVehicleId},null,true);
+  } catch(error) {
+    const saved=await existing();
+    if (saved) return receipt(JSON.parse(saved.data));
+    throw error;
+  }
+  return receipt(row);
 }
 
 async function digest(text) {
@@ -450,7 +489,7 @@ async function deleteRequest(db,id,version,groupId) {
   if (!entry) return;
   if (entry.version!==version) throw Error('Anfrage wurde inzwischen geändert. Bitte neu öffnen.');
   const row=JSON.parse(entry.data);
-  if (groupId && row.requestGroup!==groupId) throw Error('Die Position gehört nicht zu dieser Sammelanfrage.');
+  if (groupId && row.requestGroup!==groupId) throw Error('Die Position gehört nicht zu dieser Anfrage.');
   if (row.lockUntil>Date.now()) throw Error('Kalenderabgleich läuft. Bitte anschließend erneut versuchen.');
   const locked=await db.prepare("UPDATE requests SET data=json_set(data,'$.lockUntil',?),version=version+1 WHERE id=? AND version=?")
     .bind(Date.now()+180000,id,version).run();
@@ -480,10 +519,10 @@ async function deleteRequest(db,id,version,groupId) {
 
 async function deleteRequestGroup(db,{groupId,positions}) {
   if (typeof groupId!=='string' || !groupId || !Array.isArray(positions) || !positions.length || positions.length>250)
-    throw Error('Bitte die Sammelanfrage erneut öffnen.');
+    throw Error('Bitte die Anfrage erneut öffnen.');
   const confirmed=new Map(positions.map(p=>[p.id,p.version]));
   const {results}=await db.prepare("SELECT id,version FROM requests WHERE json_extract(data,'$.requestGroup')=? ORDER BY id").bind(groupId).all();
-  if (results.some(r=>confirmed.get(r.id)!==r.version)) throw Error('Die Sammelanfrage wurde inzwischen geändert. Bitte erneut prüfen.');
+  if (results.some(r=>confirmed.get(r.id)!==r.version)) throw Error('Die Anfrage wurde inzwischen geändert. Bitte erneut prüfen.');
   // Bound each worker invocation, including Google requests for synced positions.
   const batch=results.slice(0,4);
   for (const row of batch) await deleteRequest(db,row.id,row.version,groupId);
@@ -534,7 +573,7 @@ async function submitRequest(db,input) {
       const vehicle=typed?{id:'',name:item.type+' angefragt'}:{id:item.id,name:names.get(item.id)};
       const details=bookingDetails(vehicle,{name:input.name,purpose:input.purpose,start:slot.start,end:slot.end,allDay:slot.allDay});
       const count=typed?item.count:1;
-      if (rows.length+count>250) throw Error('Bitte höchstens 250 Fahrzeugpositionen je Sammelanfrage einreichen.');
+      if (rows.length+count>250) throw Error('Bitte höchstens 250 Fahrzeugpositionen je Anfrage einreichen.');
       for (let position=1;position<=count;position++) {
         rows.push({...details,...(typed?{requestedType:item.type,quantity:count,position}:{}),id:random(),eventKey:random(),requestGroup:group,reference,...(notifyEmail?{notifyEmail,notifyKinds,notifyStatusToken:token}:{}),status:'Offen',syncState:'none'});
       }
@@ -572,20 +611,54 @@ async function requestStatus(db,authorization) {
 }
 
 
+const iosAdminSections=new Set(['dashboard','aufgaben','woche','anfragen','calendar','fleet','instandhaltung','defects','werkstatt','mail','settings']);
+function iosAdminPage(template) {
+  return template.replace(/<!-- web-only -->[\s\S]*?<!-- \/web-only -->/g,'')
+    .replaceAll('href="/verwaltung','href="/ios/verwaltung');
+}
 export default {async fetch(request,env,ctx) {
   const url=new URL(request.url), path=url.pathname, db=env.DB;
-  const user=request.headers.get('oai-authenticated-user-id');
-  const email = request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();
+  let user=request.headers.get('oai-authenticated-user-id');
+  let email = request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();
   const adminEmail = env.FUHRPARK_ADMIN_EMAIL?.trim().toLowerCase();
-  const admin = Boolean(user && email && adminEmail && email === adminEmail);
+  let admin = Boolean(user && email && adminEmail && email === adminEmail);
   const submit = request.method === 'POST' && path === '/api/requests';
   const redirect=url.origin+'/oauth/callback';
   const flush=async()=>{
-    const task=dispatchMail(db,env).catch(()=>{});
+    const task=Promise.all([dispatchMail(db,env).catch(()=>{}),dispatchPush(db,env).catch(()=>console.error('Push dispatch failed'))]);
     if (ctx?.waitUntil) ctx.waitUntil(task);
     else await task;
   };
   try {
+    const feed=/^\/kalender\/abo\/([a-f0-9]{64})\.ics$/.exec(path);
+    if(request.method==='GET' && feed)return await subscriptionFeed(db,feed[1]);
+    if(path==='/ios/login') return await deviceLogin(request,url,db,admin,user,adminEmail,email);
+    if(path==='/ios/exchange') return await deviceExchange(request,db,adminEmail);
+    const deviceToken=request.headers.get('X-Fuhrpark-Session');
+    if(deviceToken && path.startsWith('/api/')) {
+      if(!deviceHex.test(deviceToken)) return json({error:'Bitte erneut anmelden.'},401);
+      const key='device-session:'+await digest(deviceToken);
+      const session=await db.prepare('SELECT owner,verifier FROM oauth_states WHERE id=? AND expires>?').bind(key,Date.now()).first();
+      const materialEmail=await setting(db,'materialManagerEmail');
+      if(!session) return json({error:'Bitte erneut anmelden.'},401);
+      if(path==='/api/device-logout' && request.method==='POST') {
+        await db.batch([db.prepare('DELETE FROM push_jobs WHERE session_key=?').bind(key),db.prepare('DELETE FROM push_devices WHERE session_key=?').bind(key),db.prepare('DELETE FROM oauth_states WHERE id=?').bind(key)]);
+        return json({signedOut:true});
+      }
+      if(!session.verifier || (session.verifier!==adminEmail && session.verifier!==materialEmail)) return json({error:'Verwaltungszugang entzogen.'},401);
+      user=session.owner;email=session.verifier;admin=Boolean(adminEmail && email===adminEmail);
+    }
+    if(path==='/api/session' || path==='/api/handover') {
+      if(!deviceToken || !user || !email) return json({error:'Bestätigte iOS-Sitzung erforderlich.'},401);
+      const access=await mobileAccess(db,user,email,adminEmail);
+      if(!access.roles.length) return json({error:'Verwaltungszugang entzogen.'},403);
+      if(path==='/api/session') return request.method==='GET'?json(access):json({error:'Methode nicht erlaubt.'},405);
+      return await mobileHandover(request,url,db,access,'device-session:'+await digest(deviceToken));
+    }
+    if(path==='/api/push/device') {
+      if(!admin || !deviceToken) return json({error:'Fuhrpark-Zugang erforderlich.'},403);
+      return await registerPush(request,url,db,env,'device-session:'+await digest(deviceToken));
+    }
     const materialPageRoute=path==='/materialverwaltung' || path==='/materialverwaltung/';
     const materialApi=path==='/api/material/list' || path==='/api/material/review' || path.startsWith('/api/material/photo/');
     if (materialPageRoute || materialApi) {
@@ -598,28 +671,49 @@ export default {async fetch(request,env,ctx) {
       if (!validPost(request,url)) return json({error:'Seite bitte neu laden.'},403);
       const body=await request.text();
       if (body.length>12000) return json({error:'Eingabe zu lang.'},413);
-      return await reviewMaterial(db,JSON.parse(body));
+      const response=await reviewMaterial(db,JSON.parse(body));
+      if(response.ok) await flush();
+      return response;
     }
     if (request.method==='GET') {
       const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (path==='/maengelmeldung' || path==='/maengelmeldung/') return html(defectPage);
       if (path==='/api/known-defects') return await knownDefects(db,url.searchParams.get('vehicle') || '',url.searchParams.get('bereich')==='material');
       if (path==='/api/defect-vehicles') return json((await db.prepare('SELECT id,name,type FROM fleet_assets AS vehicles ORDER BY name COLLATE NOCASE').all()).results);
-      if (path==='/verwaltung/meldekarte' && admin) {
+      if ((path==='/verwaltung/meldekarte' || path==='/ios/verwaltung/meldekarte') && admin) {
         const vehicle=await db.prepare('SELECT id,name FROM fleet_assets AS vehicles WHERE id=?').bind(url.searchParams.get('fahrzeug') || '').first();
         if (!vehicle) return json({error:'Fahrzeug nicht gefunden.'},404);
-        return html(defectCard(url.origin,vehicle));
+        return html(defectCard(url.origin,vehicle,path.startsWith('/ios/')));
       }
       if (path.startsWith('/api/defect-photo/') && admin) {
         return await reportPhoto(env,path.split('/').pop(),false);
       }
       if (Object.hasOwn(legalPages,path)) return html(legalPages[path]);
-      if (path==='/' || path==='/status') {
+      if (path==='/') return html(productPages.willkommen);
+      if (path.startsWith('/produkt/')) {
+        const detailPath=path.replace(/\/$/,'');
+        if (Object.hasOwn(productPages,detailPath)) return html(productPages[detailPath]);
+        return new Response('Produktbereich nicht gefunden.',{status:404,headers});
+      }
+      if (Object.hasOwn(productImages,path)) {
+        const bytes=Uint8Array.from(atob(productImages[path]),char=>char.charCodeAt(0));
+        return new Response(bytes,{headers:{'Content-Type':'image/webp','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'}});
+      }
+      if (path==='/login' || path==='/login/') {
+        if(admin) return Response.redirect(url.origin+'/verwaltung',302);
+        if(user && email && email===await setting(db,'materialManagerEmail')) return Response.redirect(url.origin+'/materialverwaltung',302);
+        const account=user
+          ? '<h1>Zugang ausstehend</h1><p>Für dieses Konto ist noch kein Arbeitsbereich freigeschaltet. Bitte wende dich an deine Fuhrparkverwaltung.</p><a class="button" href="/signout-with-chatgpt?return_to=%2Flogin" target="_top">Konto wechseln</a>'
+          : '<h1>Anmelden oder registrieren</h1><p>Nutze dein ChatGPT-Konto für den Zugang. Wenn du noch kein Konto hast, kannst du bei der Anmeldung eines erstellen.</p><a class="button" href="/signin-with-chatgpt?return_to=%2Flogin" target="_top">Mit ChatGPT fortfahren</a><p class="hint">Deine Verwaltung schaltet deinen Arbeitsbereich separat frei.</p>';
+        return html(productPages.login.replace('<!-- zugang -->',account));
+      }
+      if (path==='/anfrage' || path==='/anfrage/' || path==='/status') {
         const {options,enabled}=await publicMailOptions(db);
         const labels={receipt:'Eingangsbestätigungen',decision:'Entscheidungen einschließlich späterer Fahrzeugwechsel',cancel:'Stornierungen'};
         const topics=Object.keys(options).filter(key=>options[key]).map(key=>labels[key]);
         const help='Mit deiner Adresse erhältst du '+new Intl.ListFormat('de').format(topics)+' per E-Mail. Den persönlichen Bearbeitungslink bekommst du auch ohne Adresse. Deine Einwilligung kannst du über den Datenschutzkontakt widerrufen.';
-        return html(publicPage.replace('{{emailHidden}}',enabled?'':'hidden')
+        return html(publicPage
+          .replace('{{emailHidden}}',enabled?'':'hidden')
           .replace('{{emailDisabled}}',enabled?'':'disabled').replace('{{emailKinds}}',JSON.stringify(options)).replace('{{emailHelp}}',help));
 
       }
@@ -633,12 +727,22 @@ export default {async fetch(request,env,ctx) {
         return json(url.searchParams.get('counts')==='1'?results:results.map(v=>v.type));
       }
       if (path==='/api/vehicles') return json(await fleet(db));
-      if (path==='/verwaltung' || path==='/verwaltung/') {
-        if (!user) return new Response(null,{status:302,headers:{...headers,Location:'/signin-with-chatgpt?return_to=%2Fverwaltung'}});
-        if (!admin && email && email===await setting(db,'materialManagerEmail')) return new Response(null,{status:302,headers:{...headers,Location:'/materialverwaltung'}});
+      const ios=path==='/ios/verwaltung' || path==='/ios/verwaltung/buchen';
+      if (ios || path==='/verwaltung' || path==='/verwaltung/' || path==='/verwaltung/buchen') {
+        const section=ios && iosAdminSections.has(url.searchParams.get('bereich')) ? url.searchParams.get('bereich') : '';
+        if (!user) {
+          const destination=path+(section?'?bereich='+section:'');
+          return new Response(null,{status:302,headers:{...headers,Location:'/signin-with-chatgpt?return_to='+encodeURIComponent(destination)}});
+        }
+        if (!ios && !admin && email && email===await setting(db,'materialManagerEmail')) return new Response(null,{status:302,headers:{...headers,Location:'/materialverwaltung'}});
         if (!admin) return new Response('Dieses ChatGPT-Konto ist für die Fuhrparkverwaltung nicht freigeschaltet.',{status:403,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
-        return html(page);
+        if (section) return new Response(null,{status:302,headers:{...headers,Location:path+'#'+section}});
+        const template=path.endsWith('/buchen')?directBookingPage:page;
+        return html(ios?iosAdminPage(template):template);
       }
+    }
+    if(path==='/oauth/callback' && !user && request.method==='GET' && url.searchParams.get('state')?.endsWith('-native')) {
+      return Response.redirect(url.origin+'/signin-with-chatgpt?return_to='+encodeURIComponent(url.pathname+url.search),302);
     }
     const revise=request.method==='POST' && path==='/api/status/revise';
     const report=request.method==='POST' && path==='/api/defect-report';
@@ -653,10 +757,12 @@ export default {async fetch(request,env,ctx) {
       return json({materialManagerEmail:await setting(db,'materialManagerEmail') || '',checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
+    if(request.method==='GET' && path==='/api/calendar/settings')return json(await calendarSettings(db));
     if(request.method==='GET' && path==='/api/replacement-alerts')return json(await replacementAlerts(db));
     if (request.method==='GET' && path==='/api/defect-occupancy') return json(await defectOccupancy(db));
-    if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month'),url.searchParams.get('week')));
+    if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month'),url.searchParams.get('week'),url.searchParams.get('view')==='display'));
     if (request.method==='GET' && path==='/oauth/callback') {
+      if((url.searchParams.get('state') || '').startsWith('device-')) return json({error:'Ungültiger Status.'},400);
       const session=await db.prepare('DELETE FROM oauth_states WHERE id=? AND owner=? AND expires>? RETURNING verifier').bind(url.searchParams.get('state')||'',user,Date.now()).first();
       if (!session || !url.searchParams.get('code')) throw Error('Google-Anmeldung abgelaufen oder abgebrochen.');
       const authState=url.searchParams.get('state');
@@ -685,7 +791,7 @@ export default {async fetch(request,env,ctx) {
         if (!updated.meta.changes) throw Error('Der Google-Client wurde inzwischen gewechselt.');
         if (!mailGrant) await check(db);
       }
-      return new Response(null,{status:303,headers:{...headers,Location:mailGrant && !migrationId?'/verwaltung#mail':'/verwaltung#settings'}});
+      return new Response(null,{status:303,headers:{...headers,Location:authState.endsWith('-native')?'juhfuhrpark://google':(authState.endsWith('-ios')?'/ios/verwaltung':'/verwaltung')+(mailGrant && !migrationId?'#mail':'#settings')}});
     }
     if (request.method!=='POST') return json({error:'Nicht gefunden.'},404);
     if (!validPost(request,url)) return json({error:'Seite bitte neu laden.'},403);
@@ -696,7 +802,12 @@ export default {async fetch(request,env,ctx) {
     if (raw.length>limit) return json({error:'Datei zu groß.'},413);
     const input=JSON.parse(raw);
     if (observe) return await addDefectObservation(db,input,input.area==='material');
-    if (report) return await reportDefect(env,input,false,input.area==='material');
+    if (report) {const response=await reportDefect(env,input,false,input.area==='material');if(response.ok) await flush();return response}
+    if(path==='/api/direct-booking/options') {
+      if (!vehicleTypes.includes(input.type)) throw Error('Bitte einen Fahrzeugtyp wählen.');
+      return json(await availableOptions(db,{start:input.start,end:input.end},input.type));
+    }
+    if(path==='/api/direct-booking') return json(await directBooking(db,input));
     if(path==='/api/material-manager') {
       const address=defectText(input.email,254).toLowerCase();
       if (address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw Error('Bitte eine gültige E-Mail-Adresse eingeben.');
@@ -718,7 +829,7 @@ export default {async fetch(request,env,ctx) {
       return await state();
     }
     if (path==='/api/workshop/action') {await workshopAction(db,input);return await state()}
-    if (adminReport) {await reportDefect(env,input,true);return await state()}
+    if (adminReport) {await reportDefect(env,input,true);await flush();return await state()}
     if (path==='/api/defect-delete') {await deleteDefect(env,input);return await state()}
     if (path==='/api/defect-review') {await reviewDefect(db,input);return await state()}
     if (revise) {const response=await propose(db,await grantFor(db,request.headers.get('X-Request-Status')),input);if(response.ok) await flush();return response}
@@ -754,6 +865,9 @@ export default {async fetch(request,env,ctx) {
       if (!result.meta.changes) throw Error('Anfrage nicht gefunden.');
       return json({path:'/status#edit.'+key});
     }
+    if(path==='/api/calendar/targets')return json(await setTarget(db,input));
+    if(path==='/api/calendar/display')return json(await setCalendarVisibility(db,input));
+    if(['/api/calendar/sources','/api/calendar/links','/api/calendar/entries'].includes(path))return json(await calendarChange(db,path,input,url.origin));
     if(path==='/api/calendar/reconcile') {if(!input.cursor) await repairWorkshopCalendar(db);const result=await reconcileDeletedEvents(db,input.cursor);if (result.changed) await flush();return json(result)}
     if(path==='/api/vehicle-suggestions') return json(await suggestions(db,input));
     if(path==='/api/edit-hold') return json(await editHold(db,input));
@@ -780,7 +894,7 @@ export default {async fetch(request,env,ctx) {
       if (migrating && (!pending || pending.id!==input.id)) throw Error('Bitte die Einstellungen neu laden.');
       const client=migrating?pending.client:await setting(db,'client');
       if(!client) throw Error('Bitte zuerst den Google-Webclient importieren.');
-      const id=(migrating?'switch-'+pending.id+'-':'')+(mailGrant?'mail-':'')+random(), verifier=random()+random();
+      const id=(migrating?'switch-'+pending.id+'-':'')+(mailGrant?'mail-':'')+random()+(deviceToken?'-native':input.ios===true?'-ios':''), verifier=random()+random();
       const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(verifier)));
       const challenge=btoa(String.fromCharCode(...hash)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
       await db.batch([db.prepare('DELETE FROM oauth_states WHERE expires<=?').bind(Date.now()),db.prepare('INSERT INTO oauth_states VALUES(?,?,?,?)').bind(id,user,verifier,Date.now()+600000)]);
@@ -808,4 +922,6 @@ export default {async fetch(request,env,ctx) {
     const message = /D1_ERROR|SQLITE/i.test(error.message) ? 'Die Daten konnten gerade nicht verarbeitet werden.' : error.message;
     return json({error:message},400);
   }
+},async scheduled(event,env,ctx) {
+  ctx.waitUntil(dispatchPush(env.DB,env));
 }};

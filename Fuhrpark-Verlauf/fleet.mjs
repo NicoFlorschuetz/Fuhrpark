@@ -55,7 +55,7 @@ function validDate(value) {
   return Number.isFinite(+date) && date.toISOString().slice(0,10) === value;
 }
 
-async function calendarMonth(db, month, week=null) {
+async function calendarMonth(db, month, week=null, useDisplay=false) {
   const start = week || month+'-01';
   if (!validDate(start) || start < '1900-01-01' || start > '9998-12-31') throw Error('Bitte einen gültigen Monat auswählen.');
   const next = new Date(start+'T00:00:00Z');
@@ -67,31 +67,48 @@ async function calendarMonth(db, month, week=null) {
     ORDER BY json_extract(data,'$.start')`).bind(end+'T00:00',start+'T00:00').all();
   const reservations = results.map(({data})=>{
     const row = JSON.parse(data);
-    return {id:row.id, googleEventId:row.googleEventId, title:assignedName(row)+' · '+row.purpose,
+    return {id:row.id, googleEventId:row.googleEventId, calendarTarget:row.calendarTarget, title:assignedName(row)+' · '+row.purpose,
       start:row.allDay?row.start.slice(0,10):row.start, end:row.allDay?row.end.slice(0,10):row.end, location:row.location, syncState:row.syncState};
   });
   const assets=week?(await db.prepare('SELECT id,name FROM fleet_assets').all()).results:[];
-  const result = {reservations, events:[], googleError:''};
+  const connected=Boolean(await setting(db,'tokens'));
+  const sources=await calendarList(db,'calendarSources');
+  const display=useDisplay?await calendarDisplay(db,sources,connected):null;
+  const visible=display && new Set(display.filter(s=>s.available && s.visible).map(s=>s.id));
+  const showFleet=!visible || visible.has('fleet');
+  const external=await readSources(db,instant(start+'T00:00'),instant(end+'T00:00'),false,
+    visible?sources.filter(s=>visible.has(s.id)):sources);
+  const entries=(await calendarList(db,'calendarNotes')).filter(e=>e.start<end+'T00:00' && e.end>start+'T00:00');
+  const localRows=rows=>showFleet?rows.filter(r=>!useDisplay || r.calendarTarget!=='google'):[];
+  const result={reservations:localRows(reservations),entries:localRows(entries).filter(e=>!e.deletePending),externalEvents:external.events,sourceWarnings:external.warnings,events:[],googleError:''};
+  if(display){
+    result.displaySources=display;
+    result.targetOptions=await targetOptions(db);
+    result.managedEntries=entries.filter(e=>e.syncState==='pending' || (showFleet && e.calendarTarget!=='google') || (visible.has('google') && ['both','google'].includes(e.calendarTarget)));
+  }
+  if(!connected || (visible && !visible.has('google')))return result;
   try {
     const token = await access(db);
     const query = new URLSearchParams({
       timeMin:instant(start+'T00:00'), timeMax:instant(end+'T00:00'),
       singleEvents:'true', orderBy:'startTime', timeZone:'Europe/Berlin', maxResults:'250',
-      fields:week?'nextPageToken,items(id,summary,description,status,transparency,start,end,location,extendedProperties(private))':'nextPageToken,items(id,summary,start,end,location,extendedProperties(private(fuhrparkRequest,fuhrparkWorkshop)))'
+      fields:week?'nextPageToken,items(id,summary,description,status,transparency,start,end,location,extendedProperties(private))':'nextPageToken,items(id,summary,start,end,location,extendedProperties(private(fuhrparkRequest,fuhrparkWorkshop,fuhrparkTarget,fuhrparkEntry)))'
     });
     const byRequest = new Map(reservations.map(row=>[row.id,row]));
     const byEvent = new Map(reservations.filter(row=>row.googleEventId).map(row=>[row.googleEventId,row]));
     do {
       const page = await eventAPI(token,'?'+query);
       for (const event of page.items || []) {
-        if (event.extendedProperties?.private?.fuhrparkWorkshop) continue;
+        const tags=event.extendedProperties?.private;
+        if(showFleet && tags?.fuhrparkWorkshop && (!useDisplay || tags.fuhrparkTarget!=='google'))continue;
+        if(tags?.fuhrparkEntry && result.entries.some(e=>e.id===tags.fuhrparkEntry))continue;
         const reservation = byRequest.get(event.extendedProperties?.private?.fuhrparkRequest) || byEvent.get(event.id);
         const start = event.start?.dateTime || event.start?.date;
         const end = event.end?.dateTime || event.end?.date;
         if (!start || !end) continue;
         const item = {title:event.summary || 'Google-Kalendertermin', start, end, location:event.location || ''};
         if (week && !reservation) item.assetIds=assets.filter(v=>matchingGoogleEvent([event],{vehicle:v.name,vehicleId:v.id})).map(v=>v.id);
-        if (reservation) reservation.google = item;
+        if (showFleet && reservation && (!useDisplay || reservation.calendarTarget!=='google')) reservation.google = item;
         else result.events.push(item);
       }
       if (!page.nextPageToken) break;

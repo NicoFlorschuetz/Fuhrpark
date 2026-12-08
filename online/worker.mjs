@@ -1,0 +1,193 @@
+const calendar = 'juh.fuhrpark@gmail.com';
+const scope = 'https://www.googleapis.com/auth/calendar.events';
+const eventsURL = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calendar) + '/events';
+const vehicles = ['AK Wü 41/71/70','AK Wü 41/72/1','AK Wü 41/19/1'];
+const berlin = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const encoder = new TextEncoder();
+const random = () => crypto.randomUUID().replaceAll('-','');
+const headers = {'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};
+const json = (value,status=200) => Response.json(value,{status,headers});
+
+function instant(local) {
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(local)) throw Error('Ungültige Zeitangabe.');
+  for (const offset of ['+02:00','+01:00']) {
+    const date = new Date(local+offset);
+    if (!Number.isNaN(+date) && berlin.format(date).replace(' ','T')===local) return date.toISOString();
+  }
+  throw Error('Diese Ortszeit gibt es in Würzburg nicht.');
+}
+
+function booking(input) {
+  const data = {};
+  for (const [key,limit] of Object.entries({vehicle:100,purpose:150,name:100,email:200,location:200,start:16,end:16,notes:2000,admin:2000})) {
+    const val = input[key] ?? '';
+    if (typeof val !== 'string' || val.length>limit) throw Error('Ungültiges Feld: '+key);
+    data[key]=val.trim();
+  }
+  if (!vehicles.includes(data.vehicle) || !data.purpose || !data.name || !data.email.includes('@')) throw Error('Bitte alle Pflichtfelder ausfüllen.');
+  if (instant(data.end)<=instant(data.start)) throw Error('Das Ende muss nach dem Beginn liegen.');
+  return data;
+}
+
+async function setting(db,name) {
+  const row = await db.prepare('SELECT value FROM settings WHERE name=?').bind(name).first();
+  return row ? JSON.parse(row.value) : null;
+}
+function put(db,name,value) {
+  return db.prepare('INSERT INTO settings(name,value) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value').bind(name,JSON.stringify(value)).run();
+}
+
+async function google(url, options={}) {
+  const response = await fetch(url,{...options,signal:AbortSignal.timeout(12000)});
+  if (!response.ok) {
+    const error = Error('Google meldet HTTP '+response.status+'. Bitte Konto, API und Berechtigung prüfen.');
+    error.status=response.status;
+    throw error;
+  }
+  const text=await response.text();
+  return text ? JSON.parse(text) : {};
+}
+function exchange(params) {
+  return google('https://oauth2.googleapis.com/token',{method:'POST',body:new URLSearchParams(params)});
+}
+async function access(db) {
+  const tokens=await setting(db,'tokens');
+  if (!tokens) throw Error('Bitte zuerst Google verbinden.');
+  if (tokens.expiresAt>Date.now()+60000) return tokens.access_token;
+  const client=await setting(db,'client');
+  const fresh=await exchange({...client,grant_type:'refresh_token',refresh_token:tokens.refresh_token});
+  await put(db,'tokens',{...tokens,...fresh,expiresAt:Date.now()+fresh.expires_in*1000});
+  return fresh.access_token;
+}
+function eventAPI(token,path='',method='GET',data) {
+  return google(eventsURL+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:data && JSON.stringify(data)});
+}
+async function check(db) {
+  let result;
+  try {
+    const response=await eventAPI(await access(db),'?maxResults=1&fields=accessRole');
+    if (!['owner','writer','writerWithoutPrivateAccess'].includes(response.accessRole)) throw Error('Das verbundene Konto hat kein Schreibrecht im Zielkalender.');
+    result={status:'ok',message:'Kalender erreichbar und Schreibrecht bestätigt.'};
+  } catch(error) {
+    result={status:'error',message:error.message};
+  }
+  await put(db,'check',{...result,checkedAt:Date.now()/1000});
+}
+
+async function sync(db,row) {
+  const token=await access(db);
+  const id=row.eventKey;
+  if (row.status!=='Freigegeben') {
+    try { await eventAPI(token,'/'+id,'DELETE'); }
+    catch(error) { if (![404,410].includes(error.status)) throw error; }
+    delete row.googleEventId;
+    delete row.googleUrl;
+    row.eventKey=random();
+    row.syncState='none';
+    return;
+  }
+  const start=instant(row.start), end=instant(row.end);
+  const query=new URLSearchParams({timeMin:start,timeMax:end,singleEvents:'true',fields:'nextPageToken,items(id,status,summary,transparency,extendedProperties)'});
+  const escaped=row.vehicle.replaceAll('/','\\/');
+  const callsign=new RegExp('(?:^|[^\\p{L}\\d/])'+escaped+'(?:$|[^\\p{L}\\d/])','u');
+  while (true) {
+    const result=await eventAPI(token,'?'+query);
+    if ((result.items||[]).some(e=>e.id!==id && e.status!=='cancelled' && e.transparency!=='transparent' && (e.extendedProperties?.private?.vehicle===row.vehicle || callsign.test(e.summary||'')))) throw Error('Dieses Fahrzeug ist im Google Kalender bereits belegt.');
+    if (!result.nextPageToken) break;
+    query.set('pageToken',result.nextPageToken);
+  }
+  const event={summary:row.vehicle+' · '+row.purpose,description:'Anfrage von '+row.name+'\n'+row.notes,location:row.location,start:{dateTime:start,timeZone:'Europe/Berlin'},end:{dateTime:end,timeZone:'Europe/Berlin'},extendedProperties:{private:{vehicle:row.vehicle,fuhrparkRequest:row.id}}};
+  let saved;
+  try { saved=await eventAPI(token,'/'+id,'PATCH',event); }
+  catch(error) {
+    if (error.status!==404) throw error;
+    try {saved=await eventAPI(token,'','POST',{...event,id});}
+    catch(insertError) {
+      if(insertError.status!==409) throw insertError;
+      saved=await eventAPI(token,'/'+id,'PATCH',event);
+    }
+  }
+  row.syncState='synced';
+  row.googleEventId=id;
+  row.googleUrl=saved.htmlLink||'';
+}
+
+async function update(db,id,input) {
+  const previous=await db.prepare('SELECT data,version FROM requests WHERE id=?').bind(id).first();
+  if (!previous || previous.version!==input.version) throw Error('Die Anfrage hat sich geändert. Bitte Seite neu laden.');
+  const old=JSON.parse(previous.data);
+  if ((old.lockUntil||0)>Date.now()) throw Error('Der Kalenderabgleich läuft noch.');
+  const row={...old,...booking(input),status:input.status};
+  if (!['Offen','Freigegeben','Storniert','Abgelehnt'].includes(row.status)) throw Error('Unbekannter Status.');
+  const needed=row.status==='Freigegeben'||old.syncState==='pending'||Boolean(old.googleEventId);
+  if (needed) {row.syncState='pending';row.lockUntil=Date.now()+180000;}
+  // Reserve and check overlaps in the same atomic database statement.
+  const sql="UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=? AND (? != 'Freigegeben' OR NOT EXISTS (SELECT 1 FROM requests r WHERE r.id != ? AND (json_extract(r.data,'$.status')='Freigegeben' OR json_extract(r.data,'$.syncState')='pending') AND json_extract(r.data,'$.vehicle')=? AND json_extract(r.data,'$.start')<? AND json_extract(r.data,'$.end')>?))";
+  const saved=await db.prepare(sql).bind(JSON.stringify(row),id,previous.version,row.status,id,row.vehicle,row.end,row.start).run();
+  if (!saved.meta.changes) throw Error('Fahrzeug bereits belegt oder Anfrage inzwischen geändert.');
+  if (needed) {
+    try {await sync(db,row);row.syncError='';}
+    catch(error) {row.syncError=error.message;}
+    delete row.lockUntil;
+    await db.prepare('UPDATE requests SET data=?,version=version+1 WHERE id=? AND version=?').bind(JSON.stringify(row),id,previous.version+1).run();
+  }
+}
+
+export default {async fetch(request,env) {
+  const url=new URL(request.url), path=url.pathname, db=env.DB;
+  const user=request.headers.get('oai-authenticated-user-id');
+  const email = request.headers.get('oai-authenticated-user-email') || '';
+  const adminEmail = (env.FUHRPARK_ADMIN_EMAIL || '').trim().toLowerCase();
+  const admin = Boolean(user && adminEmail) && email.trim().toLowerCase() === adminEmail;
+  const submit = request.method === 'POST' && path === '/api/requests';
+  const redirect=url.origin+'/oauth/callback';
+  try {
+    if (request.method==='GET' && path==='/') return new Response(page,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+    const state=async()=>{
+      if (!admin) return json({admin:false,signedIn:Boolean(user),requests:[],csrf:'same-origin'});
+      const {results}=await db.prepare('SELECT data,version FROM requests ORDER BY rowid DESC').all();
+      return json({admin:true,requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
+    };
+    if (request.method==='GET' && path==='/api/bootstrap') return await state();
+    if (!admin && !submit) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
+    if (request.method==='GET' && path==='/oauth/callback') {
+      const session=await db.prepare('DELETE FROM oauth_states WHERE id=? AND owner=? AND expires>? RETURNING verifier').bind(url.searchParams.get('state')||'',user,Date.now()).first();
+      if (!session || !url.searchParams.get('code')) throw Error('Google-Anmeldung abgelaufen oder abgebrochen.');
+      const client=await setting(db,'client');
+      const tokens=await exchange({...client,code:url.searchParams.get('code'),grant_type:'authorization_code',redirect_uri:redirect,code_verifier:session.verifier});
+      if (!tokens.refresh_token || !tokens.access_token || !(tokens.scope||scope).split(' ').includes(scope)) throw Error('Google hat den dauerhaften Kalenderzugriff nicht erteilt.');
+      await put(db,'tokens',{...tokens,expiresAt:Date.now()+tokens.expires_in*1000});
+      await check(db);
+      return new Response(null,{status:303,headers:{...headers,Location:'/#settings'}});
+    }
+    if (request.method!=='POST') return json({error:'Nicht gefunden.'},404);
+    if (request.headers.get('Origin')!==url.origin || request.headers.get('X-CSRF-Token')!=='same-origin') return json({error:'Seite bitte neu laden.'},403);
+    const raw=await request.text();
+    if (raw.length>100000) return json({error:'Datei zu groß.'},413);
+    const input=JSON.parse(raw);
+    if(path==='/api/config') {
+      const client=input.web;
+      if (!client?.client_id?.endsWith('.apps.googleusercontent.com') || !client.client_secret || !client.redirect_uris?.includes(redirect)) throw Error('Bitte einen Google-Webclient mit dieser Weiterleitungs-URI importieren: '+redirect);
+      if (await setting(db,'tokens')) throw Error('Es besteht bereits eine Google-Verbindung.');
+      await put(db,'client',{client_id:client.client_id,client_secret:client.client_secret});
+    } else if(path==='/api/connect') {
+      const client=await setting(db,'client');
+      if(!client) throw Error('Bitte zuerst den Google-Webclient importieren.');
+      const id=random(), verifier=random()+random();
+      const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(verifier)));
+      const challenge=btoa(String.fromCharCode(...hash)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+      await db.batch([db.prepare('DELETE FROM oauth_states WHERE expires<=?').bind(Date.now()),db.prepare('INSERT INTO oauth_states VALUES(?,?,?,?)').bind(id,user,verifier,Date.now()+600000)]);
+      return json({url:'https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({client_id:client.client_id,redirect_uri:redirect,response_type:'code',scope,access_type:'offline',prompt:'consent',state:id,code_challenge:challenge,code_challenge_method:'S256',login_hint:calendar})});
+    } else if(path==='/api/calendar/check') {
+      await check(db);
+    } else if(path==='/api/requests') {
+      const row={...booking(input),admin:'',id:random(),eventKey:random(),status:'Offen',syncState:'none'};
+      await db.prepare('INSERT INTO requests(id,data) VALUES(?,?)').bind(row.id,JSON.stringify(row)).run();
+    } else if(/^\/api\/requests\/[a-f0-9]{32}$/.test(path)) {
+      await update(db,path.split('/').pop(),input);
+    } else return json({error:'Nicht gefunden.'},404);
+    return await state();
+  } catch(error) {
+    return json({error:error.message},400);
+  }
+}};

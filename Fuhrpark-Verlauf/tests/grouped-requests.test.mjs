@@ -20,6 +20,14 @@ test('A group expands into dates with independent vehicle checks and decisions',
     {...base,id:'e',requestGroup:undefined}
   ];
   ctx.rows.forEach(r=>r.version=1);
+  assert.equal(vm.runInContext('requestGroupLabel(rows.slice(0,1))',ctx),'Anfrage');
+  assert.equal(vm.runInContext('requestGroupLabel(rows.slice(0,2))',ctx),'Anfrage');
+  assert.equal(vm.runInContext('requestGroupLabel(rows.slice(0,4))',ctx),'Sammelanfrage');
+  const oneDate=vm.runInContext('groupRequest(rows.slice(0,2))',ctx);
+  assert.doesNotMatch(oneDate,/Sammelanfrage/);
+  assert.match(oneDate,/1 Termin · 2 Fahrzeugpositionen/);
+  assert.match(oneDate,/>Anfrage löschen/);
+
   const calls=[];
   ctx.lookup=async(path,{requestId,start,end})=>{
     calls.push({requestId,start,end});

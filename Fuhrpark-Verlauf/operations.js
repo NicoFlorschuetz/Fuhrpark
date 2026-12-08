@@ -191,16 +191,16 @@ document.addEventListener('click',event=>{
 });
 function weekEvents(){
   const localBookings=data.filter(r=>r.status==='Freigegeben');
-  const synced=new Map((weekData?.reservations || []).map(r=>[r.id,r.google]));
   const list=localBookings.map(r=>{
-    const g=synced.get(r.id);
-    return {start:g?.start || r.start,end:g?.end || r.end,title:r.purpose,kind:'Buchung',tone:'planned',action:'edit',id:r.id,
-      allDay:g?g.start.length===10:r.allDay,assets:requestAssets(r).map(v=>v.id)};
+    return {start:r.start,end:r.end,title:r.purpose,kind:'Buchung',tone:'planned',action:'edit',id:r.id,
+      allDay:r.allDay,assets:requestAssets(r).map(v=>v.id)};
   });
   for(const w of visits.filter(w=>w.status!=='Abgesagt')){
     list.push({assets:[w.vehicle_id],...w.calendarRange,title:w.shop,kind:'Werkstatt',tone:'working',allDay:!!w.all_day,action:'visit',id:w.id});
   }
   for(const g of weekData?.events || [])list.push({assets:g.assetIds || [],start:g.start,end:g.end,title:g.title,kind:'Google Kalender',tone:'muted',allDay:g.start.length===10});
+  for(const e of weekData?.externalEvents || [])list.push({assets:e.assetIds,start:e.start,end:e.end,title:e.title,kind:e.source,tone:'muted',color:e.color,allDay:e.start.length===10});
+  for(const e of weekData?.entries || [])list.push({assets:[],start:e.start,end:e.end,title:e.title,kind:'Eigener Termin',tone:'planned',allDay:e.allDay});
   return list;
 }
 function wallMinute(value){
@@ -237,7 +237,7 @@ function drawWeek(){
   const header=days.map(d=>'<span'+(d===todayKey()?' class="current-day"':'')+'>'+dayName(d,{weekday:'short'})+'<small>'+d.slice(8)+'.'+d.slice(5,7)+'.</small></span>').join('');
   const vehiclesShown=viewVehicles();
   function eventElement(e,body,style=''){
-    const label=e.kind+' · '+e.title+' · '+weekRange(e),attrs=' class="week-item" data-tone="'+e.tone+'" title="'+esc(label)+'" aria-label="'+esc(label)+'" style="'+style+'"';
+    const label=e.kind+' · '+e.title+' · '+weekRange(e),attrs=' class="week-item" data-tone="'+e.tone+'" title="'+esc(label)+'" aria-label="'+esc(label)+'" style="'+(e.color?'border-inline-start:4px solid '+e.color+';':'')+style+'"';
     return e.action?'<button type="button" data-op="'+e.action+'" data-key="'+esc(e.id)+'"'+attrs+'>'+body+'</button>':'<span'+attrs+' tabindex="0">'+body+'</span>';
   }
   const shortTime=e=>{
@@ -268,7 +268,7 @@ function drawWeek(){
   $('weekDayView').innerHTML='<div class="agenda-days">'+days.map(d=>'<button type="button" data-agenda-day="'+d+'" aria-pressed="'+(agendaDay===d)+'">'+dayName(d,{weekday:'short'})+'<small>'+d.slice(8)+'.</small></button>').join('')+'</div><h3>'+esc(dayName(agendaDay,{weekday:'long',day:'numeric',month:'long'}))+'</h3>'+(agenda || '<p>Keine Einträge für diesen Tag.</p>');
 
   const other=display.filter(e=>!e.assets.length);
-  $('weekOther').innerHTML=other.length?'<details><summary>Ohne Fahrzeugzuordnung ('+other.length+')</summary><ul>'+other.map(e=>'<li>'+esc(e.title+' · '+weekRange(e))+'</li>').join('')+'</ul></details>':'';
+  $('weekOther').innerHTML=other.length?'<details><summary>Ohne Fahrzeugzuordnung ('+other.length+')</summary><ul>'+other.map(e=>'<li'+(e.color?' style="border-inline-start:4px solid '+esc(e.color)+';padding-inline-start:.5rem"':'')+'>'+esc(e.kind+' · '+e.title+' · '+weekRange(e))+'</li>').join('')+'</ul></details>':'';
   const relevant=pending.filter(r=>{const p=r.proposal || r;return p.start<end && p.end>start});
   $('weekRequests').innerHTML=requestGroups(relevant).map(rows=>{
     const positions=rows.map(r=>'<div class="week-position"><span>'+esc((r.requestedType || r.vehicle)+' · '+intervalLabel(r.proposal || r))+'</span>'+weekLink(r)+'</div>').join('');
@@ -283,7 +283,7 @@ async function loadWeek(){
     const result=await call('/api/calendar?week='+encodeURIComponent(day));
     if(generation!==weekGeneration)return;
     weekData={...result,day};drawWeek();
-    $('weekNotice').textContent=result.googleError?'Google-Kalender nicht vollständig geladen: '+result.googleError:'';
+    $('weekNotice').textContent=[result.googleError,...(result.sourceWarnings || []).map(w=>w.source+' · '+w.message)].filter(Boolean).join(' ');
   }catch(e){if(generation===weekGeneration)$('weekNotice').textContent='Kalendereinträge konnten nicht aktualisiert werden: '+e.message}
 }
 function switchWeek(day){if(!day)return;weekOf=mondayOf(day);loadWeek()}

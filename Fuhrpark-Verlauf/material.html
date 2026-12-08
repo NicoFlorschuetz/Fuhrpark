@@ -6,7 +6,7 @@ body{background:#f4f6f8}
 main,.mast-inner{width:min(100%,74rem);margin:auto;padding-inline:clamp(1rem,4vw,3rem)}
 .mast{background:white;border-bottom:1px solid var(--line)}
 .mast-inner,.heading,.drawer-head,.section-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem}
-.mast-inner{min-height:4rem}.mast a{font-weight:650}.heading{margin:2rem 0 1.4rem}
+.mast-inner{min-height:4rem;flex-wrap:wrap;padding-block:.5rem}.mast a{font-weight:650}.heading{margin:2rem 0 1.4rem}
 h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,4vw,3rem)}h2{font-size:1.35rem}
 section{margin-bottom:1.7rem}.section-heading{margin-bottom:.75rem}
 .count{font-size:.875rem;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -34,7 +34,7 @@ summary{cursor:pointer;font-weight:650}.block{display:flex;align-items:center;ga
 .resolve-action{background:#e5f1eb;color:#205539;border:1px solid #b4cfbf;padding:.4rem .65rem;font-size:.9rem}
 .report-group>.resolve-action{margin:0 1rem .65rem}.drawer-body>.resolve-action{justify-self:start}
 </style></head>
-<body><header class="mast"><div class="mast-inner"><span class="site-name">Fuhrpark Würzburg</span><a href="/maengelmeldung">Mangel melden</a></div></header>
+<body><header class="mast"><div class="mast-inner"><span class="site-name">Fuhrpark Würzburg</span><div class="account-actions"><a href="/maengelmeldung">Mangel melden</a><a class="sign-out" href="/signout-with-chatgpt?return_to=%2F" target="_top">Abmelden</a></div></div></header>
 <main><div class="heading"><h1>Materialverwaltung</h1><button class="secondary" id="refresh">Aktualisieren</button></div>
 <p role="status" id="message">Meldungen werden geladen …</p>
 <section id="lockSection" hidden><div class="section-heading"><h2>Fahrzeuge mit Materialsperre</h2><span class="count" id="lockCount"></span></div><div class="lock-grid" id="locks"></div></section>

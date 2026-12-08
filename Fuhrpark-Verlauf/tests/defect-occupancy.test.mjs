@@ -51,7 +51,7 @@ test('An open defect warns about overlapping reservations, holds and busy calend
   connected=false;
   ctx.extra=await (await call('/api/defect-occupancy')).json();
   vm.runInContext('renderDefectWarning(active,extra,now)',ctx);
-  assert.equal(field('defectWarningError').hidden,false);
+  assert.equal(field('defectWarningError').hidden,true);
   assert.match(field('defectWarningRows').innerHTML,/Sanitätsdienst/);
   vm.runInContext('renderDefectWarning([],{entries:[]},now)',ctx);
   assert.equal(field('defectWarning').hidden,true);

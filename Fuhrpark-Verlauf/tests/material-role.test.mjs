@@ -1,34 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
-import {mkdtempSync,rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {testDatabase} from './sqlite-db.mjs';
 import worker from '../dist/server/index.js';
 
 // Exercise the deployed Worker routes against the same SQLite migrations used by D1.
 test('Material reporting, role isolation and independent vehicle locks',async t=>{
-  const dir=mkdtempSync(join(tmpdir(),'fuhrpark-material-'));
-  t.after(()=>rmSync(dir,{recursive:true,force:true}));
-  const database=join(dir,'test.sqlite');
-  const python=(code,input='')=>execFileSync('python3',['-c',code,database],{input,encoding:'utf8'});
-  python(`import sqlite3,sys,pathlib
-db=sqlite3.connect(sys.argv[1])
-for file in sorted(pathlib.Path("drizzle").glob("*.sql")):
-    db.executescript(file.read_text())
-db.commit()`);
-  function query(sql,args=[]) {
-    return JSON.parse(python(`import json,sqlite3,sys
-sql,args=json.load(sys.stdin)
-db=sqlite3.connect(sys.argv[1])
-db.row_factory=sqlite3.Row
-cursor=db.execute(sql,args)
-rows=[dict(row) for row in cursor.fetchall()]
-db.commit()
-print(json.dumps({"results":rows,"meta":{"changes":cursor.rowcount}}))`,JSON.stringify([sql,args])));
-  }
-  const DB={prepare(sql){return {args:[],bind(...args){this.args=args;return this},
-    first(){return query(sql,this.args).results[0] ?? null},all(){return query(sql,this.args)},run(){return query(sql,this.args)}}}};
+  const DB=testDatabase(t);
+  const query=(sql,args)=>DB.prepare(sql).bind(...args).run();
   const origin='https://test.invalid',admin='fleet@test.invalid',manager='material@test.invalid';
   function call(path,email,body) {
     const headers=email?{'oai-authenticated-user-id':email,'oai-authenticated-user-email':email}:{};

@@ -1,0 +1,49 @@
+Benachrichtigungen: Aktivierung und Prüfung
+
+In der iOS-App: Mehr > Benachrichtigungen.
+Mitteilungen erlauben, Kategorien einschalten, Vorlauf/Uhrzeit/Ton wählen.
+TÜV-Erinnerungen werden nach dem Laden der Fahrzeugdaten lokal geplant.
+Ein geänderter Termin im Web aktualisiert die lokale Planung erst beim nächsten
+Datenabgleich auf diesem iPhone. Vergangene Zeitpunkte werden ausgelassen.
+Es werden die frühesten bis zu 60 Mitteilungen berücksichtigt; beim nächsten
+Abgleich werden weitere ergänzt. Abmelden entfernt lokale Mitteilungen.
+
+Neue Anfragen: APNs-Secrets und Backend-Version 67 am 05.12.2026 veröffentlicht.
+Deployment: appgdep_6b13f9401a3481918f1823a2e5f14fc7 (succeeded, env revision 2).
+Live-Empfang auf einem registrierten iPhone noch zu prüfen.
+Regelmäßiger Retry-Aufruf ist noch nicht eingerichtet; Erstversand erfolgt bei neuen Anfragen.
+1. Im Apple Developer Account Push Notifications für die App-ID
+   de.nicofl.fuhrpark.verwaltung aktivieren und Signierungsprofile aktualisieren.
+2. Einen passenden APNs-Schlüssel erstellen. Die .p8-Datei bleibt geheim und
+   gehört ausschließlich in die Secret-Verwaltung des Backends.
+3. Folgende Backend-Secrets/-Variablen konfigurieren:
+   APNS_PRIVATE_KEY: vollständiger Inhalt der .p8-Datei mit echten Zeilenumbrüchen
+   APNS_KEY_ID: Apple Key-ID
+   APNS_TEAM_ID: Apple Team-ID
+   APNS_TOPIC: de.nicofl.fuhrpark.verwaltung
+4. Im Webprojekt Fuhrpark-Verlauf die Migration 0021_ios_push.sql anwenden.
+   Den mit build.mjs erzeugten Backend-Build veröffentlichen.
+5. Für Wiederholungsversuche einen regelmäßigen Aufruf des Worker-scheduled-
+   Handlers konfigurieren, z.B. alle 5 Minuten, sofern der Hostinganbieter
+   diesen unterstützt. Die genaue Hosting-Konfiguration ist noch zu ergänzen.
+   Erstversand erfolgt unmittelbar nach erfolgreicher neuer Anfrage;
+   bestehende Versandaufrufe arbeiten ebenfalls die Warteschlange ab.
+6. Auf einem echten Gerät erlauben und 'Neue Anfragen' aktivieren. Der Status
+   muss 'verbunden' anzeigen. Debug nutzt APNs Sandbox, Release Produktion.
+7. Eine Anfrage über das Web anlegen, App dabei geschlossen lassen; Empfang,
+   Ton, Öffnen der Anfrage und Abschalten auf dem Gerät überprüfen.
+   Anschließend mit TestFlight (Produktions-APNs) wiederholen.
+
+Rechte: Push für neue Anfragen nur für aktive Fuhrpark-Admin-Gerätesitzungen.
+Die bestehende Anmeldung läuft nach 30 Tagen ab; anschließend neu anmelden.
+Materialwart-Sitzungen erhalten keine Anfragen-Pushs. Bei der späteren Umstellung
+auf Supabase muss diese Zuordnung auf die neuen Benutzerrollen übertragen werden.
+Eine Sammelanfrage erzeugt einen Versandauftrag pro abonniertem Gerät.
+Erneute Zustellung nach einem Transportabbruch ist grundsätzlich möglich; APNs-
+Collapse-IDs reduzieren noch ausstehende doppelte Benachrichtigungen.
+Die lokale Testmitteilung prüft nicht die APNs-Verbindung. Für den Live-Test
+App öffnen, Neue Anfragen aktivieren und anschließend eine neue Webanfrage stellen.
+
+Validierung: iOS-Build; TÜV-Planer (Vorlauf, DST, verstrichene/fehlende Termine);
+Backendtests push.test.mjs, ios-session.test.mjs, material-role.test.mjs.
+Tests simulieren APNs, ersetzen keinen Live-Test auf einem registrierten iPhone.

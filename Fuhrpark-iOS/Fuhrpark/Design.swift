@@ -1,0 +1,768 @@
+import SwiftUI
+
+enum FleetTheme {
+    static let accent = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.40, green: 0.65, blue: 1, alpha: 1)
+            : UIColor(red: 0.12, green: 0.32, blue: 0.82, alpha: 1)
+    })
+    static let canvas = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.045, green: 0.06, blue: 0.085, alpha: 1)
+            : UIColor(red: 0.95, green: 0.96, blue: 0.98, alpha: 1)
+    })
+    static let surface = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.085, green: 0.105, blue: 0.14, alpha: 1)
+            : .white
+    })
+    static let navy = Color(red: 0.09, green: 0.15, blue: 0.21)
+    static let green = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.40, green: 0.85, blue: 0.67, alpha: 1)
+            : UIColor(red: 0.07, green: 0.42, blue: 0.30, alpha: 1)
+    })
+    static let amber = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 1, green: 0.76, blue: 0.36, alpha: 1)
+            : UIColor(red: 0.57, green: 0.33, blue: 0.02, alpha: 1)
+    })
+}
+
+private struct FleetScreenStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(FleetTheme.canvas)
+            .environment(\.defaultMinListRowHeight, 52)
+            .listSectionSpacing(22)
+    }
+}
+
+extension View {
+    func fleetScreen() -> some View { modifier(FleetScreenStyle()) }
+
+    func fleetStandaloneRow() -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
+struct FleetIcon: View {
+    let symbol: String
+    var color: Color = FleetTheme.accent
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(color)
+            .frame(width: 44, height: 44)
+            .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+            .accessibilityHidden(true)
+    }
+}
+
+struct StatusBadge: View {
+    let title: String
+    private var color: Color {
+        switch title {
+        case "Einsatzbereit", "Freigegeben", "Behoben", "Verbunden": FleetTheme.green
+        case "Mängelsperre", "Nicht einsatzklar · Material", "Abgelehnt": .red
+        case "Storniert", "Abgesagt": .secondary
+        default: FleetTheme.amber
+        }
+    }
+    private var symbol: String {
+        switch title {
+        case "Einsatzbereit", "Freigegeben", "Behoben", "Verbunden": "checkmark.circle.fill"
+        case "Mängelsperre", "Nicht einsatzklar · Material", "Abgelehnt": "exclamationmark.octagon.fill"
+        case "Storniert", "Abgesagt": "minus.circle.fill"
+        default: "clock.fill"
+        }
+    }
+    var body: some View {
+        Label(title, systemImage: symbol)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct PageIntro: View {
+    let eyebrow: String
+    let title: String
+    let detail: String
+    let symbol: String
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(eyebrow).font(.caption.weight(.bold)).tracking(1.4)
+                    .foregroundStyle(FleetTheme.accent)
+                Text(title).font(.title2.bold())
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            FleetIcon(symbol: symbol)
+        }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct MenuRow: View {
+    let title: String
+    let detail: String
+    let symbol: String
+    var color: Color = FleetTheme.accent
+    var body: some View {
+        HStack(spacing: 14) {
+            FleetIcon(symbol: symbol, color: color)
+            RowTitle(title: title, detail: detail)
+        }
+        .padding(.vertical, 5)
+    }
+}
+
+struct BookingShortcut: View {
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "calendar.badge.plus")
+                .font(.title2)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Fahrzeug buchen").font(.headline)
+                Text("Zeitraum wählen und Verfügbarkeit prüfen")
+                    .font(.caption)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.white)
+        .padding(18)
+        .background(FleetTheme.navy, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+struct FleetOverview: View {
+    let vehicles: [Record]
+    let data: Record
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("DEIN FUHRPARK")
+                        .font(.caption2.weight(.bold)).tracking(1.5)
+                        .foregroundStyle(.white.opacity(0.75))
+                    Text("Alles im Überblick.")
+                        .font(.title2.bold())
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "car.2.fill")
+                    .font(.title).foregroundStyle(.white.opacity(0.7))
+                    .accessibilityHidden(true)
+            }
+            let metricsLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            metricsLayout {
+                OverviewMetric(value: vehicles.count, label: "Fahrzeuge")
+                OverviewMetric(
+                    value: vehicles.filter { readiness($0, data) == "Einsatzbereit" }.count,
+                    label: "Einsatzbereit")
+                OverviewMetric(
+                    value: data.rows("requests").filter { $0.text("status") == "Offen" }.count,
+                    label: "Offene Anfragen")
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(22)
+        .background(
+            LinearGradient(colors: [FleetTheme.navy, Color(red: 0.16, green: 0.25, blue: 0.32)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 24))
+    }
+}
+
+private struct OverviewMetric: View {
+    let value: Int
+    let label: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(value, format: .number).font(.title.bold()).monospacedDigit()
+            Text(label).font(.caption).foregroundStyle(.white.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct VehicleSummary: View {
+    let car: Record
+    let data: Record
+    var showSchedule = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            HStack(spacing: 13) {
+                FleetIcon(symbol: car.text("type") == "Anhänger" ? "truck.box" : "car.side.fill")
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(car.text("name")).font(.headline)
+                    Text([car.text("type"), car.text("licensePlate")].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            StatusBadge(title: readiness(car, data))
+            if showSchedule {
+                if let next = bookings(car, data).first(where: { $0.text("end") > timestamp(Date()) }) {
+                    Divider()
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Nächste Buchung · " + readable(next.text("start")))
+                                .font(.caption.weight(.medium))
+                            Text(next.text("purpose")).font(.subheadline)
+                        }
+                    } icon: {
+                        Image(systemName: "calendar").foregroundStyle(FleetTheme.accent)
+                    }
+                }
+                if let visit = data.rows("visits").first(where: {
+                    $0.text("vehicle_id") == car.id && ["Geplant", "In der Werkstatt"].contains($0.text("status"))
+                }) {
+                    Label(visit.text("shop") + " · " + readable(visit.text("start")),
+                          systemImage: "wrench.and.screwdriver")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 10)
+    }
+}
+
+struct SignInScreen: View {
+    @Environment(FleetStore.self) private var store
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 30) {
+                HStack(spacing: 10) {
+                    RoundedRectangle(cornerRadius: 3).fill(FleetTheme.accent).frame(width: 5, height: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("FUHRPARK").font(.headline).tracking(2)
+                        Text("Fahrzeuge. Planung. Überblick.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.top, 30)
+                VStack(alignment: .leading, spacing: 24) {
+                    Image(systemName: "car.2.fill")
+                        .font(.system(size: 64, weight: .medium))
+                        .foregroundStyle(.white)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Dein Fuhrpark.\nAlles im Blick.")
+                            .font(.largeTitle.bold())
+                        Text("Fahrzeuge, Buchungen und Instandhaltung für Würzburg.")
+                            .font(.body).foregroundStyle(.white.opacity(0.8))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(28)
+                .foregroundStyle(.white)
+                .background(FleetTheme.navy.gradient, in: RoundedRectangle(cornerRadius: 28))
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Willkommen in der Verwaltung").font(.title3.bold())
+                    Text("Melde dich mit deinem freigeschalteten ChatGPT-Konto an.")
+                        .foregroundStyle(.secondary)
+                    ActionButton(title: "Mit ChatGPT anmelden") { try await store.login() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .buttonBorderShape(.roundedRectangle(radius: 14))
+                }
+                Label("Fuhrpark Würzburg", systemImage: "location")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .padding(24)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+        }
+        .background(FleetTheme.canvas)
+    }
+}
+
+#Preview("Fahrzeugkarte") {
+    NavigationStack {
+        List {
+            FleetOverview(vehicles: [Record(["id": "preview", "name": "AK Wü 41/71/70"])], data: Record())
+                .fleetStandaloneRow()
+            Section("Fahrzeuge") {
+                VehicleSummary(
+                    car: Record(["id": "preview", "name": "AK Wü 41/71/70", "type": "RTW", "licensePlate": "WÜ · JU 1170"]),
+                    data: Record(), showSchedule: true)
+            }
+            NavigationLink {} label: { BookingShortcut() }.fleetStandaloneRow()
+        }
+        .fleetScreen()
+        .navigationTitle("Fahrzeugtafel")
+    }
+    .tint(FleetTheme.accent)
+}
+
+struct FleetTextField: View {
+    let title: LocalizedStringKey
+    @Binding var text: String
+    var multiline = false
+    var placeholder: LocalizedStringKey = "Hier eingeben"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            TextField(placeholder, text: $text, axis: multiline ? .vertical : .horizontal)
+                .labelsHidden()
+                .accessibilityLabel(Text(title))
+                .lineLimit(multiline ? 2...6 : 1...1)
+                .padding(12)
+                .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(Color.primary.opacity(0.16), lineWidth: 1)
+                }
+        }
+        .padding(.vertical, 5)
+    }
+}
+
+struct EmptyRow: View {
+    let title: LocalizedStringKey
+    let symbol: String
+
+    var body: some View {
+        Label(title, systemImage: symbol)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 12)
+    }
+}
+
+struct LoadingScreen: View {
+    @Environment(FleetStore.self) private var store
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                FleetIcon(symbol: store.notice == nil ? "car.2.fill" : "wifi.exclamationmark")
+                VStack(spacing: 10) {
+                    Text(store.notice == nil ? "Dein Fuhrpark wird geladen" : "Laden nicht möglich")
+                        .font(.title2.bold())
+                    Text(store.notice ?? "Fahrzeuge, Termine und Anfragen werden abgerufen.")
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                if store.notice == nil {
+                    ProgressView().controlSize(.large)
+                } else {
+                    ActionButton(title: "Erneut laden") { try await store.refresh() }
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                }
+            }
+            .padding(28)
+            .frame(maxWidth: 480)
+            .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 24))
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+        .contentMargins(.top, 60)
+        .background(FleetTheme.canvas)
+    }
+}
+
+#Preview("Große Schrift") {
+    NavigationStack {
+        List {
+            FleetOverview(vehicles: [], data: Record()).fleetStandaloneRow()
+            Section("Fahrzeug") {
+                VehicleSummary(car: Record(["id": "preview", "name": "Fahrzeug 01", "type": "RTW",
+                                            "materialBlocked": true]), data: Record())
+            }
+        }
+        .fleetScreen()
+        .navigationTitle("Fahrzeugtafel")
+    }
+    .environment(\.dynamicTypeSize, .accessibility3)
+    .tint(FleetTheme.accent)
+}
+
+struct ContentCard<Content: View>: View {
+    var title: String = ""
+    var symbol: String = ""
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if !title.isEmpty {
+                Label(title, systemImage: symbol)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+        }
+    }
+}
+
+struct WorkshopSummary: View {
+    let vehicle: String
+    let shop: String
+    let status: String
+    let start: Date
+    let openEnd: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top) {
+                Image(systemName: "wrench.and.screwdriver.fill")
+                    .font(.title2).accessibilityHidden(true)
+                Spacer()
+                Text(status.isEmpty ? "Neuer Termin" : status)
+                    .font(.caption.bold()).padding(8)
+                    .background(.white.opacity(0.12), in: Capsule())
+            }
+            Text(vehicle.isEmpty ? "Werkstatt planen" : vehicle).font(.title2.bold())
+            if !shop.isEmpty { Text(shop).font(.subheadline) }
+            Divider().overlay(.white.opacity(0.2))
+            Label(start.formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
+                .font(.headline)
+            if openEnd {
+                Label("Rückgabe noch offen", systemImage: "clock")
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.8))
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(.white)
+        .background(FleetTheme.navy.gradient, in: RoundedRectangle(cornerRadius: 24))
+    }
+}
+
+private struct WorkshopDesignPreview: View {
+    @State private var store = FleetStore()
+    var body: some View {
+        NavigationStack {
+            VisitEditor(record: Record([
+                "id": "preview-visit", "vehicle_id": "preview-car",
+                "callsign": "Fahrzeug 01", "shop": "Mercedes Nutzfahrzeuge",
+                "kind": "Inspektion", "status": "In der Werkstatt",
+                "start": "2026-12-02", "all_day": true,
+                "dropped": "2026-12-01T10:40"
+            ]))
+        }
+        .environment(store)
+        .tint(FleetTheme.accent)
+        .onAppear {
+            store.data = Record([
+                "vehicles": [["id": "preview-car", "name": "Fahrzeug 01"]],
+                "directory": [["name": "Mercedes Nutzfahrzeuge", "kind": "Inspektion"]]
+            ])
+        }
+    }
+}
+
+#Preview("Werkstatt neu") {
+    WorkshopDesignPreview().preferredColorScheme(.dark)
+}
+
+struct SelectionChoice: Identifiable {
+    let id: String
+    let title: String
+}
+
+struct FleetSelection: View {
+    let title: String
+    @Binding var selection: String
+    let choices: [SelectionChoice]
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Menu {
+                Picker(title, selection: $selection) {
+                    ForEach(choices) { choice in
+                        Text(choice.title).tag(choice.id)
+                    }
+                }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(choices.first(where: { $0.id == selection })?.title ?? selection)
+                        .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down").font(.caption.bold())
+                        .foregroundStyle(FleetTheme.accent)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+        }
+    }
+}
+
+struct FleetDisclosureStyle: DisclosureGroupStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Button {
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) {
+                    configuration.isExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    configuration.label.foregroundStyle(.primary)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down")
+                        .rotationEffect(.degrees(configuration.isExpanded ? 180 : 0))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(FleetTheme.accent)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(configuration.isExpanded ? "Ausgeklappt" : "Eingeklappt")
+            if configuration.isExpanded {
+                VStack(alignment: .leading, spacing: 16) {
+                    configuration.content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
+struct CalendarEventRow: View {
+    let record: Record
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(FleetTheme.accent).frame(width: 4)
+            VStack(alignment: .leading, spacing: 7) {
+                Text(record.text("title")).font(.headline).foregroundStyle(.primary)
+                Text(displayDate(record.text("start")) + " – " + displayDate(record.text("end")))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                if !record.text("location").isEmpty {
+                    Label(record.text("location"), systemImage: "mappin")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 6)
+    }
+
+    private func displayDate(_ value: String) -> String {
+        let iso = ISO8601DateFormatter()
+        let date = iso.date(from: value) ?? {
+            iso.formatOptions.insert(.withFractionalSeconds)
+            return iso.date(from: value)
+        }() ?? parseDate(value)
+        guard let date else { return value }
+        return dateFormat(value.count == 10 ? "dd.MM.yyyy" : "dd.MM., HH:mm").string(from: date)
+    }
+}
+
+private struct EditingDesignPreview: View {
+    @State private var status = "Bekannt"
+    @State private var assessment = "Ja"
+    @State private var title = ""
+    @State private var note = ""
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    ContentCard(title: "Bearbeitung", symbol: "slider.horizontal.3") {
+                        StringPicker(title: "Status", value: $status, options: ["Neu", "Bekannt", "Behoben"])
+                        StringPicker(title: "Einsatzfähigkeit", value: $assessment, options: ["Ja", "Bedingt", "Nein"])
+                        FleetTextField(title: "Öffentliche Kurzbezeichnung", text: $title)
+                        FleetTextField(title: "Bearbeitungsvermerk", text: $note, multiline: true)
+                    }
+                    ContentCard(title: "Kalender", symbol: "calendar") {
+                        CalendarEventRow(record: Record(["title": "Fahrzeug 01 · Übung",
+                          "start": "2026-11-30T18:00:00+01:00", "end": "2026-11-30T22:00:00+01:00"]))
+                    }
+                    ContentCard {
+                        DisclosureGroup {
+                            Text("Fahrzeug 01 · 29.12., 18:30")
+                            Divider()
+                            Text("Fahrzeug 02 · 29.12., 17:45")
+                        } label: { RowTitle(title: "Sanitätswachdienst", detail: "Sammelanfrage · 2 Termine") }
+
+                    }.disclosureGroupStyle(FleetDisclosureStyle())
+                }.padding(20)
+            }
+            .background(FleetTheme.canvas)
+            .navigationTitle("Bearbeiten").navigationBarTitleDisplayMode(.inline)
+        }.tint(FleetTheme.accent).preferredColorScheme(.dark)
+    }
+}
+#Preview("Eingaben und Kalender") {
+    EditingDesignPreview()
+}
+
+
+struct SectionHeading: View {
+    let title: String
+    var detail = ""
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.title3.bold()).foregroundStyle(.primary)
+            Spacer()
+            if !detail.isEmpty {
+                Text(detail).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            }
+        }.padding(.top, 8)
+    }
+}
+
+struct FilterChips: View {
+    let options: [String]
+    @Binding var selection: String
+    var allTitle = "Alle"
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(options, id: \.self) { option in
+                    Button { selection = option } label: {
+                        Text(option.isEmpty ? allTitle : option)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 15).padding(.vertical, 11)
+                            .foregroundStyle(selection == option ? Color.white : Color.primary)
+                            .background(selection == option ? FleetTheme.navy : FleetTheme.surface,
+                                        in: Capsule())
+                            .overlay { Capsule().strokeBorder(FleetTheme.accent.opacity(selection == option ? 0.7 : 0.12)) }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selection == option ? [.isSelected] : [])
+                }
+            }
+        }.scrollIndicators(.hidden)
+    }
+}
+
+struct NavigationTile: View {
+    let title: String
+    let detail: String
+    let symbol: String
+    var color = FleetTheme.accent
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                FleetIcon(symbol: symbol, color: color)
+                Spacer()
+                Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.headline).foregroundStyle(.primary)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 20))
+        .contentShape(RoundedRectangle(cornerRadius: 20))
+    }
+}
+
+struct FleetActionStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+    var prominent = false
+    var compact = false
+    func makeBody(configuration: Configuration) -> some View {
+        let color = configuration.role == .destructive ? Color.red : FleetTheme.accent
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: compact ? nil : .infinity, minHeight: 24)
+            .padding(.horizontal, compact ? 10 : 16).padding(.vertical, 12)
+            .foregroundStyle(prominent ? Color.white : color)
+            .background(prominent ? FleetTheme.navy : color.opacity(0.10),
+                        in: RoundedRectangle(cornerRadius: 13))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: configuration.isPressed)
+    }
+}
+
+struct DateEmblem: View {
+    let value: String
+    var body: some View {
+        let date = parseDate(value)
+        VStack(spacing: 3) {
+            Text(date.map { dateFormat("dd").string(from: $0) } ?? "–")
+                .font(.title2.bold()).monospacedDigit()
+            Text(date.map { dateFormat("MMM").string(from: $0) } ?? "Termin")
+                .font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(FleetTheme.accent)
+        .frame(width: 56, height: 66)
+        .background(FleetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityHidden(true)
+    }
+}
+
+struct ConnectionSummary: View {
+    let title: String
+    let detail: String
+    let connected: Bool
+    let symbol: String
+    var body: some View {
+        ContentCard {
+            HStack(spacing: 16) {
+                FleetIcon(symbol: symbol, color: connected ? FleetTheme.green : FleetTheme.amber)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title).font(.title3.bold())
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            StatusBadge(title: connected ? "Verbunden" : "Ausstehend")
+        }
+    }
+}
+
+// Animate collection identity changes, not typing or every background refresh.
+private struct FleetListMotion: ViewModifier {
+    let ids: [String]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? nil : .smooth(duration: 0.3), value: ids)
+    }
+}
+
+extension View {
+    func fleetListMotion(_ ids: [String]) -> some View {
+        modifier(FleetListMotion(ids: ids))
+    }
+}
+
+#Preview("Startbildschirm") {
+    LaunchScreen()
+}
