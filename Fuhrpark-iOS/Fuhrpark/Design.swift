@@ -276,10 +276,7 @@ struct SignInScreen: View {
                     Text("Willkommen in der Verwaltung").font(.title3.bold())
                     Text("Melde dich mit deinem freigeschalteten ChatGPT-Konto an.")
                         .foregroundStyle(.secondary)
-                    ActionButton(title: "Mit ChatGPT anmelden") { try await store.login() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .buttonBorderShape(.roundedRectangle(radius: 14))
+                    ActionButton(title: "Mit ChatGPT anmelden", prominent: true) { try await store.login() }
                 }
                 Label("Fuhrpark Würzburg", systemImage: "location")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -364,8 +361,7 @@ struct LoadingScreen: View {
                 if store.notice == nil {
                     ProgressView().controlSize(.large)
                 } else {
-                    ActionButton(title: "Erneut laden") { try await store.refresh() }
-                        .buttonStyle(.borderedProminent).controlSize(.large)
+                    ActionButton(title: "Erneut laden", prominent: true) { try await store.refresh() }
                 }
             }
             .padding(28)
@@ -413,7 +409,7 @@ struct ContentCard<Content: View>: View {
         .padding(18)
         .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 20))
         .overlay {
-            RoundedRectangle(cornerRadius: 22)
+            RoundedRectangle(cornerRadius: 20)
                 .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
         }
     }
@@ -716,7 +712,7 @@ struct DateEmblem: View {
         VStack(spacing: 3) {
             Text(date.map { dateFormat("dd").string(from: $0) } ?? "–")
                 .font(.title2.bold()).monospacedDigit()
-            Text(date.map { dateFormat("MMM").string(from: $0) } ?? "Termin")
+            Text(date.map { CalendarDates.display($0, format: "MMM") } ?? "Termin")
                 .font(.caption.weight(.semibold))
         }
         .foregroundStyle(FleetTheme.accent)

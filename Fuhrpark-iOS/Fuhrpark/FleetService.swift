@@ -100,7 +100,7 @@ final class Identity: NSObject, ASWebAuthenticationPresentationContextProviding 
 }
 @MainActor @Observable
 final class FleetStore {
-  static let origin = "https://fuhrpark-wuerzburg.nifl01.chatgpt.site"
+  nonisolated static let origin = "https://fuhrpark-wuerzburg.nifl01.chatgpt.site"
   private let network = URLSession(
     configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
   private let identity = Identity()
@@ -211,12 +211,18 @@ final class FleetStore {
     }
     if generation == revision && signedIn {
       data = fresh
+      notice = nil
       #if targetEnvironment(simulator)
       if fixture == nil { await FleetNotifications.shared.synchronize(self) }
       #else
       await FleetNotifications.shared.synchronize(self)
       #endif
     }
+  }
+  /// Shows a load failure, but ignores cancellations from session changes or closed screens.
+  func report(_ error: Error) {
+    if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
+    notice = error.localizedDescription
   }
   func login() async throws {
     #if targetEnvironment(simulator)

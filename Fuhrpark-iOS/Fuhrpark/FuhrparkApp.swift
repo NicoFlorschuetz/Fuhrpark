@@ -154,10 +154,7 @@ struct Root: View {
     .tint(FleetTheme.accent)
   }
   private func load() async {
-    do {
-      try await store.refresh()
-      store.notice = nil
-    } catch { store.notice = error.localizedDescription }
+    do { try await store.refresh() } catch { store.report(error) }
   }
 }
 
@@ -300,7 +297,7 @@ struct Vehicles: View {
             }
         }
         .refreshable {
-            do { try await store.refresh() } catch { store.notice = error.localizedDescription }
+            do { try await store.refresh() } catch { store.report(error) }
         }
         .safeAreaInset(edge: .bottom) {
             if let notice = store.notice {
@@ -352,7 +349,7 @@ struct VehicleDetail: View {
         ContentCard {
           VehicleSummary(car: car, data: store.data)
         }
-        ContentCard(title: "Fahrzeugakte", symbol: "square.grid.2x2") {
+        ContentCard(title: "Fahrzeugakte", symbol: "doc.text") {
           LabeledContent("Status", value: readiness(car, store.data))
           LabeledContent("Kennzeichen", value: car.text("licensePlate", "–"))
           LabeledContent("TÜV", value: readable(car.text("inspectionDate", "–")))
@@ -361,7 +358,7 @@ struct VehicleDetail: View {
           NavigationLink("Mangel erfassen") { ReportCenter(initialVehicle: car.id) }
           NavigationLink("Fahrzeugübergabe") { VehicleHandover(vehicleID: car.id) }
         }
-        ContentCard(title: "Mängelverlauf", symbol: "square.grid.2x2") {
+        ContentCard(title: "Mängelverlauf", symbol: "exclamationmark.bubble") {
           if !store.data.rows("defects").contains(where: { $0.text("vehicleId") == carID }) {
             EmptyRow(title: "Keine Mängel hinterlegt", symbol: "checkmark.shield")
           }
@@ -369,7 +366,7 @@ struct VehicleDetail: View {
             DefectLink(record: $0)
           }
         }
-        ContentCard(title: "Werkstatt", symbol: "square.grid.2x2") {
+        ContentCard(title: "Werkstatt", symbol: "wrench.and.screwdriver") {
           if !store.data.rows("visits").contains(where: { $0.text("vehicle_id") == carID }) {
             EmptyRow(title: "Keine Werkstatttermine", symbol: "wrench.and.screwdriver")
           }
@@ -377,7 +374,7 @@ struct VehicleDetail: View {
             VisitLink(record: $0)
           }
         }
-        ContentCard(title: "Buchungen", symbol: "square.grid.2x2") {
+        ContentCard(title: "Buchungen", symbol: "calendar") {
           if bookings(car, store.data).isEmpty {
             EmptyRow(title: "Keine Buchungen hinterlegt", symbol: "calendar")
           }
@@ -414,22 +411,22 @@ struct VehicleEditor: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
-      ContentCard(title: "Fahrzeug", symbol: "square.grid.2x2") {
+      ContentCard(title: "Fahrzeug", symbol: "car.side") {
         FleetTextField(title: "Funkrufname", text: $name)
         FleetTextField(title: "Kennzeichen", text: $plate)
         StringPicker(title: "Fahrzeugtyp", value: $type, options: fleetTypes)
       }
-      ContentCard(title: "Betriebsstatus", symbol: "square.grid.2x2") {
+      ContentCard(title: "Betriebsstatus", symbol: "lock") {
         Toggle("Werkstattsperre", isOn: $workshop)
       }
-      ContentCard(title: "Hauptuntersuchung", symbol: "square.grid.2x2") {
+      ContentCard(title: "Hauptuntersuchung", symbol: "checkmark.shield") {
         Toggle("TÜV hinterlegen", isOn: $hasInspection)
         if hasInspection {
           DatePicker("Nächster TÜV", selection: $inspection, displayedComponents: .date)
         }
       }
       if type == "Anhänger" {
-        ContentCard(title: "Zugfahrzeuge", symbol: "square.grid.2x2") {
+        ContentCard(title: "Zugfahrzeuge", symbol: "link") {
           ForEach(
             store.data.rows("vehicles").filter { $0.text("type") != "Anhänger" && $0.id != car.id }
           ) { v in Toggle(v.text("name"), isOn: membership($tow, v.id)) }

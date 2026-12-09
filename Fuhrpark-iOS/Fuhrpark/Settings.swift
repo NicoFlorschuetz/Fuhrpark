@@ -35,7 +35,7 @@ struct SettingsPage: View {
             message = "Warteschlange geprüft."
           }
         }
-        ContentCard(title: "Benachrichtigungen", symbol: "square.grid.2x2") {
+        ContentCard(title: "Benachrichtigungen", symbol: "bell") {
           FleetTextField(title: "Empfänger Verwaltung", text: string("adminRecipient"))
             .textInputAutocapitalization(.never).keyboardType(.emailAddress)
           FleetTextField(title: "Antwortadresse", text: string("replyTo")).textInputAutocapitalization(.never)
@@ -67,7 +67,7 @@ struct SettingsPage: View {
         NavigationLink { CalendarSettingsPage() } label: {
           ContentCard { MenuRow(title: "Kalender", detail: "Anzeige, Zielkalender, Quellen und Abos", symbol: "calendar") }
         }
-        ContentCard(title: "Google Kalender", symbol: "square.grid.2x2") {
+        ContentCard(title: "Google Kalender", symbol: "calendar") {
           LabeledContent("Kalender", value: store.data.text("calendar"))
           LabeledContent(
             "Verbindung", value: store.data.flag("connected") ? "Verbunden" : "Ausstehend")
@@ -92,7 +92,7 @@ struct SettingsPage: View {
           }
         }
         if let id = store.data.object("migration").fields["id"] as? String {
-          ContentCard(title: "Google-Client wechseln", symbol: "square.grid.2x2") {
+          ContentCard(title: "Google-Client wechseln", symbol: "arrow.left.arrow.right") {
             ActionButton(title: "Neuen Kalenderzugang freigeben") {
               try await store.connectGoogle("/api/migration/calendar", ["id": id])
             }

@@ -111,6 +111,7 @@ struct AreaSelection: View {
     let select: (AppArea) -> Void
 
     var body: some View {
+        NavigationStack {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -131,9 +132,12 @@ struct AreaSelection: View {
                     symbol: "car.2.fill", color: FleetTheme.accent, area: .fleet)
                 }
                 if store.signedIn {
-                    NavigationStack {
-                        NavigationLink("Einstellungen") { SettingsPage(mail: false, accountOnly: true) }
-                    }.frame(height: 60)
+                    NavigationLink { SettingsPage(mail: false, accountOnly: true) } label: {
+                        ContentCard {
+                            MenuRow(title: "Einstellungen", detail: "Konto und Abmeldung", symbol: "gearshape")
+                        }
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(24)
@@ -141,6 +145,8 @@ struct AreaSelection: View {
             .frame(maxWidth: .infinity)
         }
         .background(FleetTheme.canvas.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        }
     }
 
     private func areaButton(
@@ -166,4 +172,5 @@ struct AreaSelection: View {
 
 #Preview("Arbeitsbereich auswählen") {
     AreaSelection { _ in }
+        .environment(FleetStore())
 }

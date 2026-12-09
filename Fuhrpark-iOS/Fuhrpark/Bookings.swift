@@ -68,8 +68,8 @@ struct Requests: View {
       }
       }.padding(20)
         .fleetListMotion(rows.map(\.id))
-    }.disclosureGroupStyle(FleetDisclosureStyle()).background(FleetTheme.canvas).navigationTitle("Anfragen").searchable(text: $search).refreshable {
-      do { try await store.refresh() } catch { store.notice = error.localizedDescription }
+    }.disclosureGroupStyle(FleetDisclosureStyle()).background(FleetTheme.canvas).navigationTitle("Anfragen").searchable(text: $search, prompt: "Anlass, Name oder Fahrzeug").refreshable {
+      do { try await store.refresh() } catch { store.report(error) }
     }
   }
 }
@@ -131,6 +131,14 @@ struct PeriodFields: View {
     DatePicker(
       allDay ? "Bis einschließlich" : "Bis", selection: $end,
       displayedComponents: allDay ? [.date] : [.date, .hourAndMinute])
+      .onChange(of: start) { old, new in
+        // Move the end along with the start so the period never becomes negative.
+        if allDay {
+          if fleetCalendar.startOfDay(for: end) < fleetCalendar.startOfDay(for: new) { end = new }
+        } else if end <= new {
+          end = new.addingTimeInterval(max(end.timeIntervalSince(old), 3600))
+        }
+      }
   }
 }
 struct BookingEditor: View {
@@ -192,13 +200,13 @@ struct BookingEditor: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 20) {
       if !receipt.isEmpty {
-        ContentCard(title: "Buchung gespeichert", symbol: "pencil.line") {
+        ContentCard(title: "Buchung gespeichert", symbol: "checkmark.circle") {
           Text(receipt)
           Button("Schließen") { dismiss() }
         }
       } else {
         if !record.object("proposal").fields.isEmpty {
-          ContentCard(title: "Änderungswunsch", symbol: "square.grid.2x2") {
+          ContentCard(title: "Änderungswunsch", symbol: "arrow.triangle.2.circlepath") {
             Text("Die vorgeschlagenen Angaben sind im Entwurf übernommen.")
             ActionButton(title: "Änderung ablehnen", role: .destructive, confirm: true) {
               try await store.action(
@@ -223,7 +231,7 @@ struct BookingEditor: View {
               .secondary)
           }
         }
-        ContentCard(title: "Einsatz", symbol: "square.grid.2x2") {
+        ContentCard(title: "Einsatz", symbol: "person.text.rectangle") {
           FleetTextField(title: "Verantwortlich", text: $name)
           FleetTextField(title: "Anlass", text: $purpose)
           FleetTextField(title: "Einsatzort", text: $location)
@@ -236,7 +244,7 @@ struct BookingEditor: View {
           ActionButton(title: "Verbindlich buchen") { try await save("Freigegeben") }.disabled(
             !isFree || name.isEmpty || purpose.isEmpty)
         } else {
-          ContentCard(title: "Bearbeiten", symbol: "square.grid.2x2") {
+          ContentCard(title: "Bearbeiten", symbol: "pencil") {
             ActionButton(title: "Änderungen speichern") { try await save(record.text("status")) }
               .disabled(record.text("status") == "Freigegeben" && !isFree)
             if record.text("status") != "Freigegeben" {

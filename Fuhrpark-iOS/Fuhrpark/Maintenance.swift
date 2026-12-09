@@ -120,10 +120,10 @@ struct History: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
-      ContentCard(title: "Meldung", symbol: "slider.horizontal.3") {
-        Text(record.text("description"))
-        Text(record.text("contact"))
-        Text(record.text("assessment"))
+      ContentCard(title: "Meldung", symbol: "exclamationmark.bubble") {
+        Text(record.text("description")).font(.headline)
+        if !record.text("contact").isEmpty { LabeledContent("Kontakt", value: record.text("contact")) }
+        LabeledContent("Gemeldete Einsatzfähigkeit", value: record.text("assessment", "–"))
       }
       ForEach(Array(record.rows("history").reversed().enumerated()), id: \.offset) { _, entry in
         VStack(alignment: .leading, spacing: 4) {
@@ -199,7 +199,7 @@ struct DefectEditor: View {
         }
         if !photoError.isEmpty { Text(photoError) }
       }
-      ContentCard(title: "Bearbeitung", symbol: "square.grid.2x2") {
+      ContentCard(title: "Bearbeitung", symbol: "slider.horizontal.3") {
         StringPicker(
           title: "Status", value: $status,
           options: record.id.isEmpty
@@ -219,7 +219,8 @@ struct DefectEditor: View {
         ])
         ActionButton(title: status == "Behoben" ? "Als behoben speichern" : "Speichern", prominent: true) {
           try await save()
-        }
+        }.disabled(record.id.isEmpty
+          && (vehicle.isEmpty || description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
       }
       if !record.id.isEmpty {
         if let linked = store.data.rows("visits").first(where: {
@@ -233,7 +234,7 @@ struct DefectEditor: View {
             VisitEditor(record: Record(), vehicle: vehicle, defect: record.id)
           }
         }
-        ContentCard(title: "Belegung in den nächsten 14 Tagen", symbol: "square.grid.2x2") {
+        ContentCard(title: "Belegung in den nächsten 14 Tagen", symbol: "calendar") {
           let now = timestamp(Date())
           let until = timestamp(shift(Date(), 14))
           ForEach(
@@ -326,7 +327,7 @@ struct DirectoryPage: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
-      ContentCard(title: "Neuer Eintrag", symbol: "square.grid.2x2") {
+      ContentCard(title: "Neuer Eintrag", symbol: "plus.circle") {
         FleetTextField(title: "Werkstatt", text: $name)
         FleetTextField(title: "Terminart", text: $kind)
         ActionButton(title: "Eintrag speichern") {
@@ -335,7 +336,7 @@ struct DirectoryPage: View {
           kind = ""
         }.disabled(name.isEmpty || kind.isEmpty)
       }
-      ContentCard(title: "Verzeichnis", symbol: "square.grid.2x2") {
+      ContentCard(title: "Verzeichnis", symbol: "building.2") {
         ForEach(Array(store.data.rows("directory").enumerated()), id: \.offset) { _, entry in
           RowTitle(title: entry.text("name"), detail: entry.text("kind"))
         }
@@ -529,6 +530,14 @@ struct VisitEditor: View {
       .buttonStyle(.bordered)
     }.background(FleetTheme.canvas).navigationBarTitleDisplayMode(.inline).navigationTitle(record.id.isEmpty ? "Werkstatt planen" : "Werkstatttermin")
       .onChange(of: vehicle) { _, _ in defects = [] }
+      .onChange(of: start) { old, new in
+        // Keep the planned return after the drop-off when the start moves.
+        if allDay {
+          if fleetCalendar.startOfDay(for: end) < fleetCalendar.startOfDay(for: new) { end = new }
+        } else if end <= new {
+          end = new.addingTimeInterval(max(end.timeIntervalSince(old), 3600))
+        }
+      }
   }
   private var returnDefects: [Record] {
     store.data.rows("defects").filter { defects.contains($0.id) && openDefect($0) }
