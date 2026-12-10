@@ -165,6 +165,18 @@ struct BookingShortcut: View {
     }
 }
 
+/// Toolbar entry to the direct booking, like "Fahrzeug buchen" in the web administration header.
+struct BookVehicleToolbarItem: ToolbarContent {
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            NavigationLink { BookingEditor() } label: {
+                Label("Fahrzeug buchen", systemImage: "calendar.badge.plus")
+                    .labelStyle(.titleOnly)
+            }
+        }
+    }
+}
+
 struct FleetOverview: View {
     let vehicles: [Record]
     let data: Record

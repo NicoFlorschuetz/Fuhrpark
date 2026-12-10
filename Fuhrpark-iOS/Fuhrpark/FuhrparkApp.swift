@@ -285,9 +285,12 @@ struct Vehicles: View {
         .navigationTitle(board ? "Fuhrpark" : "Fahrzeuge")
         .searchable(text: $query, prompt: "Funkrufname oder Kennzeichen")
         .toolbar {
+            // The board already shows the large booking card, so only the list gets a toolbar action.
             if !board {
-                NavigationLink { VehicleEditor(car: Record()) } label: {
-                    Label("Fahrzeug anlegen", systemImage: "plus")
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { VehicleEditor(car: Record()) } label: {
+                        Label("Fahrzeug anlegen", systemImage: "plus")
+                    }
                 }
             }
         }

@@ -24,11 +24,6 @@ struct Requests: View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 18) {
       SectionHeading(title: "Buchungen", detail: "\(all.filter { $0.text("status") == "Offen" }.count) offen")
-      NavigationLink {
-        BookingEditor()
-      } label: {
-        BookingShortcut()
-      }.buttonStyle(.plain)
       FilterChips(options: ["", "Offen", "Freigegeben", "Abgelehnt", "Storniert"], selection: $status)
       if rows.isEmpty {
         ContentUnavailableView("Keine Anfragen", systemImage: "tray",
@@ -70,7 +65,7 @@ struct Requests: View {
       }
       }.padding(20)
         .fleetListMotion(rows.map(\.id))
-    }.disclosureGroupStyle(FleetDisclosureStyle()).background(FleetTheme.canvas).navigationTitle("Anfragen").searchable(text: $search, prompt: "Anlass, Name oder Fahrzeug").refreshable {
+    }.disclosureGroupStyle(FleetDisclosureStyle()).background(FleetTheme.canvas).navigationTitle("Anfragen").toolbar { BookVehicleToolbarItem() }.searchable(text: $search, prompt: "Anlass, Name oder Fahrzeug").refreshable {
       do { try await store.refresh() } catch { store.report(error) }
     }
     // Reload only when the set of open requests or one of their versions changes.

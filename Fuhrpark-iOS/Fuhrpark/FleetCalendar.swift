@@ -92,6 +92,7 @@ struct Agenda: View {
         }
         .background(FleetTheme.canvas)
         .navigationTitle(week ? "Wochenplan" : "Monatskalender")
+        .toolbar { if store.canManageCalendar { BookVehicleToolbarItem() } }
         .environment(\.calendar, fleetCalendar)
         .environment(\.timeZone, berlinZone)
         .task(id: viewKey) { await load() }
