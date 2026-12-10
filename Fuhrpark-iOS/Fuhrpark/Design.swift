@@ -17,6 +17,12 @@ enum FleetTheme {
             : .white
     })
     static let navy = Color(red: 0.09, green: 0.15, blue: 0.21)
+    /// Prominent buttons: navy in light mode, a blue that stands out from the dark canvas in dark mode.
+    static let action = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.16, green: 0.38, blue: 0.86, alpha: 1)
+            : UIColor(red: 0.09, green: 0.15, blue: 0.21, alpha: 1)
+    })
     static let green = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.40, green: 0.85, blue: 0.67, alpha: 1)
@@ -247,46 +253,85 @@ struct SignInScreen: View {
     @Environment(FleetStore.self) private var store
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 30) {
-                HStack(spacing: 10) {
-                    RoundedRectangle(cornerRadius: 3).fill(FleetTheme.accent).frame(width: 5, height: 32)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("FUHRPARK").font(.headline).tracking(2)
-                        Text("Fahrzeuge. Planung. Überblick.").font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 22) {
+                    HStack(spacing: 14) {
+                        Image(systemName: "car.2.fill")
+                        Image(systemName: "shippingbox.fill")
                     }
-                }
-                .padding(.top, 30)
-                VStack(alignment: .leading, spacing: 24) {
-                    Image(systemName: "car.2.fill")
-                        .font(.system(size: 64, weight: .medium))
-                        .foregroundStyle(.white)
-                        .accessibilityHidden(true)
+                    .font(.title.weight(.medium))
+                    .padding(18)
+                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 20))
+                    .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Dein Fuhrpark.\nAlles im Blick.")
+                        Text("FUHRPARK WÜRZBURG")
+                            .font(.caption.weight(.bold)).tracking(1.5)
+                            .foregroundStyle(.white.opacity(0.75))
+                        Text("Fuhrpark & Material")
                             .font(.largeTitle.bold())
-                        Text("Fahrzeuge, Buchungen und Instandhaltung für Würzburg.")
-                            .font(.body).foregroundStyle(.white.opacity(0.8))
+                        Text("Fahrzeuge, Buchungen, Mängel und Material an einem Ort.")
+                            .foregroundStyle(.white.opacity(0.8))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(28)
                 .foregroundStyle(.white)
-                .background(FleetTheme.navy.gradient, in: RoundedRectangle(cornerRadius: 28))
+                .background(
+                    LinearGradient(colors: [FleetTheme.navy, Color(red: 0.16, green: 0.25, blue: 0.32)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 28))
+                .padding(.top, 24)
+
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Willkommen in der Verwaltung").font(.title3.bold())
-                    Text("Melde dich mit deinem freigeschalteten ChatGPT-Konto an.")
-                        .foregroundStyle(.secondary)
-                    ActionButton(title: "Mit ChatGPT anmelden", prominent: true) { try await store.login() }
+                    SignInFeature(symbol: "calendar.badge.plus", title: "Buchen und planen",
+                                  detail: "Anfragen freigeben, Fahrzeuge buchen, Kalender im Blick.")
+                    SignInFeature(symbol: "wrench.and.screwdriver", title: "Mängel und Werkstatt",
+                                  detail: "Meldungen prüfen, Werkstatttermine vereinbaren.", color: FleetTheme.amber)
+                    SignInFeature(symbol: "shippingbox", title: "Material und Sperren",
+                                  detail: "Materialmeldungen bearbeiten, Einsatzbereitschaft sichern.", color: FleetTheme.green)
                 }
-                Label("Fuhrpark Würzburg", systemImage: "location")
-                    .font(.footnote).foregroundStyle(.secondary)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    if !store.logoutMessage.isEmpty {
+                        Label(store.logoutMessage, systemImage: "info.circle")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    ActionButton(title: "Mit ChatGPT anmelden", prominent: true) { try await store.login() }
+                    Text("Die Anmeldung öffnet ein sicheres Systemfenster. Danach siehst du die Bereiche, die für dein Konto freigeschaltet sind.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(24)
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
         }
-        .background(FleetTheme.canvas)
+        .background(FleetTheme.canvas.ignoresSafeArea())
     }
+}
+
+private struct SignInFeature: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    var color = FleetTheme.accent
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            FleetIcon(symbol: symbol, color: color)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+#Preview("Anmeldung") {
+    SignInScreen()
+        .environment(FleetStore())
 }
 
 #Preview("Fahrzeugkarte") {
@@ -697,7 +742,7 @@ struct FleetActionStyle: ButtonStyle {
             .frame(maxWidth: compact ? nil : .infinity, minHeight: 24)
             .padding(.horizontal, compact ? 10 : 16).padding(.vertical, 12)
             .foregroundStyle(prominent ? Color.white : color)
-            .background(prominent ? FleetTheme.navy : color.opacity(0.10),
+            .background(prominent ? FleetTheme.action : color.opacity(0.10),
                         in: RoundedRectangle(cornerRadius: 13))
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)

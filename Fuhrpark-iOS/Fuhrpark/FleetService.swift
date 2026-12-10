@@ -86,6 +86,9 @@ final class Identity: NSObject, ASWebAuthenticationPresentationContextProviding 
         callback, error in
         if let callback {
           continuation.resume(returning: callback)
+        } else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
+          // Closing the system sheet is a deliberate choice, not a failure.
+          continuation.resume(throwing: CancellationError())
         } else {
           continuation.resume(throwing: error ?? FleetError("Anmeldung abgebrochen."))
         }

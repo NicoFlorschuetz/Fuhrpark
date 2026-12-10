@@ -11,7 +11,11 @@ struct AppEntry: View {
         ZStack {
             FleetTheme.canvas.ignoresSafeArea()
             Group {
-                if store.signedIn && !store.rolesConfirmed {
+                if !store.signedIn {
+                    // Roles are only known after sign-in, so the area is chosen afterwards.
+                    SignInScreen()
+                        .transition(.opacity)
+                } else if !store.rolesConfirmed {
                     SessionGate()
                 } else {
                 switch area {
