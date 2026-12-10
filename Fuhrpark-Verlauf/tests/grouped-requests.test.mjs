@@ -28,11 +28,16 @@ test('A group expands into dates with independent vehicle checks and decisions',
   assert.match(oneDate,/1 Termin · 2 Fahrzeugpositionen/);
   assert.match(oneDate,/>Anfrage löschen/);
 
-  const calls=[];
-  ctx.lookup=async(path,{requestId,start,end})=>{
+  const calls=[],batches=[];
+  const options=({requestId,start,end})=>{
     calls.push({requestId,start,end});
     if (requestId==='d') return [{id:'gw',name:'GW 1',reason:'Werkstatt'}];
     return [{id:'rtw1',name:'RTW 1',reason:''},{id:'rtw2',name:'RTW 2',reason:start.includes('12-02')?'Kalendertermin':''}];
+  };
+  ctx.lookup=async(path,input)=>{
+    assert.equal(path,'/api/vehicle-suggestions/batch');
+    batches.push(input.items.length);
+    return {results:Object.fromEntries(input.items.map(item=>[item.requestId,{options:options(item)}]))};
   };
   vm.runInContext('data=rows;call=lookup;render()',ctx);
   const view=doc.getElementById('requests');
@@ -48,6 +53,8 @@ test('A group expands into dates with independent vehicle checks and decisions',
   assert.match(view.innerHTML,/data-suggestion="c">Vorschlag: RTW 1/);
   assert.match(view.innerHTML,/data-suggestion="d">Kein Fahrzeug dieses Typs frei/);
   assert.equal(calls.length,5);
+  // One request per group instead of one per vehicle position.
+  assert.deepEqual(batches.sort(),[1,4]);
   for(const r of ctx.rows) assert.ok(calls.some(c=>c.requestId===r.id && c.start===r.start && c.end===r.end));
   vm.runInContext('edit=id=>{chosen=id}',ctx);
   view.click({target:{closest:()=>({dataset:{id:'c'}})}});

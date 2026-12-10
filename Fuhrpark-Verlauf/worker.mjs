@@ -176,6 +176,20 @@ async function suggestions(db,input) {
   return availableOptions(db,input,row.proposal?.requestedType || row.requestedType,row.eventKey);
 }
 
+// Checks several open requests in one call. A failing request is reported per item, not for the whole batch.
+async function suggestionBatch(db,input) {
+  const items=Array.isArray(input.items)?input.items:[];
+  if (items.length>50) throw Error('Bitte höchstens 50 Anfragen auf einmal prüfen.');
+  const results={};
+  for (const item of items) {
+    const requestId=typeof item?.requestId==='string'?item.requestId:'';
+    if (!requestId || Object.hasOwn(results,requestId)) continue;
+    try { results[requestId]={options:await suggestions(db,{requestId,start:item.start,end:item.end})}; }
+    catch (error) { results[requestId]={error:error.message || 'Verfügbarkeit konnte nicht geprüft werden.'}; }
+  }
+  return {results};
+}
+
 async function availableOptions(db,input,type,eventKey) {
   if ((type && !vehicleTypes.includes(type)) || instant(input.end)<=instant(input.start)) throw Error('Bitte Fahrzeugtyp und Zeitraum prüfen.');
   const inventory=await fleet(db,true);
@@ -884,6 +898,7 @@ async function handleRequest(request,env,ctx) {
     if(['/api/calendar/sources','/api/calendar/links','/api/calendar/entries'].includes(path))return json(await calendarChange(db,path,input,url.origin));
     if(path==='/api/calendar/reconcile') {if(!input.cursor) await repairWorkshopCalendar(db);const result=await reconcileDeletedEvents(db,input.cursor);if (result.changed) await flush();return json(result)}
     if(path==='/api/vehicle-suggestions') return json(await suggestions(db,input));
+    if(path==='/api/vehicle-suggestions/batch') return json(await suggestionBatch(db,input));
     if(path==='/api/edit-hold') return json(await editHold(db,input));
     if(path==='/api/config') {
       const client=input.web;
@@ -942,4 +957,4 @@ export default {async fetch(request,env,ctx) {
 },async scheduled(event,env,ctx) {
   ctx.waitUntil(dispatchPush(env.DB,env));
 }};
-export {calendar,scope,eventsURL,berlin,encoder,random,headers,json,instant,booking,bookingDetails,setting,put,google,exchange,access,eventAPI,verifyCalendar,activateMigration,check,googleEventsForPeriod,googleEventsBetween,calendarText,escapePattern,calendarVehiclePattern,matchingGoogleEvent,checkGoogleCollision,assignedName,suggestions,availableOptions,sync,occupied,reservedVehicle,reservedTow,occupiedByVehicle,periodLabel,conflictLabel,conflictQuery,reconcileDeletedEvents,editHold,update,saveBookingRow,directBooking,digest,bookingWindow,checkWindow,grantFor,editableKeys,publicFields,editableStatus,propose,deleteRequest,deleteRequestGroup,submitRequest,requestStatus,iosAdminSections,iosAdminPage};
+export {calendar,scope,eventsURL,berlin,encoder,random,headers,json,instant,booking,bookingDetails,setting,put,google,exchange,access,eventAPI,verifyCalendar,activateMigration,check,googleEventsForPeriod,googleEventsBetween,calendarText,escapePattern,calendarVehiclePattern,matchingGoogleEvent,checkGoogleCollision,assignedName,suggestions,suggestionBatch,availableOptions,sync,occupied,reservedVehicle,reservedTow,occupiedByVehicle,periodLabel,conflictLabel,conflictQuery,reconcileDeletedEvents,editHold,update,saveBookingRow,directBooking,digest,bookingWindow,checkWindow,grantFor,editableKeys,publicFields,editableStatus,propose,deleteRequest,deleteRequestGroup,submitRequest,requestStatus,iosAdminSections,iosAdminPage};

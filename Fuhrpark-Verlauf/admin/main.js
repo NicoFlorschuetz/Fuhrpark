@@ -114,16 +114,25 @@ async function loadListSuggestions(rows,results) {
   async function nextGroup() {
     for (const group of queue) {
       const proposed=[];
-      for (const date of groupDates(group)) {
-        const {start,end}=date;
-        // Check concrete requests first so a flexible type request can use another vehicle.
-        const open=date.rows.filter(r=>r.status==='Offen' && (openType(r) || group.length>1))
-          .sort((a,b)=>Number(Boolean(openType(a)))-Number(Boolean(openType(b))) || (a.position||1)-(b.position||1));
+      // Check concrete requests first so a flexible type request can use another vehicle.
+      const dates=groupDates(group).map(date=>({...date,open:date.rows.filter(r=>r.status==='Offen' && (openType(r) || group.length>1))
+        .sort((a,b)=>Number(Boolean(openType(a)))-Number(Boolean(openType(b))) || (a.position||1)-(b.position||1))}));
+      // Fetch the availability of the whole group at once, then assign vehicles in the order above.
+      const checks=dates.flatMap(date=>date.open.map(row=>({requestId:row.id,start:date.start,end:date.end})));
+      const answers={};
+      for (let index=0;index<checks.length;index+=50) {
+        try { Object.assign(answers,(await call('/api/vehicle-suggestions/batch',{items:checks.slice(index,index+50)})).results); }
+        catch {}
+      }
+      for (const date of dates) {
+        const {start,end,open}=date;
         for (const row of open) {
           if (results!==listSuggestions) return;
           let label;
           try {
-            const items=await call('/api/vehicle-suggestions',{requestId:row.id,start,end});
+            const answer=answers[row.id];
+            if (!answer?.options) throw Error(answer?.error || 'Verfügbarkeit fehlt');
+            const items=answer.options;
             const typed=openType(row);
             const vehicle=requestPeriod(row);
             const candidates=typed?items:items.filter(v=>v.id===vehicleKey(vehicle) || v.name===vehicle.vehicle);
