@@ -186,7 +186,9 @@ private struct CalendarMonthGrid: View {
         ContentCard {
             Text(CalendarDates.display(date, format: "MMMM yyyy")).font(.headline)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 6) {
-                ForEach(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+                ForEach(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], id: \.self) {
+                    Text($0).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.5)
+                }
                 ForEach((0..<offset).map { "padding-\($0)" }, id: \.self) { _ in Color.clear.frame(height: 44).accessibilityHidden(true) }
                 ForEach(0..<count, id: \.self) { index in
                     let day = shift(first, index)
@@ -194,7 +196,9 @@ private struct CalendarMonthGrid: View {
                     let total = events.filter { $0.occurs(on: day) }.count
                     Button { selectDay(day) } label: {
                         VStack(spacing: 3) {
+                            // Seven columns leave little room; shrink day numbers instead of truncating them.
                             Text(String(index + 1)).font(.subheadline.weight(selected ? .bold : .regular))
+                                .lineLimit(1).minimumScaleFactor(0.5)
                             Circle().fill(total > 0 ? (selected ? .white : FleetTheme.accent) : .clear)
                                 .frame(width: 4, height: 4)
                         }

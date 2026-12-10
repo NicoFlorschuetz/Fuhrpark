@@ -60,12 +60,24 @@ struct FleetIcon: View {
     let symbol: String
     var color: Color = FleetTheme.accent
     var body: some View {
+        FleetIconTile(symbol: symbol, color: color)
+            .accessibilityHidden(true)
+            // Decorative only: stop growing at AX1 so the text next to it keeps its width.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+private struct FleetIconTile: View {
+    let symbol: String
+    let color: Color
+    // Grow the tile together with the symbol so large text sizes don't overflow it.
+    @ScaledMetric(relativeTo: .title3) private var side: CGFloat = 44
+    var body: some View {
         Image(systemName: symbol)
             .font(.title3.weight(.semibold))
             .foregroundStyle(color)
-            .frame(width: 44, height: 44)
+            .frame(width: side, height: side)
             .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
-            .accessibilityHidden(true)
     }
 }
 
@@ -669,14 +681,21 @@ private struct EditingDesignPreview: View {
 struct SectionHeading: View {
     let title: String
     var detail = ""
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        // Large text sizes put the detail below the title instead of squeezing both into one line.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+        layout {
             Text(title).font(.title3.bold()).foregroundStyle(.primary)
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             if !detail.isEmpty {
                 Text(detail).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             }
-        }.padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 8)
     }
 }
 
@@ -764,7 +783,10 @@ struct DateEmblem: View {
                 .font(.caption.weight(.semibold))
         }
         .foregroundStyle(FleetTheme.accent)
-        .frame(width: 56, height: 66)
+        .lineLimit(1)
+        .padding(.horizontal, 8)
+        .frame(minWidth: 56, minHeight: 66)
+        .fixedSize()
         .background(FleetTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
         .accessibilityHidden(true)
     }

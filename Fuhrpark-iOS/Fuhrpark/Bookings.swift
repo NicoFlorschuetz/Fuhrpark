@@ -133,13 +133,18 @@ struct RequestLink: View {
   /// When set, the list supplies the suggestion instead of each row asking the server.
   var batch: SuggestionBatch? = nil
   @State private var ownSuggestion = ""
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   private var usesBatch: Bool { batch?.supported == true }
   private var suggestion: String { usesBatch ? batch?.labels[record.id] ?? "" : ownSuggestion }
   var body: some View {
     NavigationLink {
       BookingEditor(record: record)
     } label: {
-      HStack(alignment: .top, spacing: 14) {
+      // With accessibility text sizes the date tile sits above the text to leave it the full width.
+      let layout = dynamicTypeSize.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+      layout {
         DateEmblem(value: record.text("start"))
         VStack(alignment: .leading, spacing: 8) {
           Text(record.text("purpose")).font(.headline).foregroundStyle(.primary)
@@ -153,9 +158,11 @@ struct RequestLink: View {
             Text(suggestion).font(.caption.weight(.medium)).foregroundStyle(FleetTheme.accent)
           }
         }
-        Spacer(minLength: 0)
-        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-          .foregroundStyle(.tertiary).padding(.top, 6)
+        if !dynamicTypeSize.isAccessibilitySize {
+          Spacer(minLength: 0)
+          Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+            .foregroundStyle(.tertiary).padding(.top, 6)
+        }
       }
       .padding(.vertical, 4)
       .frame(maxWidth: .infinity, alignment: .leading)
