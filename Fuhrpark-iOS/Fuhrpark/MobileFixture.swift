@@ -18,7 +18,10 @@ final class MobileFixture {
     let calendar = CalendarFixture()
     var profile: Record { Record(["accountId": accountID, "roles": roles]) }
     let vehicleID = "test-vehicle"
-    var vehicles: [Fields] { [["id": vehicleID, "name": "TEST 41/71/70", "type": "RTW", "inspectionDate": "2027-01-15"]] }
+    var vehicleDeleted = false
+    var vehicles: [Fields] {
+        vehicleDeleted ? [] : [["id": vehicleID, "name": "TEST 41/71/70", "type": "RTW", "inspectionDate": "2027-01-15"]]
+    }
     var material: [Fields] { [["id": "test-material", "vehicleId": vehicleID, "callsign": "TEST 41/71/70",
         "item": "Testtasche", "issue": "Fehlt", "description": "Nur Testdaten", "assessment": "Unsicher",
         "status": "Neu", "blocked": true, "version": 1, "createdAt": 1796500000000,
@@ -38,6 +41,9 @@ final class MobileFixture {
         else if path == "/api/defect-vehicles" { value = vehicles }
         else if path == "/api/bootstrap" {
             guard roles.contains("fleet") else { throw FleetError("Kein Fuhrparkzugang.", statusCode: 403) }
+            value = ["vehicles": vehicles, "requests": [], "defects": [], "visits": []] as Fields
+        } else if path == "/api/vehicles/delete" {
+            vehicleDeleted = true
             value = ["vehicles": vehicles, "requests": [], "defects": [], "visits": []] as Fields
         } else if path == "/api/material/list" {
             guard roles.contains("material") else { throw FleetError("Kein Materialzugang.", statusCode: 403) }

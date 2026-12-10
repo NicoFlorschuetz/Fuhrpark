@@ -4,8 +4,10 @@ struct Requests: View {
   @Environment(FleetStore.self) var store
   @State private var search = ""
   @State private var status = ""
+  @State private var suggestions = SuggestionBatch()
   var body: some View {
     let all = store.data.rows("requests")
+    let pending = all.filter(SuggestionBatch.needsCheck)
     let rows = all.filter {
       (status.isEmpty || $0.text("status") == status)
         && (search.isEmpty
@@ -40,7 +42,7 @@ struct Requests: View {
             DisclosureGroup {
               ForEach(items) { item in
                 Divider()
-                RequestLink(record: item)
+                RequestLink(record: item, batch: suggestions)
               }
               ActionButton(title: summary.title + " löschen", role: .destructive, confirm: true) {
                 let positions = all.filter { $0.text("requestGroup") == id }.map(\.identity)
@@ -62,7 +64,7 @@ struct Requests: View {
             }
             }
           } else {
-            ContentCard { RequestLink(record: first) }
+            ContentCard { RequestLink(record: first, batch: suggestions) }
           }
         }
       }
@@ -71,12 +73,68 @@ struct Requests: View {
     }.disclosureGroupStyle(FleetDisclosureStyle()).background(FleetTheme.canvas).navigationTitle("Anfragen").searchable(text: $search, prompt: "Anlass, Name oder Fahrzeug").refreshable {
       do { try await store.refresh() } catch { store.report(error) }
     }
+    // Reload only when the set of open requests or one of their versions changes.
+    .task(id: pending.map { $0.id + ":\($0.number("version"))" }) {
+      await suggestions.load(pending, store: store)
+    }
   }
 }
+/// Vehicle suggestions for many open requests, fetched in one server call per 50 requests.
+@MainActor @Observable
+final class SuggestionBatch {
+  private(set) var labels: [String: String] = [:]
+  /// False once the server answers 404, i.e. it does not offer the batch endpoint yet.
+  private(set) var supported = true
+
+  static func needsCheck(_ record: Record) -> Bool {
+    record.text("status") == "Offen" && !record.text("requestedType").isEmpty
+  }
+  static func period(_ record: Record) -> Record {
+    Record(record.fields.merging(record.object("proposal").fields) { _, new in new })
+  }
+  static func label(_ options: [Fields]) -> String {
+    let free = options.map(Record.init).filter { $0.text("reason").isEmpty }
+    return free.first.map { "Vorschlag: " + $0.text("name") } ?? "Kein Fahrzeug frei"
+  }
+
+  func load(_ records: [Record], store: FleetStore) async {
+    let pending = records.filter(Self.needsCheck)
+    guard supported, !pending.isEmpty else { return }
+    var fresh: [String: String] = [:]
+    for start in stride(from: 0, to: pending.count, by: 50) {
+      let chunk = pending[start..<min(start + 50, pending.count)]
+      let items: [Fields] = chunk.map {
+        let draft = Self.period($0)
+        return ["requestId": $0.id, "start": draft.text("start"), "end": draft.text("end")]
+      }
+      do {
+        let answer = Record(try await store.result("/api/vehicle-suggestions/batch", ["items": items]) as? Fields ?? [:])
+        try Task.checkCancellation()
+        let results = answer.object("results")
+        for record in chunk {
+          let result = results.object(record.id)
+          fresh[record.id] = (result.fields["options"] as? [Fields]).map(Self.label) ?? "Verfügbarkeit ungeklärt"
+        }
+      } catch let error as FleetError where error.statusCode == 404 {
+        supported = false
+        return
+      } catch {
+        if Task.isCancelled { return }
+        for record in chunk { fresh[record.id] = "Verfügbarkeit ungeklärt" }
+      }
+    }
+    labels = fresh
+  }
+}
+
 struct RequestLink: View {
   @Environment(FleetStore.self) var store
   let record: Record
-  @State private var suggestion = ""
+  /// When set, the list supplies the suggestion instead of each row asking the server.
+  var batch: SuggestionBatch? = nil
+  @State private var ownSuggestion = ""
+  private var usesBatch: Bool { batch?.supported == true }
+  private var suggestion: String { usesBatch ? batch?.labels[record.id] ?? "" : ownSuggestion }
   var body: some View {
     NavigationLink {
       BookingEditor(record: record)
@@ -102,21 +160,19 @@ struct RequestLink: View {
       .padding(.vertical, 4)
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
-    }.buttonStyle(.plain).task(id: record.number("version")) {
-      guard record.text("status") == "Offen", !record.text("requestedType").isEmpty else {
-        suggestion = ""
+    }.buttonStyle(.plain).task(id: "\(record.number("version"))-\(usesBatch)") {
+      guard !usesBatch, SuggestionBatch.needsCheck(record) else {
+        ownSuggestion = ""
         return
       }
       do {
-        let draft = Record(
-          record.fields.merging(record.object("proposal").fields) { _, new in new })
+        let draft = SuggestionBatch.period(record)
         let answer = try await store.result(
           "/api/vehicle-suggestions",
           ["requestId": record.id, "start": draft.text("start"), "end": draft.text("end")])
         try Task.checkCancellation()
-        let free = (answer as? [Fields] ?? []).map(Record.init).filter { $0.text("reason").isEmpty }
-        suggestion = free.first.map { "Vorschlag: " + $0.text("name") } ?? "Kein Fahrzeug frei"
-      } catch { if !Task.isCancelled { suggestion = "Verfügbarkeit ungeklärt" } }
+        ownSuggestion = SuggestionBatch.label(answer as? [Fields] ?? [])
+      } catch { if !Task.isCancelled { ownSuggestion = "Verfügbarkeit ungeklärt" } }
     }
   }
 }

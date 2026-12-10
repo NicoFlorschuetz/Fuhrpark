@@ -137,14 +137,14 @@ struct TaskList: View {
         if !rows.isEmpty {
           ContentCard(title: groups[g], symbol: "checklist") {
             ForEach(rows) { item in
-              HStack {
+              HStack(spacing: 6) {
                 let done = checked(item)
-                ActionButton(title: done ? "☑" : "☐") {
+                TaskCheckButton(done: done) {
                   try await store.action(
                     "/api/task-check",
                     ["key": item.id, "revision": item.revision, "checked": !done])
                   try await store.refresh()
-                }.buttonStyle(.borderless).accessibilityLabel(done ? "Wieder öffnen" : "Abhaken")
+                }
                 NavigationLink {
                   destination(item)
                 } label: {
@@ -185,6 +185,48 @@ struct TaskList: View {
     case "plan":
       VisitEditor(record: Record(), vehicle: t.source.text("vehicleId"), defect: t.source.id)
     default: VisitEditor(record: t.source)
+    }
+  }
+}
+private struct TaskCheckButton: View {
+  let done: Bool
+  let toggle: () async throws -> Void
+  @State private var working = false
+  @State private var error: String?
+  var body: some View {
+    Button {
+      guard !working else { return }
+      working = true
+      Task {
+        defer { working = false }
+        do { try await toggle() } catch is CancellationError {} catch {
+          self.error = error.localizedDescription
+        }
+      }
+    } label: {
+      Group {
+        if working {
+          ProgressView()
+        } else {
+          Image(systemName: done ? "checkmark.circle.fill" : "circle")
+            .font(.title2)
+            .foregroundStyle(done ? FleetTheme.green : Color.secondary)
+            .contentTransition(.symbolEffect(.replace))
+        }
+      }
+      .frame(width: 44, height: 44)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(working)
+    .accessibilityLabel(done ? "Wieder öffnen" : "Abhaken")
+    .alert(
+      "Vorgang fehlgeschlagen",
+      isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })
+    ) {
+      Button("OK") {}
+    } message: {
+      Text(error ?? "")
     }
   }
 }

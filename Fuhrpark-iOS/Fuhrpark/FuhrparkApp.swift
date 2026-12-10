@@ -38,7 +38,7 @@ struct ActionButton: View {
   var confirm = false
   var prominent = false
   var compact = false
-  private var isCompact: Bool { compact || title == "☑" || title == "☐" }
+  private var isCompact: Bool { compact }
   let perform: () async throws -> Void
   @State private var working = false
   @State private var confirmation = false
@@ -52,7 +52,7 @@ struct ActionButton: View {
         if working { ProgressView() }
       }
       .frame(minHeight: 28)
-      .frame(maxWidth: isCompact ? nil : .infinity, alignment: .leading)
+      .frame(maxWidth: isCompact ? nil : .infinity)
     }
     .buttonStyle(FleetActionStyle(prominent: prominent, compact: isCompact))
     .disabled(working)
@@ -88,15 +88,8 @@ struct Root: View {
   @Environment(\.scenePhase) private var phase
   var body: some View {
     Group {
-      if !store.signedIn {
-        SignInScreen()
-          .safeAreaInset(edge: .top) {
-            if let changeArea {
-              Button("Arbeitsbereich wechseln", systemImage: "arrow.left", action: changeArea)
-                .font(.subheadline).padding(12)
-            }
-          }
-      } else if store.data.fields.isEmpty {
+      // AppEntry shows the sign-in screen, so Root only appears with an active session.
+      if store.data.fields.isEmpty {
         NavigationStack {
         LoadingScreen()
           .safeAreaInset(edge: .top) {
@@ -276,7 +269,9 @@ struct Vehicles: View {
                 FilterChips(options: [""] + fleetTypes, selection: $type)
                 if visible.isEmpty {
                     ContentUnavailableView("Keine Fahrzeuge", systemImage: "car.side",
-                        description: Text("Passe die Suche oder den Fahrzeugtyp an."))
+                        description: Text(vehicles.isEmpty
+                            ? "Im Fuhrpark ist noch kein Fahrzeug angelegt."
+                            : "Passe die Suche oder den Fahrzeugtyp an."))
                 }
                 ForEach(visible) { car in
                     NavigationLink { VehicleDetail(carID: car.id) } label: {
@@ -341,8 +336,15 @@ func readiness(_ car: Record, _ data: Record) -> String {
 }
 struct VehicleDetail: View {
   @Environment(FleetStore.self) var store
+  @Environment(\.dismiss) private var dismiss
   let carID: String
+  private var exists: Bool { store.data.rows("vehicles").contains { $0.id == carID } }
   var body: some View {
+    content
+      // Leave the record (and any editor above it) once the vehicle is gone, e.g. after deleting it.
+      .onChange(of: exists) { _, exists in if !exists { dismiss() } }
+  }
+  @ViewBuilder private var content: some View {
     if let car = store.data.rows("vehicles").first(where: { $0.id == carID }) {
       ScrollView {
       VStack(alignment: .leading, spacing: 18) {
@@ -353,10 +355,19 @@ struct VehicleDetail: View {
           LabeledContent("Status", value: readiness(car, store.data))
           LabeledContent("Kennzeichen", value: car.text("licensePlate", "–"))
           LabeledContent("TÜV", value: readable(car.text("inspectionDate", "–")))
-          NavigationLink("Stammdaten bearbeiten") { VehicleEditor(car: car) }
-          NavigationLink("QR-Meldekarte") { VehicleCard(car: car) }
-          NavigationLink("Mangel erfassen") { ReportCenter(initialVehicle: car.id) }
-          NavigationLink("Fahrzeugübergabe") { VehicleHandover(vehicleID: car.id) }
+          Divider()
+          NavigationLink { VehicleEditor(car: car) } label: {
+            DetailLinkRow(title: "Stammdaten bearbeiten", symbol: "pencil")
+          }
+          NavigationLink { VehicleCard(car: car) } label: {
+            DetailLinkRow(title: "QR-Meldekarte", symbol: "qrcode")
+          }
+          NavigationLink { ReportCenter(initialVehicle: car.id) } label: {
+            DetailLinkRow(title: "Mangel erfassen", symbol: "exclamationmark.bubble")
+          }
+          NavigationLink { VehicleHandover(vehicleID: car.id) } label: {
+            DetailLinkRow(title: "Fahrzeugübergabe", symbol: "checklist")
+          }
         }
         ContentCard(title: "Mängelverlauf", symbol: "exclamationmark.bubble") {
           if !store.data.rows("defects").contains(where: { $0.text("vehicleId") == carID }) {
@@ -385,6 +396,24 @@ struct VehicleDetail: View {
     } else {
       ContentUnavailableView("Fahrzeug entfernt", systemImage: "car")
     }
+  }
+}
+/// A tappable row inside a card: accent icon, title and chevron, so it reads as navigation.
+private struct DetailLinkRow: View {
+  let title: String
+  let symbol: String
+  var body: some View {
+    HStack(spacing: 12) {
+      Image(systemName: symbol).foregroundStyle(FleetTheme.accent).frame(width: 24)
+        .accessibilityHidden(true)
+      Text(title).foregroundStyle(.primary)
+      Spacer(minLength: 0)
+      Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+        .accessibilityHidden(true)
+    }
+    .font(.body.weight(.medium))
+    .padding(.vertical, 4)
+    .contentShape(Rectangle())
   }
 }
 struct VehicleEditor: View {
@@ -444,6 +473,7 @@ struct VehicleEditor: View {
       }.disabled(name.isEmpty)
       if !car.id.isEmpty {
         ActionButton(title: "Fahrzeug löschen", role: .destructive, confirm: true) {
+          // VehicleDetail below closes itself once the vehicle is gone; this editor closes on its own.
           try await store.action("/api/vehicles/delete", ["id": car.id])
           dismiss()
         }

@@ -706,6 +706,7 @@ struct FilterChips: View {
 }
 
 struct NavigationTile: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let title: String
     let detail: String
     let symbol: String
@@ -719,8 +720,10 @@ struct NavigationTile: View {
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.headline).foregroundStyle(.primary)
+                // Reserve two lines so neighbouring tiles keep their titles aligned.
                 Text(detail).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 6 : 2,
+                               reservesSpace: !dynamicTypeSize.isAccessibilitySize)
             }
         }
         .padding(18)

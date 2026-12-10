@@ -124,7 +124,6 @@ struct AreaSelection: View {
                         .font(.title3).foregroundStyle(.secondary)
                 }
                 .padding(.top, 36)
-                if !store.logoutMessage.isEmpty { Text(store.logoutMessage).font(.footnote).foregroundStyle(.secondary) }
                 if !store.signedIn || store.access?.allowsMaterial == true {
                 areaButton(
                     "Materialwart", detail: "Materialmeldungen, Ersatz und Sperren",

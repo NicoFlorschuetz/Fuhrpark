@@ -27,17 +27,8 @@ struct MaterialHome: View {
     var body: some View {
         NavigationStack {
             Group {
-                if !store.signedIn {
-                    VStack(spacing: 24) {
-                        FleetIcon(symbol: "shippingbox.fill", color: FleetTheme.green)
-                        Text("Materialwart").font(.largeTitle.bold())
-                        Text("Mit dem freigeschalteten Konto anmelden, um Materialmeldungen und Sperren zu bearbeiten.")
-                            .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        ActionButton(title: "Mit ChatGPT anmelden", prominent: true) {
-                            try await store.login()
-                        }
-                    }.padding(24)
-                } else {
+                // AppEntry shows the sign-in screen, so this view only appears with an active session.
+                if store.signedIn {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 18) {
                             ContentCard {
