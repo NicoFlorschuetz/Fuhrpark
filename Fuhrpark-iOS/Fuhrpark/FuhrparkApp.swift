@@ -200,6 +200,9 @@ struct More: View {
                         NavigationLink { SettingsPage(mail: true) } label: {
                             NavigationTile(title: "E-Mail", detail: "Versand und Mitteilungen", symbol: "envelope", color: FleetTheme.green)
                         }
+                        NavigationLink { UserList() } label: {
+                            NavigationTile(title: "Benutzer", detail: "Personen und Rollen", symbol: "person.2")
+                        }
                     }
                 }
                 if store.access?.canEditFleet != false {

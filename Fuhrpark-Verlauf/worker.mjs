@@ -984,7 +984,11 @@ async function handleRequest(request,env,ctx) {
     return json({error:message},400);
   }
 }
+const rootHosts=new Set(['fuhrpark-planer.de','www.fuhrpark-planer.de']);
 export default {async fetch(request,env,ctx) {
+  // Die Hauptadresse leitet dauerhaft auf die Würzburger Instanz weiter.
+  const url=new URL(request.url);
+  if (rootHosts.has(url.hostname)) return Response.redirect('https://wuerzburg.fuhrpark-planer.de'+url.pathname+url.search,301);
   // App-Sitzungen des Apple-Prüfzugangs sehen nur die Demo-Datenbank.
   if (await demoRequest(request,env).catch(()=>false)) env=demoEnv(env);
   return withSecurityHeaders(await handleRequest(request,env,ctx),env);

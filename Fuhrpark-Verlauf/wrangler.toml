@@ -4,7 +4,12 @@ name = "fuhrpark-wuerzburg"
 main = "dist/server/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = false
-routes = [{ pattern = "wuerzburg.fuhrpark-planer.de", custom_domain = true }]
+routes = [
+  { pattern = "wuerzburg.fuhrpark-planer.de", custom_domain = true },
+  # Hauptadresse und www leiten auf die Würzburger Instanz weiter (siehe rootHosts in worker.mjs).
+  { pattern = "fuhrpark-planer.de/*", zone_name = "fuhrpark-planer.de" },
+  { pattern = "www.fuhrpark-planer.de/*", zone_name = "fuhrpark-planer.de" },
+]
 
 [build]
 command = "npm run build"
