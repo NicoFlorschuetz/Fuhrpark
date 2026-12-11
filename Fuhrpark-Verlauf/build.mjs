@@ -1,5 +1,5 @@
 import {bereiche, produktNavigation} from './produktbereiche.mjs';
-import {mkdir, readFile, writeFile, copyFile} from 'node:fs/promises';
+import {mkdir, readFile, readdir, writeFile, copyFile} from 'node:fs/promises';
 import {build} from 'esbuild';
 import {existsSync} from 'node:fs';
 import {checkGlobals} from './tools/check-globals.mjs';
@@ -47,7 +47,7 @@ for (const page of bereiche) {
     .replace(/{{(\w+)}}/g, (_, field) => values[field]);
 }
 const productImages = {};
-for (const file of ['flottenhof.webp', 'mobil.webp', 'fahrzeuge.webp', 'ausstattung.webp', 'fuhrpark.webp']) {
+for (const file of (await readdir('produktbilder')).filter(name => name.endsWith('.webp')).sort()) {
   const path = 'produktbilder/' + file;
   productImages['/' + path] = (await readFile(path)).toString('base64');
 }

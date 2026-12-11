@@ -77,9 +77,8 @@ export const bereiche = [
   }
 ];
 
-export function produktNavigation(aktiv) {
-  return bereiche.map(({slug, name}) => {
-    const current = slug === aktiv ? ' aria-current="page"' : '';
-    return `<a href="/produkt/${slug}"${current}>${name}</a>`;
-  }).join('');
+// Kopfzeile: Sprungmarken zur Startseite, auf allen Produktseiten gleich.
+const navigation = [['Funktionen', '/#funktionen'], ['Web', '/#web'], ['iOS-App', '/#app'], ['Rollen', '/#rollen']];
+export function produktNavigation() {
+  return navigation.map(([name, ziel]) => `<a href="${ziel}">${name}</a>`).join('');
 }
