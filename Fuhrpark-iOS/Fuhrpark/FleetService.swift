@@ -128,6 +128,10 @@ final class FleetStore {
   #endif
   init() {
     token = Credential.read()
+    #if targetEnvironment(simulator)
+    // Nur im Simulator: Screenshots für den App Store mit einer Sitzung des Demo-Zugangs.
+    if let demo = ProcessInfo.processInfo.environment["FUHRPARK_SCREENSHOT_TOKEN"], demo.count == 64 { token = demo }
+    #endif
     access = SessionAccess.restore(token: token)
   }
   var signedIn: Bool { token != nil }

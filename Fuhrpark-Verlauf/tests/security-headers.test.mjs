@@ -9,7 +9,7 @@ test('HTML pages carry a hash- and nonce-based CSP and contain no inline event h
   const env={DB,FUHRPARK_ADMIN_EMAIL:admin,FUHRPARK_CSP_ENFORCE:'1'};
   const get=(path,asAdmin=true)=>worker.fetch(new Request(origin+path,{headers:asAdmin?{'oai-authenticated-user-id':'admin','oai-authenticated-user-email':admin}:{}}),env);
   const vehicle=DB.prepare('SELECT id FROM fleet_assets LIMIT 1').first().id;
-  const pages=['/','/login','/datenschutz','/impressum','/anfrage','/maengelmeldung','/verwaltung','/verwaltung/buchen','/ios/verwaltung',
+  const pages=['/','/login','/datenschutz','/impressum','/support','/anfrage','/maengelmeldung','/verwaltung','/verwaltung/buchen','/ios/verwaltung',
     '/verwaltung/meldekarte?fahrzeug='+encodeURIComponent(vehicle)];
   for (const path of pages) {
     const response=await get(path,path.includes('verwaltung'));

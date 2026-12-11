@@ -6,6 +6,7 @@ import {digest,json,random} from './worker.mjs';
 import {rolesFor} from './users.mjs';
 import {sendMail} from './mail.mjs';
 import {clientAddress} from './rate-limit.mjs';
+import {isReviewEmail,reviewCodeMatches} from './review-demo.mjs';
 
 const minute=60000, hour=60*minute;
 const codeLifetime=10*minute;
@@ -56,6 +57,8 @@ async function requestCode(request,db,env,ctx,now=Date.now()) {
   if (!email) return json({error:'Bitte eine gültige E-Mail-Adresse eingeben.'},400);
   if (await countAttempt(db,'client:'+(clientAddress(request) || 'shared'),now)>perClient) return tooMany();
   if (await countAttempt(db,'email:'+email,now)>perAddress) return tooMany();
+  // Der Prüfzugang hat einen festen Code; es wird nichts verschickt.
+  if (isReviewEmail(env,email)) return json({sent:true});
   if (await allowedEmail(db,env,email)) {
     const code=sixDigits();
     await db.batch([
@@ -79,6 +82,14 @@ async function verifyCode(request,db,env,now=Date.now()) {
   const email=normalizedEmail(input?.email);
   const code=String(input?.code || '').replace(/\s/g,'');
   if (!email || !/^\d{6}$/.test(code)) return json({error:'Bitte den sechsstelligen Code eingeben.'},400);
+  if (isReviewEmail(env,email)) {
+    if (await countAttempt(db,'review:'+email,now)>30) return tooMany();
+    if (!await reviewCodeMatches(env,code)) return json({error:'Der Code stimmt nicht.'},401);
+    const token=random()+random();
+    await env.DEMO_DB.prepare('INSERT INTO oauth_states VALUES(?,?,?,?)')
+      .bind('device-session:'+await digest(token),'email:'+email,email,now+sessionDays*86400000).run();
+    return json({token});
+  }
   const id=await codeId(email);
   const row=await db.prepare('SELECT owner FROM oauth_states WHERE id=? AND verifier=? AND expires>?').bind(id,email,now).first();
   if (!row) return json({error:'Der Code ist abgelaufen. Bitte einen neuen anfordern.'},401);

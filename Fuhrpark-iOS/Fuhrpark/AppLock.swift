@@ -7,7 +7,15 @@ import SwiftUI
 @MainActor @Observable
 final class AppLock {
     static let shared = AppLock()
-    private(set) var locked = true
+    private(set) var locked = AppLock.startsLocked
+    private static var startsLocked: Bool {
+        #if targetEnvironment(simulator)
+        // App-Store-Screenshots im Simulator starten ohne Sperre.
+        return ProcessInfo.processInfo.environment["FUHRPARK_SCREENSHOT_TOKEN"] == nil
+        #else
+        return true
+        #endif
+    }
     private(set) var failed = false
     private var backgroundSince: Date?
     private var evaluating = false

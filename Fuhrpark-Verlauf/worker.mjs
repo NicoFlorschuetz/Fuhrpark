@@ -6,6 +6,7 @@ import {calendarMonth,fleet,saveVehicle,vehicleFor,vehicleTypes} from './fleet.m
 import {defectPage,directBookingPage,legalPages,materialPage,page,productImages,productPages,publicPage} from './generated/pages.mjs';
 import {deviceExchange,deviceHex,deviceLogin} from './ios-session.mjs';
 import {requestCode,verifyCode} from './native-login.mjs';
+import {demoEnv,demoRequest} from './review-demo.mjs';
 import {adminAddress,deleteUser,listUsers,permissions,rolesFor,saveUser} from './users.mjs';
 import {accessMode,accessSignIn,accessSignOut,identify,loginUrl,providerLabel,safeReturn,signInUrl,signOutUrl} from './auth.mjs';
 import {configureOrigin,dispatchMail,gmailScope,mailOrigin,mailPreferences,mailState,publicMailOptions,recipientAddress,sendMail,validateMailPreferences} from './mail.mjs';
@@ -984,6 +985,8 @@ async function handleRequest(request,env,ctx) {
   }
 }
 export default {async fetch(request,env,ctx) {
+  // App-Sitzungen des Apple-Prüfzugangs sehen nur die Demo-Datenbank.
+  if (await demoRequest(request,env).catch(()=>false)) env=demoEnv(env);
   return withSecurityHeaders(await handleRequest(request,env,ctx),env);
 },async scheduled(event,env,ctx) {
   configureOrigin(env);
