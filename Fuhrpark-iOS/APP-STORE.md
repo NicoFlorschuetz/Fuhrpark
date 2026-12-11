@@ -86,10 +86,13 @@ Hinweis: Die App richtet sich an Organisationen, die Fuhrpark nutzen. Anmelden k
 
 | Was | Datei(en) | Größe | Wo hochladen |
 |---|---|---|---|
-| iPhone-Screenshots 6,9" (Pflicht) | `screenshot-01.png` … `screenshot-07.png` | 1320 × 2868 | Version → „App-Vorschau und Screenshots“ → iPhone 6,9" |
+| iPhone-Screenshots, Pflichtfeld „iPhone mit Dynamic Island (mittel)“ / 6,3" | `iphone-1206x2622/screenshot-01.png` … `-07.png` | 1206 × 2622 | Version → „App-Vorschau und Screenshots“ → das Pflichtfeld |
+| iPhone-Screenshots 6,5" (falls dieses Feld verlangt wird) | `iphone-1284x2778/…` | 1284 × 2778 | Feld „iPhone 6,5"“ / „Face ID (groß)“ |
+| iPhone-Screenshots 6,9" (optional) | `iphone-1320x2868/…` | 1320 × 2868 | Feld „iPhone 6,9"“ / „Dynamic Island (groß)“ |
 | Kopfzeile der Produktseite | `kopfzeile-3840x1646.png` | 3840 × 1646 (21:9) | Produktseite → Werbemittel → Kopfzeile |
 | Suchergebnisse | `suchergebnisse-3840x2560.png` | 3840 × 2560 (3:2) | Produktseite → Werbemittel → Suchergebnisse |
 
+Wichtig: Jeder Ordner passt nur in sein Feld. Ein 1320er-Bild im 6,3"-Feld meldet „ungültige Maße“.
 Reihenfolge der Screenshots: 1 Überblick, 2 Anfragen, 3 Kalender, 4 Mängel, 5 Material, 6 Werkstatt, 7 Anmeldung.
 Alle Bilder sind ohne Transparenz, wie Apple es verlangt. Die Kopfzeile hält App-Symbol und Titel im sicheren Bereich
 (1646 × 661 ab x 1097, y 493); die Telefone links und rechts dürfen auf kleinen Geräten abgeschnitten werden.
@@ -102,7 +105,7 @@ Version → ganz unten „Informationen für die App-Prüfung“:
 
 - **Anmeldung erforderlich:** Haken setzen
 - **Benutzername:** `app-review@fuhrpark-planer.de`
-- **Passwort:** der sechsstellige Code aus `Fuhrpark-iOS/APP-REVIEW-ZUGANG.local.txt` (nur lokal, nicht im Repository)
+- **Passwort:** der sechsstellige Code aus `~/Developer/Fuhrpark/Fuhrpark-iOS/APP-REVIEW-ZUGANG.local.txt` (nur lokal, nicht im Repository; öffnen mit `open -e ~/Developer/Fuhrpark/Fuhrpark-iOS/APP-REVIEW-ZUGANG.local.txt`)
 - **Kontaktinformationen:** dein Name, deine Telefonnummer und E-Mail-Adresse
 - **Hinweise** (Englisch, damit die Prüfer es sicher verstehen):
 
@@ -161,7 +164,7 @@ Warum genau diese:
 ## 6. Screenshots neu aufnehmen (für später)
 
 1. Demo-Sitzung holen: `POST /ios/verify` mit Prüf-Adresse und Code liefert ein `token`.
-2. App im Simulator (iPhone, 6,9") starten mit der Umgebungsvariable `FUHRPARK_SCREENSHOT_TOKEN=<token>`
+2. App im Simulator (iPhone, 6,9") starten (danach mit `sips -z` auf 1206 × 2622 und 1284 × 2778 verkleinern) mit der Umgebungsvariable `FUHRPARK_SCREENSHOT_TOKEN=<token>`
    (`SIMCTL_CHILD_FUHRPARK_SCREENSHOT_TOKEN=… xcrun simctl launch …`). Das funktioniert nur im Simulator;
    die Sperre ist dann aus und die App zeigt die Demo-Daten.
 3. Statusleiste vereinheitlichen: `xcrun simctl status_bar <gerät> override --time 9:41 --batteryLevel 100`.
