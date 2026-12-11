@@ -50,6 +50,8 @@ for (const file of ['flottenhof.webp', 'mobil.webp', 'fahrzeuge.webp', 'ausstatt
   const path = 'produktbilder/' + file;
   productImages['/' + path] = (await readFile(path)).toString('base64');
 }
+// Logo für fremde Seiten (z. B. die Cloudflare-Anmeldeseite), aus dem App-Icon erzeugt.
+productImages['/logo.png'] = (await readFile('logo.png')).toString('base64');
 const directBookingPage=await readPage('direct-booking.html');
 const materialPage=await readPage('material.html');
 // Verwaltungsoberfläche: Module unter admin/ werden zu einem Skript gebündelt und in die Seite eingesetzt.

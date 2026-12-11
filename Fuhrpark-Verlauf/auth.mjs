@@ -85,6 +85,10 @@ function safeReturn(value) {
 function signInUrl(env,returnTo) {
   return (accessMode(env)?'/anmelden':'/signin-with-chatgpt')+'?return_to='+encodeURIComponent(returnTo);
 }
+// Browser-Seiten leiten zuerst auf die eigene Login-Seite; erst deren Button führt zu Cloudflare.
+function loginUrl(env,returnTo) {
+  return accessMode(env)?'/login?return_to='+encodeURIComponent(returnTo):signInUrl(env,returnTo);
+}
 function signOutUrl(env,returnTo) {
   return (accessMode(env)?'/abmelden':'/signout-with-chatgpt')+'?return_to='+encodeURIComponent(returnTo);
 }
@@ -114,4 +118,4 @@ async function accessSignOut(request,url,env,baseHeaders) {
     'Set-Cookie':`${sessionCookie}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`}});
 }
 
-export {accessMode,identify,verifyAccessToken,signInUrl,signOutUrl,providerLabel,accessSignIn,accessSignOut,safeReturn};
+export {accessMode,identify,verifyAccessToken,signInUrl,loginUrl,signOutUrl,providerLabel,accessSignIn,accessSignOut,safeReturn};

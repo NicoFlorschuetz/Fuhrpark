@@ -5,7 +5,7 @@ import {addDefectObservation,defectBlock,defectCard,defectList,defectOccupancy,d
 import {calendarMonth,fleet,saveVehicle,vehicleFor,vehicleTypes} from './fleet.mjs';
 import {defectPage,directBookingPage,legalPages,materialPage,page,productImages,productPages,publicPage} from './generated/pages.mjs';
 import {deviceExchange,deviceHex,deviceLogin} from './ios-session.mjs';
-import {accessMode,accessSignIn,accessSignOut,identify,providerLabel,signInUrl,signOutUrl} from './auth.mjs';
+import {accessMode,accessSignIn,accessSignOut,identify,loginUrl,providerLabel,safeReturn,signInUrl,signOutUrl} from './auth.mjs';
 import {configureOrigin,dispatchMail,gmailScope,mailOrigin,mailPreferences,mailState,publicMailOptions,recipientAddress,sendMail,validateMailPreferences} from './mail.mjs';
 import {materialList,reportPhoto,reviewMaterial,validPost} from './material.mjs';
 import {mobileAccess,mobileHandover} from './mobile.mjs';
@@ -691,7 +691,7 @@ async function handleRequest(request,env,ctx) {
     const materialPageRoute=path==='/materialverwaltung' || path==='/materialverwaltung/';
     const materialApi=path==='/api/material/list' || path==='/api/material/review' || path.startsWith('/api/material/photo/');
     if (materialPageRoute || materialApi) {
-      if (!user && materialPageRoute) return new Response(null,{status:302,headers:{...headers,Location:signInUrl(env,'/materialverwaltung')}});
+      if (!user && materialPageRoute) return new Response(null,{status:302,headers:{...headers,Location:loginUrl(env,'/materialverwaltung')}});
       if (!user || !email || email!==await setting(db,'materialManagerEmail')) return json({error:'Für die Materialverwaltung ist eine freigeschaltete '+providerLabel(env)+' erforderlich.'},403);
       if (request.method==='GET' && materialPageRoute) return new Response(adaptHtml(materialPage,env,url.origin),{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (request.method==='GET' && path==='/api/material/list') return json(await materialList(db));
@@ -726,14 +726,15 @@ async function handleRequest(request,env,ctx) {
       }
       if (Object.hasOwn(productImages,path)) {
         const bytes=Uint8Array.from(atob(productImages[path]),char=>char.charCodeAt(0));
-        return new Response(bytes,{headers:{'Content-Type':'image/webp','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'}});
+        return new Response(bytes,{headers:{'Content-Type':path.endsWith('.png')?'image/png':'image/webp','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'}});
       }
       if (path==='/login' || path==='/login/') {
-        if(admin) return Response.redirect(url.origin+'/verwaltung',302);
+        const returnTo=url.searchParams.has('return_to')?safeReturn(url.searchParams.get('return_to')):'/login';
+        if(admin) return Response.redirect(url.origin+(returnTo==='/login'?'/verwaltung':returnTo),302);
         if(user && email && email===await setting(db,'materialManagerEmail')) return Response.redirect(url.origin+'/materialverwaltung',302);
         const account=user
           ? '<h1>Zugang ausstehend</h1><p>Für dieses Konto ist noch kein Arbeitsbereich freigeschaltet. Bitte wende dich an deine Fuhrparkverwaltung.</p><a class="button" href="'+signOutUrl(env,'/login')+'" target="_top">Konto wechseln</a>'
-          : (accessMode(env)?'<h1>Anmelden</h1><p>Du erhältst einen Anmeldecode an deine freigeschaltete E-Mail-Adresse.</p><a class="button" href="'+signInUrl(env,'/login')+'" target="_top">Mit E-Mail anmelden</a>':'<h1>Anmelden oder registrieren</h1><p>Nutze dein ChatGPT-Konto für den Zugang. Wenn du noch kein Konto hast, kannst du bei der Anmeldung eines erstellen.</p><a class="button" href="/signin-with-chatgpt?return_to=%2Flogin" target="_top">Mit ChatGPT fortfahren</a><p class="hint">Deine Verwaltung schaltet deinen Arbeitsbereich separat frei.</p>');
+          : (accessMode(env)?'<h1>Anmelden</h1><p>Du erhältst einen Anmeldecode an deine freigeschaltete E-Mail-Adresse.</p><a class="button" href="'+signInUrl(env,returnTo)+'" target="_top">Mit E-Mail anmelden</a><p class="hint">Auf der nächsten Seite wählst du E-Mail-Code oder Passkey.</p>':'<h1>Anmelden oder registrieren</h1><p>Nutze dein ChatGPT-Konto für den Zugang. Wenn du noch kein Konto hast, kannst du bei der Anmeldung eines erstellen.</p><a class="button" href="/signin-with-chatgpt?return_to=%2Flogin" target="_top">Mit ChatGPT fortfahren</a><p class="hint">Deine Verwaltung schaltet deinen Arbeitsbereich separat frei.</p>');
         return html(productPages.login.replace('<!-- zugang -->',account));
       }
       if (path==='/anfrage' || path==='/anfrage/' || path==='/status') {
@@ -761,7 +762,7 @@ async function handleRequest(request,env,ctx) {
         const section=ios && iosAdminSections.has(url.searchParams.get('bereich')) ? url.searchParams.get('bereich') : '';
         if (!user) {
           const destination=path+(section?'?bereich='+section:'');
-          return new Response(null,{status:302,headers:{...headers,Location:signInUrl(env,destination)}});
+          return new Response(null,{status:302,headers:{...headers,Location:loginUrl(env,destination)}});
         }
         if (!ios && !admin && email && email===await setting(db,'materialManagerEmail')) return new Response(null,{status:302,headers:{...headers,Location:'/materialverwaltung'}});
         if (!admin) return new Response('Diese '+providerLabel(env)+' ist für die Fuhrparkverwaltung nicht freigeschaltet.',{status:403,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});

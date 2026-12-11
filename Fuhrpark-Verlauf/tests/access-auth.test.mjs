@@ -34,7 +34,9 @@ test('Cloudflare Access: signierte Anmeldung erzeugt eine Sitzung, gefälschte n
   const now=Math.floor(Date.now()/1000);
   const claims={aud:[aud],iss:'https://'+team,sub:'user-1',email:'Admin@Example.test',exp:now+600,iat:now};
 
-  assert.equal((await get('/verwaltung')).headers.get('location'),'/anmelden?return_to=%2Fverwaltung');
+  assert.equal((await get('/verwaltung')).headers.get('location'),'/login?return_to=%2Fverwaltung');
+  assert.match(await (await get('/login?return_to=%2Fverwaltung')).text(),/href="\/anmelden\?return_to=%2Fverwaltung"/);
+  assert.match(await (await get('/login?return_to=%2F%2Fevil.example')).text(),/href="\/anmelden\?return_to=%2Flogin"/);
   // Ohne Cookie zählen ChatGPT-Header im Access-Modus nicht.
   assert.equal((await get('/verwaltung',{'oai-authenticated-user-id':'x','oai-authenticated-user-email':admin})).status,302);
 
