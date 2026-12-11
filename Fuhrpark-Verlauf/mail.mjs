@@ -1,4 +1,4 @@
-import {access,assignedName,berlin,calendar,encoder,google,headers,instant,json,periodLabel,setting} from './worker.mjs';
+import {access,adminAddress,assignedName,berlin,calendar,encoder,google,headers,instant,json,periodLabel,setting} from './worker.mjs';
 import {shiftVisitDay} from './workshop.mjs';
 const gmailScope = 'https://www.googleapis.com/auth/gmail.send';
 
@@ -19,7 +19,12 @@ function base64Utf8(text) {
 const mailDefaults={adminRecipient:'',replyTo:'',new:true,revision:true,receipt:true,decision:true,cancel:true,
   adminCadence:'immediate',applicantCadence:'immediate',afterGroup:false};
 const mailKinds=['new','revision','receipt','decision','cancel'];
-const mailOrigin='https://fuhrpark-wuerzburg.nifl01.chatgpt.site';
+let mailOrigin='https://fuhrpark-wuerzburg.nifl01.chatgpt.site';
+// Öffentliche Adresse für Links in Mails; auf eigenen Domains per PUBLIC_ORIGIN gesetzt.
+function configureOrigin(env) {
+  const origin=String(env?.PUBLIC_ORIGIN || '').trim().replace(/\/+$/,'');
+  if (/^https:\/\/[a-z0-9.-]+$/i.test(origin)) mailOrigin=origin;
+}
 
 async function mailPreferences(db) {
   return {...mailDefaults,...await setting(db,'mailPreferences')};
@@ -133,7 +138,7 @@ async function dispatchMail(db,env) {
           if (section.link) lines.push(section.link);
           lines.push('');
         }
-        const destination=jobs[0].destination==='admin'?(prefs.adminRecipient || env.FUHRPARK_ADMIN_EMAIL):jobs[0].destination;
+        const destination=jobs[0].destination==='admin'?(prefs.adminRecipient || await adminAddress(db,env)):jobs[0].destination;
         await sendMail(db,destination,prefs.replyTo,sections.size===1?sections.keys().next().value:'Fuhrpark · Sammelbenachrichtigung',lines);
       }
       await db.prepare('DELETE FROM mail_queue WHERE '+claimed).bind(claims).run();
@@ -146,6 +151,6 @@ async function dispatchMail(db,env) {
 
 async function mailState(db,env) {
   const queue=await db.prepare('SELECT count(*) AS pending,max(last_error) AS error FROM mail_queue').first();
-  return {enabled:!!await setting(db,'mailTokens'),...queue,preferences:await mailPreferences(db),adminAddress:env.FUHRPARK_ADMIN_EMAIL};
+  return {enabled:!!await setting(db,'mailTokens'),...queue,preferences:await mailPreferences(db),adminAddress:await adminAddress(db,env)};
 }
-export {gmailScope,recipientAddress,base64Utf8,mailDefaults,mailKinds,mailOrigin,mailPreferences,validateMailPreferences,publicMailOptions,describeJobs,sendMail,mailCutoffs,claimMail,dispatchMail,mailState};
+export {configureOrigin,gmailScope,recipientAddress,base64Utf8,mailDefaults,mailKinds,mailOrigin,mailPreferences,validateMailPreferences,publicMailOptions,describeJobs,sendMail,mailCutoffs,claimMail,dispatchMail,mailState};

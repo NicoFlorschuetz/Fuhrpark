@@ -1,6 +1,7 @@
 import {bereiche, produktNavigation} from './produktbereiche.mjs';
 import {mkdir, readFile, writeFile, copyFile} from 'node:fs/promises';
 import {build} from 'esbuild';
+import {existsSync} from 'node:fs';
 import {checkGlobals} from './tools/check-globals.mjs';
 const theme = await readFile('theme.css','utf8');
 // Geteilte Browser-Module, für Seiten ohne eigenen Bundle-Schritt als einfaches Skript eingesetzt.
@@ -16,7 +17,8 @@ async function legalPage(title, filename) {
 }
 const legalPages = {
   '/datenschutz': await legalPage('Datenschutzerklärung', 'datenschutz.html'),
-  '/nutzungsbedingungen': await legalPage('Nutzungsbedingungen', 'nutzungsbedingungen.html')
+  '/nutzungsbedingungen': await legalPage('Nutzungsbedingungen', 'nutzungsbedingungen.html'),
+  '/impressum': await legalPage('Impressum', 'impressum.html')
 };
 const productCSS = theme + '\n' + await readFile('produkt.css', 'utf8');
 const productHeader = await readFile('produkt-kopf.html', 'utf8');
@@ -48,6 +50,8 @@ for (const file of ['flottenhof.webp', 'mobil.webp', 'fahrzeuge.webp', 'ausstatt
   const path = 'produktbilder/' + file;
   productImages['/' + path] = (await readFile(path)).toString('base64');
 }
+// Logo für fremde Seiten (z. B. die Cloudflare-Anmeldeseite), aus dem App-Icon erzeugt.
+productImages['/logo.png'] = (await readFile('logo.png')).toString('base64');
 const directBookingPage=await readPage('direct-booking.html');
 const materialPage=await readPage('material.html');
 // Verwaltungsoberfläche: Module unter admin/ werden zu einem Skript gebündelt und in die Seite eingesetzt.
@@ -69,7 +73,10 @@ await writeFile('generated/pages.mjs',Object.entries(pages).map(([name,value])=>
 
 // esbuild löst alle Imports auf und bricht bei fehlenden Exporten oder doppelten Namen ab.
 await mkdir('dist/.openai', {recursive:true});
-await build({entryPoints:['worker.mjs'],outfile:'dist/server/index.js',bundle:true,format:'esm',platform:'neutral',target:'es2022',
+// Nur den Default-Export ausliefern: Cloudflare wertet jeden benannten Export als eigenen Einstiegspunkt.
+await build({stdin:{contents:"export {default} from './worker.mjs';",resolveDir:'.',sourcefile:'server-entry.mjs',loader:'js'},outfile:'dist/server/index.js',bundle:true,format:'esm',platform:'neutral',target:'es2022',
   legalComments:'none',logLevel:'warning'});
 await checkGlobals('dist/server/index.js');
-await copyFile('.openai/hosting.json','dist/.openai/hosting.json');
+// hosting.json enthält die Sites-Projektzuordnung und liegt nicht im Repository.
+if (existsSync('.openai/hosting.json')) await copyFile('.openai/hosting.json','dist/.openai/hosting.json');
+else console.warn('Hinweis: .openai/hosting.json fehlt – Build nur für Tests, nicht zum Veröffentlichen.');

@@ -103,7 +103,9 @@ final class Identity: NSObject, ASWebAuthenticationPresentationContextProviding 
 }
 @MainActor @Observable
 final class FleetStore {
-  nonisolated static let origin = "https://fuhrpark-wuerzburg.nifl01.chatgpt.site"
+  nonisolated static let origin = "https://wuerzburg.fuhrpark-planer.de"
+  /// Frühere Adressen, die noch auf gedruckten Meldekarten stehen.
+  nonisolated static let legacyOrigins = ["https://fuhrpark-wuerzburg.nifl01.chatgpt.site"]
   private let network = URLSession(
     configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
   private let identity = Identity()

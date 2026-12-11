@@ -321,8 +321,8 @@ struct SignInScreen: View {
                         Label(store.logoutMessage, systemImage: "info.circle")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                    ActionButton(title: "Mit ChatGPT anmelden", prominent: true) { try await store.login() }
-                    Text("Die Anmeldung öffnet ein sicheres Systemfenster. Danach siehst du die Bereiche, die für dein Konto freigeschaltet sind.")
+                    ActionButton(title: "Anmelden", prominent: true) { try await store.login() }
+                    Text("Die Anmeldung öffnet ein sicheres Systemfenster. Dort meldest du dich mit E-Mail-Code oder Passkey an und siehst danach die Bereiche, die für dein Konto freigeschaltet sind.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
