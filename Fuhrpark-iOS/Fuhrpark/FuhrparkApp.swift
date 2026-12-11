@@ -152,15 +152,6 @@ struct Root: View {
       if value == .active && store.signedIn && !store.data.fields.isEmpty { Task { await load() } }
     }
     .environment(\.fleetReadOnly, store.access?.canEditFleet == false)
-    .safeAreaInset(edge: .top) {
-      if store.access?.canEditFleet == false {
-        Label("Nur Ansicht – mit der Rolle Einsicht kannst du nichts ändern.", systemImage: "eye")
-          .font(.footnote.weight(.semibold))
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 6)
-          .background(.bar)
-      }
-    }
     .tint(FleetTheme.accent)
   }
   private func load() async {
@@ -187,8 +178,10 @@ struct More: View {
                 }
                 SectionHeading(title: "Betrieb", detail: "Deine Arbeitsbereiche")
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 300 : 150))], spacing: 14) {
-                    NavigationLink { TaskList() } label: {
-                        NavigationTile(title: "Aufgaben", detail: "Prüfen und erledigen", symbol: "checklist")
+                    if store.access?.canEditFleet != false {
+                        NavigationLink { TaskList() } label: {
+                            NavigationTile(title: "Aufgaben", detail: "Prüfen und erledigen", symbol: "checklist")
+                        }
                     }
                     NavigationLink { Maintenance() } label: {
                         NavigationTile(title: "Instandhaltung", detail: "Mängel und Werkstatt", symbol: "wrench.and.screwdriver", color: FleetTheme.amber)
@@ -221,7 +214,7 @@ struct More: View {
                     }
                 }
             }.padding(20).buttonStyle(.plain)
-        }.background(FleetTheme.canvas).navigationTitle("Verwaltung")
+        }.background(FleetTheme.canvas).navigationTitle(store.access?.canEditFleet == false ? "Mehr" : "Verwaltung")
     }
 }
 struct RowTitle: View {
@@ -256,6 +249,7 @@ struct AssetPicker: View {
 struct Vehicles: View {
     @Environment(FleetStore.self) private var store
     let board: Bool
+    @Environment(\.fleetReadOnly) private var readOnly
     @State private var query = ""
     @State private var type = ""
     var body: some View {
@@ -272,8 +266,9 @@ struct Vehicles: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if board {
+                    if readOnly { ReadOnlyNotice() }
                     FleetOverview(vehicles: vehicles, data: store.data)
-                    NavigationLink { BookingEditor() } label: { BookingShortcut() }
+                    if !readOnly { NavigationLink { BookingEditor() } label: { BookingShortcut() } }
                     NavigationLink { ReplacementList() } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(FleetTheme.accent)
@@ -313,7 +308,7 @@ struct Vehicles: View {
         .searchable(text: $query, prompt: "Funkrufname oder Kennzeichen")
         .toolbar {
             // The board already shows the large booking card, so only the list gets a toolbar action.
-            if !board {
+            if !board && !readOnly {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink { VehicleEditor(car: Record()) } label: {
                         Label("Fahrzeug anlegen", systemImage: "plus")
@@ -368,6 +363,7 @@ struct VehicleDetail: View {
   @Environment(FleetStore.self) var store
   @Environment(\.dismiss) private var dismiss
   let carID: String
+  @Environment(\.fleetReadOnly) private var readOnly
   private var exists: Bool { store.data.rows("vehicles").contains { $0.id == carID } }
   var body: some View {
     content
@@ -386,8 +382,10 @@ struct VehicleDetail: View {
           LabeledContent("Kennzeichen", value: car.text("licensePlate", "–"))
           LabeledContent("TÜV", value: readable(car.text("inspectionDate", "–")))
           Divider()
-          NavigationLink { VehicleEditor(car: car) } label: {
-            DetailLinkRow(title: "Stammdaten bearbeiten", symbol: "pencil")
+          if !readOnly {
+            NavigationLink { VehicleEditor(car: car) } label: {
+              DetailLinkRow(title: "Stammdaten bearbeiten", symbol: "pencil")
+            }
           }
           NavigationLink { VehicleCard(car: car) } label: {
             DetailLinkRow(title: "QR-Meldekarte", symbol: "qrcode")

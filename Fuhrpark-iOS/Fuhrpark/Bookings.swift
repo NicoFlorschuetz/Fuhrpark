@@ -2,6 +2,7 @@ import SwiftUI
 
 struct Requests: View {
   @Environment(FleetStore.self) var store
+  @Environment(\.fleetReadOnly) private var readOnly
   @State private var search = ""
   @State private var status = ""
   @State private var suggestions = SuggestionBatch()
@@ -19,10 +20,19 @@ struct Requests: View {
       $0.text("requestGroup").isEmpty ? $0.id : $0.text("requestGroup")
     }
     var seen = Set<String>()
+    // Kommende Anfragen zuerst (nächster Termin oben), danach vergangene (jüngste zuerst).
+    let today = timestamp(Date(), day: true)
+    let starts = groups.mapValues { $0.map { $0.text("start") }.min() ?? "" }
     let ids = rows.map { $0.text("requestGroup").isEmpty ? $0.id : $0.text("requestGroup") }.filter
-    { seen.insert($0).inserted }
+    { seen.insert($0).inserted }.sorted { a, b in
+      let (sa, sb) = (starts[a] ?? "", starts[b] ?? "")
+      let (fa, fb) = (sa >= today, sb >= today)
+      if fa != fb { return fa }
+      return fa ? sa < sb : sa > sb
+    }
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 18) {
+      if readOnly { ReadOnlyNotice() }
       SectionHeading(title: "Buchungen", detail: "\(all.filter { $0.text("status") == "Offen" }.count) offen")
       FilterChips(options: ["", "Offen", "Freigegeben", "Abgelehnt", "Storniert"], selection: $status)
       if rows.isEmpty {
@@ -30,42 +40,14 @@ struct Requests: View {
           description: Text("Hier erscheinen Anfragen, die zu deiner Auswahl passen."))
       }
       ForEach(ids, id: \.self) { id in
-        if let items = groups[id], let first = items.first {
+        if let items = groups[id] {
           let summary = RequestSummary(all.filter { ($0.text("requestGroup").isEmpty ? $0.id : $0.text("requestGroup")) == id })
-          if !first.text("requestGroup").isEmpty {
-            ContentCard {
-            DisclosureGroup {
-              ForEach(items) { item in
-                Divider()
-                RequestLink(record: item, batch: suggestions)
-              }
-              ActionButton(title: summary.title + " löschen", role: .destructive, confirm: true) {
-                let positions = all.filter { $0.text("requestGroup") == id }.map(\.identity)
-                var remaining = positions.count
-                while remaining > 0 {
-                  let r = try await store.action(
-                    "/api/requests/delete-group", ["groupId": id, "positions": positions])
-                  let next = r.number("remaining")
-                  guard next < remaining else {
-                    throw FleetError("Löschung unterbrochen. Bitte neu laden.")
-                  }
-                  remaining = next
-                }
-                try await store.refresh()
-              }
-            } label: {
-              RowTitle(
-                title: first.text("purpose"), detail: summary.detail)
-            }
-            }
-          } else {
-            ContentCard { RequestLink(record: first, batch: suggestions) }
-          }
+          ContentCard { RequestCard(groupID: id, items: items, summary: summary, batch: suggestions) }
         }
       }
       }.padding(20)
         .fleetListMotion(rows.map(\.id))
-    }.disclosureGroupStyle(FleetDisclosureStyle()).background(FleetTheme.canvas).navigationTitle("Anfragen").toolbar { BookVehicleToolbarItem() }.searchable(text: $search, prompt: "Anlass, Name oder Fahrzeug").refreshable {
+    }.disclosureGroupStyle(FleetDisclosureStyle()).background(FleetTheme.canvas).navigationTitle("Anfragen").toolbar { if !readOnly { BookVehicleToolbarItem() } }.searchable(text: $search, prompt: "Anlass, Name oder Fahrzeug").refreshable {
       do { try await store.refresh() } catch { store.report(error) }
     }
     // Reload only when the set of open requests or one of their versions changes.
@@ -254,7 +236,11 @@ struct BookingEditor: View {
     verified == revision && free.contains { $0.id == vehicle }
       && (towing.isEmpty || towing.contains { $0.id == tow })
   }
+  @Environment(\.fleetReadOnly) private var readOnly
   var body: some View {
+    if readOnly { RequestDetail(record: record) } else { editor }
+  }
+  private var editor: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 20) {
       if !receipt.isEmpty {

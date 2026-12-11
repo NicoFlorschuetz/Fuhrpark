@@ -34,6 +34,14 @@ requests.forEach(([v,purpose,name,location,sd,st,ed,et,status],i)=>{
     id:id(100+i),eventKey:id(200+i),requestGroup:id(300+i),reference:'D-'+String(1040+i),status,syncState:'none'};
   out.push(`INSERT INTO requests(id,data,version) VALUES(${q(data.id)},${q(JSON.stringify(data))},1);`);
 });
+// Eine Sammelanfrage mit mehreren Terminen und Fahrzeugen.
+[[1,10,'Freigegeben'],[2,10,'Freigegeben'],[1,11,'Offen'],[2,11,'Offen']].forEach(([v,offset,status],i)=>{
+  const vehicle=vehicles.find(x=>x[0]===v);
+  const data={vehicleId:id(v),vehicle:vehicle[1],purpose:'Sanitätsdienst Weihnachtsmarkt',name:'Lena Berger',location:'Marktplatz',
+    start:day(offset,'14:00'),end:day(offset,'22:00'),notes:'',admin:'',requestedType:vehicle[2],quantity:2,position:i%2+1,
+    id:id(120+i),eventKey:id(220+i),requestGroup:id(320),reference:'D-1050',status,syncState:'none'};
+  out.push(`INSERT INTO requests(id,data,version) VALUES(${q(data.id)},${q(JSON.stringify(data))},1);`);
+});
 const history=(text)=>JSON.stringify([{at:now-86400000,action:text}]);
 out.push(`INSERT INTO vehicle_defects(id,vehicle_id,callsign,description,assessment,contact,created_at,status,blocked,history,public_title,workshop_required) VALUES(${[id(400),id(2),'KTW 2','Linker Außenspiegel lässt sich nicht mehr einstellen.','Bedingt','Tim Wagner',now-2*3600000,'Neu',0,'[]','Außenspiegel links',0].map(q)});`);
 out.push(`INSERT INTO vehicle_defects(id,vehicle_id,callsign,description,assessment,contact,created_at,status,blocked,history,public_title,workshop_required) VALUES(${[id(401),id(6),'GW-San','Bremsen quietschen stark beim Anfahren.','Nein','Anna Klein',now-3*86400000,'In Bearbeitung',1,history('Fahrzeug gesperrt'),'Bremsen',1].map(q)});`);
