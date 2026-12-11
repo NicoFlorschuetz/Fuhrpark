@@ -61,11 +61,13 @@ struct MaterialHome: View {
                                 } label: {
                                     Label("Materialmangel melden", systemImage: "plus.circle.fill")
                                 }.buttonStyle(FleetActionStyle())
-                                NavigationLink {
-                                    HandoverVehicleList(role: "material")
-                                } label: {
-                                    Label("Fahrzeugübergaben", systemImage: "checklist")
-                                }.buttonStyle(FleetActionStyle())
+                                if FleetFeatures.handover {
+                                    NavigationLink {
+                                        HandoverVehicleList(role: "material")
+                                    } label: {
+                                        Label("Fahrzeugübergaben", systemImage: "checklist")
+                                    }.buttonStyle(FleetActionStyle())
+                                }
                                 SectionHeading(title: "Materialmeldungen", detail: "\(visible.count) angezeigt")
                                 FilterChips(options: ["Alle", "Offen", "Neu", "In Bearbeitung", "Gesperrt", "Behoben"],
                                             selection: $filter)
@@ -237,8 +239,10 @@ struct MaterialEditor: View {
                         Label("Als behoben melden", systemImage: "checkmark.circle.fill")
                     }.buttonStyle(FleetActionStyle())
                 }
-                NavigationLink("Fahrzeugübergabe – Material") {
-                    VehicleHandover(vehicleID: record.text("vehicleId"), role: "material")
+                if FleetFeatures.handover {
+                    NavigationLink("Fahrzeugübergabe – Material") {
+                        VehicleHandover(vehicleID: record.text("vehicleId"), role: "material")
+                    }
                 }
                 ContentCard(title: "Bearbeitung", symbol: "slider.horizontal.3") {
                     StringPicker(title: "Status", value: $status, options: ["Neu", "In Bearbeitung", "Behoben"])

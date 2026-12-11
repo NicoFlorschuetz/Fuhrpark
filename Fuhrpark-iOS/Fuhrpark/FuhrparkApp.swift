@@ -32,6 +32,12 @@ struct FuhrparkApp: App {
   }
 }
 
+/// Funktionen, die vorerst ausgeblendet sind. Der Code bleibt erhalten.
+enum FleetFeatures {
+  /// Fahrzeugübergabe (Kenntnisnahme am Fahrzeug) – vorerst aus.
+  static let handover = false
+}
+
 /// Mit der Rolle Einsicht sind ändernde Aktionen gesperrt.
 extension EnvironmentValues {
   @Entry var fleetReadOnly = false
@@ -396,8 +402,10 @@ struct VehicleDetail: View {
           NavigationLink { ReportCenter(initialVehicle: car.id) } label: {
             DetailLinkRow(title: "Mangel erfassen", symbol: "exclamationmark.bubble")
           }
-          NavigationLink { VehicleHandover(vehicleID: car.id) } label: {
-            DetailLinkRow(title: "Fahrzeugübergabe", symbol: "checklist")
+          if FleetFeatures.handover {
+            NavigationLink { VehicleHandover(vehicleID: car.id) } label: {
+              DetailLinkRow(title: "Fahrzeugübergabe", symbol: "checklist")
+            }
           }
         }
         ContentCard(title: "Mängelverlauf", symbol: "exclamationmark.bubble") {

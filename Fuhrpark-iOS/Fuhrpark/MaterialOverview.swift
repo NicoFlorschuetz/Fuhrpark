@@ -35,8 +35,10 @@ struct MaterialLocks: View {
             }
             ForEach(groups) { group in
                 ContentCard(title: group.reports.first?.text("callsign") ?? "Fahrzeug", symbol: "lock.fill") {
-                    NavigationLink("Material-Übergabe ansehen") {
-                        VehicleHandover(vehicleID: group.id, role: "material")
+                    if FleetFeatures.handover {
+                        NavigationLink("Material-Übergabe ansehen") {
+                            VehicleHandover(vehicleID: group.id, role: "material")
+                        }
                     }
                     ForEach(group.reports) { report in
                         NavigationLink {

@@ -59,7 +59,7 @@ MÄNGEL UND WERKSTATT
 MATERIAL
 • Fehlendes oder defektes Material erfassen und bearbeiten
 • Ersatz bestätigen und Fahrzeuge bei Bedarf sperren
-• Übergaben nachvollziehen
+• Materialsperren auf einen Blick
 
 ROLLEN FÜR DAS GANZE TEAM
 • Verwaltung, Disposition, Materialwart und Einsicht

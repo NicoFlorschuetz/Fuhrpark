@@ -57,14 +57,14 @@ export const bereiche = [
     aktion: ['Materialmangel melden', '/maengelmeldung']
   },
   {
-    slug: 'ios-app', name: 'iOS-App', title: 'Die Übergabe in der Hand.',
+    slug: 'ios-app', name: 'iOS-App', title: 'Der Fuhrpark in der Hand.',
     intro: 'Die native iPhone-App nutzt dieselben Daten wie die Webverwaltung. Dein freigeschalteter Arbeitsbereich bestimmt, welche Funktionen dir zur Verfügung stehen.',
     bild: 'mobil.webp', alt: 'Ein Smartphone in der Hand neben der offenen Fahrzeugtür',
     thema: 'Unterwegs mit dem iPhone',
     funktionen: [
       ["Im eigenen Arbeitsbereich anmelden", "Nach der Anmeldung richtet sich der Zugriff nach den freigeschalteten Rollen. In der Fuhrparkverwaltung lassen sich Anfragen, Fahrzeuge und Instandhaltung bearbeiten. Der Materialwart hat seinen eigenen Bereich für Ausstattung und Materialmeldungen."],
-      ["Die Übergabe vorbereiten", "Öffne das betreffende Fahrzeug und lies die hinterlegten Sperrgründe, die offenen Fahrzeug- und Materialmängel sowie die nächste bestätigte Buchung. So sind vor der Fahrt sowohl der Zustand als auch der geplante Einsatz sichtbar."],
-      ["Den gelesenen Stand bestätigen", "Bei der Kenntnisnahme werden Konto, Arbeitsbereich, Zeitpunkt und geprüfter Übergabestand festgehalten. Ändert sich der Stand vor der Bestätigung, muss die Übergabe erneut geprüft werden. Eine bestehende Sperre gilt auch nach der Kenntnisnahme."]
+      ["Anfragen unterwegs freigeben", "Neue Anfragen erscheinen nach Datum sortiert, Sammelanfragen bleiben zusammen. Die Verwaltung sieht einen passenden Fahrzeugvorschlag, teilt zu und gibt frei. Wer nur die Rolle Einsicht hat, kann alles ansehen, aber nichts ändern."],
+      ["Mitteilungen nach Rolle", "Push-Mitteilungen melden neue Anfragen, Mängel, Materialmeldungen und Sperren. Jede Person wählt in den Einstellungen, was sie erhalten möchte. Angeboten wird nur, was zu ihrer Rolle passt."],
     ],
     vertiefung: "Mängel unterwegs erfassen",
     ablauf: [
