@@ -841,6 +841,7 @@ async function handleRequest(request,env,ctx) {
     if(path==='/api/admin-email') {
       const address=defectText(input.email,254).toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw Error('Bitte eine gültige E-Mail-Adresse eingeben.');
+      if (address!==defectText(input.confirm,254).toLowerCase()) throw Error('Die beiden Adressen stimmen nicht überein.');
       if (address===await setting(db,'materialManagerEmail')) throw Error('Diese Adresse ist bereits als Materialwart eingetragen.');
       await put(db,'adminEmail',address);
       return json({email:address,changed:address!==adminEmail});

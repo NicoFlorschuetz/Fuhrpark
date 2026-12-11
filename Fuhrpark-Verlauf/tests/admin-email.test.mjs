@@ -13,9 +13,12 @@ test('Verwaltungsadresse lässt sich in der App übertragen',async t=>{
   assert.equal((await page('alt@example.test')).status,200);
   assert.match(await (await page('alt@example.test')).text(),/id="adminEmail"/);
   assert.equal((await post('fremd@example.test',{email:'fremd@example.test'})).status,403);
-  assert.equal((await post('alt@example.test',{email:'kein-mail'})).status,400);
+  assert.equal((await post('alt@example.test',{email:'kein-mail',confirm:'kein-mail'})).status,400);
+  assert.equal((await post('alt@example.test',{email:'neu@example.test',confirm:'nue@example.test'})).status,400);
+  assert.equal((await post('alt@example.test',{email:'neu@example.test'})).status,400);
+  assert.equal((await page('alt@example.test')).status,200);
 
-  const moved=await post('alt@example.test',{email:'Neu@Example.test'});
+  const moved=await post('alt@example.test',{email:'Neu@Example.test',confirm:'neu@example.test '});
   assert.equal(moved.status,200);
   assert.deepEqual(await moved.json(),{email:'neu@example.test',changed:true});
   assert.equal((await page('alt@example.test')).status,403);
