@@ -992,11 +992,18 @@ async function handleRequest(request,env,ctx,audit={}) {
     return json({error:message},400);
   }
 }
-const rootHosts=new Set(['fuhrpark-planer.de','www.fuhrpark-planer.de']);
+// fuhrpark-planer.de ist die Startseite mit den Produktseiten. Alles Weitere (Login, Formulare,
+// Verwaltung) läuft bis auf Weiteres auf der Würzburger Instanz; dorthin wird weitergeleitet.
+const rootHost='fuhrpark-planer.de',instanceOrigin='https://wuerzburg.fuhrpark-planer.de';
+function rootPage(path) {
+  return path==='/' || path.startsWith('/produkt/') || path.startsWith('/produktbilder/') || path==='/logo.png'
+    || Object.hasOwn(legalPages,path) || path==='/support';
+}
 export default {async fetch(request,env,ctx) {
-  // Die Hauptadresse leitet dauerhaft auf die Würzburger Instanz weiter.
   const url=new URL(request.url);
-  if (rootHosts.has(url.hostname)) return Response.redirect('https://wuerzburg.fuhrpark-planer.de'+url.pathname+url.search,301);
+  if (url.hostname==='www.'+rootHost) return Response.redirect('https://'+rootHost+url.pathname+url.search,301);
+  if (url.hostname===rootHost && !rootPage(url.pathname)) return Response.redirect(instanceOrigin+url.pathname+url.search,302);
+  if (url.hostname===new URL(instanceOrigin).hostname && url.pathname==='/' && request.method==='GET') return Response.redirect('https://'+rootHost+'/'+url.search,302);
   // App-Sitzungen des Apple-Prüfzugangs sehen nur die Demo-Datenbank.
   if (await demoRequest(request,env).catch(()=>false)) env=demoEnv(env);
   const audit={};
