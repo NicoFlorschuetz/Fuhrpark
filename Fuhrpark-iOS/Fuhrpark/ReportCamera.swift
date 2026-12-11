@@ -3,9 +3,13 @@ import AVFoundation
 import UIKit
 
 enum VehicleQR {
-    static func vehicleID(_ text: String, origin: String = FleetStore.origin) -> String? {
-        guard let link = URLComponents(string: text), let allowed = URLComponents(string: origin),
-              link.scheme == "https", link.host == allowed.host, link.port == allowed.port,
+    static func vehicleID(_ text: String, origin: String? = nil) -> String? {
+        let origins = origin.map { [$0] } ?? [FleetStore.origin] + FleetStore.legacyOrigins
+        guard let link = URLComponents(string: text), link.scheme == "https",
+              origins.contains(where: { candidate in
+                  guard let allowed = URLComponents(string: candidate) else { return false }
+                  return link.host == allowed.host && link.port == allowed.port
+              }),
               link.user == nil, link.password == nil, link.fragment == nil,
               ["/maengelmeldung", "/maengelmeldung/"].contains(link.path) else { return nil }
         let items = link.queryItems ?? []

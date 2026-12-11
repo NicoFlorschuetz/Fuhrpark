@@ -75,6 +75,15 @@ struct OfflineAcceptanceTests {
         }
     }
 
+    @Test func printedQRFromFormerAddressStillWorks() {
+        let path = "/maengelmeldung?fahrzeug=AK%20W%C3%BC%2041%2F71%2F70"
+        #expect(VehicleQR.vehicleID(FleetStore.origin + path) == "AK Wü 41/71/70")
+        for legacy in FleetStore.legacyOrigins {
+            #expect(VehicleQR.vehicleID(legacy + path) == "AK Wü 41/71/70")
+        }
+        #expect(VehicleQR.vehicleID("https://evil.invalid" + path) == nil)
+    }
+
     @Test func encryptedDraftSurvivesRestartAndIsAccountSeparated() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

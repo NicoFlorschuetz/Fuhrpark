@@ -274,9 +274,9 @@ struct SignInScreen: View {
                 .background(FleetTheme.navy.gradient, in: RoundedRectangle(cornerRadius: 28))
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Willkommen in der Verwaltung").font(.title3.bold())
-                    Text("Melde dich mit deinem freigeschalteten ChatGPT-Konto an.")
+                    Text("Melde dich mit deiner freigeschalteten E-Mail-Adresse an. Du erhältst dazu einen Code per Mail.")
                         .foregroundStyle(.secondary)
-                    ActionButton(title: "Mit ChatGPT anmelden") { try await store.login() }
+                    ActionButton(title: "Anmelden") { try await store.login() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .buttonBorderShape(.roundedRectangle(radius: 14))

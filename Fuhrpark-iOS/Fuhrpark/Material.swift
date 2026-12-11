@@ -33,7 +33,7 @@ struct MaterialHome: View {
                         Text("Materialwart").font(.largeTitle.bold())
                         Text("Mit dem freigeschalteten Konto anmelden, um Materialmeldungen und Sperren zu bearbeiten.")
                             .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        ActionButton(title: "Mit ChatGPT anmelden", prominent: true) {
+                        ActionButton(title: "Anmelden", prominent: true) {
                             try await store.login()
                         }
                     }.padding(24)
