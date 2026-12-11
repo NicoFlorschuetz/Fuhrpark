@@ -140,22 +140,23 @@ App Store Connect → deine App → links **„App-Datenschutz“** → **„Los
 
 1. „Erfassen Sie oder Ihre Drittanbieter Daten von dieser App?“ → **Ja, wir erfassen Daten von dieser App** → Weiter.
 2. Diese Datentypen ankreuzen (alles andere frei lassen):
-   - **Kontaktinformationen:** ☑ Name, ☑ E-Mail-Adresse
+   - **Kontaktinformationen:** ☑ Name, ☑ E-Mail-Adresse, ☑ Telefonnummer
    - **Benutzerinhalte:** ☑ Fotos oder Videos, ☑ Andere Benutzerinhalte
    - **Kennungen:** ☑ Benutzer-ID
    → Speichern.
-3. Für **jeden** der fünf Datentypen erscheint „Einrichten“. Dort jeweils gleich beantworten:
+3. Für **jeden** der sechs Datentypen erscheint „Einrichten“. Dort jeweils gleich beantworten:
    - Wofür? → nur **App-Funktionalität** ankreuzen → Weiter
    - „Sind die Daten mit der Identität des Benutzers verknüpft?“ → **Ja**
    - „Werden die Daten für Tracking verwendet?“ → **Nein**
    → Speichern.
-4. Oben rechts **„Veröffentlichen“** klicken (geht erst, wenn alle fünf eingerichtet sind).
+4. Oben rechts **„Veröffentlichen“** klicken (geht erst, wenn alle sechs eingerichtet sind).
 5. Ergebnis auf der Produktseite: „Mit dir verknüpfte Daten: Kontaktinformationen, Benutzerinhalte, Kennungen“ und
    „Daten, die zum Tracking verwendet werden: keine“.
 
 Warum genau diese:
 - *Name, E-Mail-Adresse:* Benutzerliste und Anmeldung per Code; Name der anfragenden Person.
-- *Fotos:* Fotos zu Mängel- und Materialmeldungen.
+- *Telefonnummer:* das freie Feld „Kontakt für Rückfragen“ enthält oft eine Telefonnummer.
+- *Fotos:* Fotos zu Mängel- und Materialmeldungen; mit der Meldung und dem Kontakt gespeichert, daher verknüpft.
 - *Andere Benutzerinhalte:* Anfragen, Meldungen, Notizen, Werkstatttermine.
 - *Benutzer-ID:* Kennung der Anmeldesitzung.
 - Nicht angeben: Standort, Kontakte, Diagnose, Nutzungsdaten, Werbung – die App erfasst nichts davon und enthält keine
