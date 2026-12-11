@@ -1,0 +1,32 @@
+# Eigene Cloudflare-Instanz für Würzburg unter wuerzburg.fuhrpark-planer.de.
+# Weitere Organisationen bekommen eine Kopie dieser Datei mit eigenem Namen, eigener D1 und eigenem R2-Bucket.
+name = "fuhrpark-wuerzburg"
+main = "dist/server/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [{ pattern = "wuerzburg.fuhrpark-planer.de", custom_domain = true }]
+
+[build]
+command = "npm run build"
+
+[triggers]
+# Push-Wiederholungen arbeiten mit Minuten-Abständen.
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fuhrpark-wuerzburg"
+database_id = "014fb14a-f458-47b4-9678-22f5ca26fd03"
+migrations_dir = "drizzle"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "fuhrpark-wuerzburg"
+
+[vars]
+PUBLIC_ORIGIN = "https://wuerzburg.fuhrpark-planer.de"
+# Werte aus Cloudflare Zero Trust → Access → Anwendung (Team-Domain und Application Audience Tag).
+# Solange beide leer sind, gilt die ChatGPT-Anmeldung.
+ACCESS_TEAM_DOMAIN = ""
+ACCESS_AUD = ""
+# Als Secret setzen (npx wrangler secret put …): FUHRPARK_ADMIN_EMAIL, APNS_TEAM_ID, APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TOPIC

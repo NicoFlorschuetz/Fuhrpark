@@ -5,7 +5,8 @@ import {addDefectObservation,defectBlock,defectCard,defectList,defectOccupancy,d
 import {calendarMonth,fleet,saveVehicle,vehicleFor,vehicleTypes} from './fleet.mjs';
 import {defectPage,directBookingPage,legalPages,materialPage,page,productImages,productPages,publicPage} from './generated/pages.mjs';
 import {deviceExchange,deviceHex,deviceLogin} from './ios-session.mjs';
-import {dispatchMail,gmailScope,mailOrigin,mailPreferences,mailState,publicMailOptions,recipientAddress,sendMail,validateMailPreferences} from './mail.mjs';
+import {accessMode,accessSignIn,accessSignOut,identify,providerLabel,signInUrl,signOutUrl} from './auth.mjs';
+import {configureOrigin,dispatchMail,gmailScope,mailOrigin,mailPreferences,mailState,publicMailOptions,recipientAddress,sendMail,validateMailPreferences} from './mail.mjs';
 import {materialList,reportPhoto,reviewMaterial,validPost} from './material.mjs';
 import {mobileAccess,mobileHandover} from './mobile.mjs';
 import {dispatchPush,registerPush} from './push.mjs';
@@ -624,6 +625,12 @@ async function requestStatus(db,authorization) {
 }
 
 
+const legacyOrigin='https://fuhrpark-wuerzburg.nifl01.chatgpt.site';
+function adaptHtml(body,env,origin) {
+  let text=String(body).replaceAll(legacyOrigin,origin);
+  if (accessMode(env)) text=text.replaceAll('/signout-with-chatgpt?return_to=','/abmelden?return_to=').replaceAll('/signin-with-chatgpt?return_to=','/anmelden?return_to=');
+  return text;
+}
 const iosAdminSections=new Set(['dashboard','aufgaben','woche','anfragen','calendar','fleet','instandhaltung','defects','werkstatt','mail','settings']);
 function iosAdminPage(template) {
   return template.replace(/<!-- web-only -->[\s\S]*?<!-- \/web-only -->/g,'')
@@ -631,8 +638,12 @@ function iosAdminPage(template) {
 }
 async function handleRequest(request,env,ctx) {
   const url=new URL(request.url), path=url.pathname, db=env.DB;
-  let user=request.headers.get('oai-authenticated-user-id');
-  let email = request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();
+  configureOrigin(env);
+  if (accessMode(env) && request.method==='GET') {
+    if (path==='/anmelden') return await accessSignIn(request,url,env,headers);
+    if (path==='/abmelden') return await accessSignOut(request,url,env,headers);
+  }
+  let {user,email}=await identify(request,env);
   const adminEmail = env.FUHRPARK_ADMIN_EMAIL?.trim().toLowerCase();
   let admin = Boolean(user && email && adminEmail && email === adminEmail);
   const submit = request.method === 'POST' && path === '/api/requests';
@@ -645,7 +656,7 @@ async function handleRequest(request,env,ctx) {
   try {
     const feed=/^\/kalender\/abo\/([a-f0-9]{64})\.ics$/.exec(path);
     if(request.method==='GET' && feed)return await subscriptionFeed(db,feed[1]);
-    if(path==='/ios/login') return await deviceLogin(request,url,db,admin,user,adminEmail,email);
+    if(path==='/ios/login') return await deviceLogin(request,url,db,admin,user,adminEmail,email,env);
     if(path==='/ios/exchange') return await deviceExchange(request,db,adminEmail);
     const deviceToken=request.headers.get('X-Fuhrpark-Session');
     if(deviceToken && path.startsWith('/api/')) {
@@ -675,9 +686,9 @@ async function handleRequest(request,env,ctx) {
     const materialPageRoute=path==='/materialverwaltung' || path==='/materialverwaltung/';
     const materialApi=path==='/api/material/list' || path==='/api/material/review' || path.startsWith('/api/material/photo/');
     if (materialPageRoute || materialApi) {
-      if (!user && materialPageRoute) return new Response(null,{status:302,headers:{...headers,Location:'/signin-with-chatgpt?return_to=%2Fmaterialverwaltung'}});
-      if (!user || !email || email!==await setting(db,'materialManagerEmail')) return json({error:'Für die Materialverwaltung ist ein freigeschaltetes ChatGPT-Konto erforderlich.'},403);
-      if (request.method==='GET' && materialPageRoute) return new Response(materialPage,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+      if (!user && materialPageRoute) return new Response(null,{status:302,headers:{...headers,Location:signInUrl(env,'/materialverwaltung')}});
+      if (!user || !email || email!==await setting(db,'materialManagerEmail')) return json({error:'Für die Materialverwaltung ist eine freigeschaltete '+providerLabel(env)+' erforderlich.'},403);
+      if (request.method==='GET' && materialPageRoute) return new Response(adaptHtml(materialPage,env,url.origin),{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (request.method==='GET' && path==='/api/material/list') return json(await materialList(db));
       if (request.method==='GET' && path.startsWith('/api/material/photo/')) return await reportPhoto(env,path.split('/').pop(),true);
       if (request.method!=='POST' || path!=='/api/material/review') return json({error:'Nicht gefunden.'},404);
@@ -689,7 +700,7 @@ async function handleRequest(request,env,ctx) {
       return response;
     }
     if (request.method==='GET') {
-      const html = body => new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+      const html = body => new Response(adaptHtml(body,env,url.origin),{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (path==='/maengelmeldung' || path==='/maengelmeldung/') return html(defectPage);
       if (path==='/api/known-defects') return await knownDefects(db,url.searchParams.get('vehicle') || '',url.searchParams.get('bereich')==='material');
       if (path==='/api/defect-vehicles') return json((await db.prepare('SELECT id,name,type FROM fleet_assets AS vehicles ORDER BY name COLLATE NOCASE').all()).results);
@@ -716,8 +727,8 @@ async function handleRequest(request,env,ctx) {
         if(admin) return Response.redirect(url.origin+'/verwaltung',302);
         if(user && email && email===await setting(db,'materialManagerEmail')) return Response.redirect(url.origin+'/materialverwaltung',302);
         const account=user
-          ? '<h1>Zugang ausstehend</h1><p>Für dieses Konto ist noch kein Arbeitsbereich freigeschaltet. Bitte wende dich an deine Fuhrparkverwaltung.</p><a class="button" href="/signout-with-chatgpt?return_to=%2Flogin" target="_top">Konto wechseln</a>'
-          : '<h1>Anmelden oder registrieren</h1><p>Nutze dein ChatGPT-Konto für den Zugang. Wenn du noch kein Konto hast, kannst du bei der Anmeldung eines erstellen.</p><a class="button" href="/signin-with-chatgpt?return_to=%2Flogin" target="_top">Mit ChatGPT fortfahren</a><p class="hint">Deine Verwaltung schaltet deinen Arbeitsbereich separat frei.</p>';
+          ? '<h1>Zugang ausstehend</h1><p>Für dieses Konto ist noch kein Arbeitsbereich freigeschaltet. Bitte wende dich an deine Fuhrparkverwaltung.</p><a class="button" href="'+signOutUrl(env,'/login')+'" target="_top">Konto wechseln</a>'
+          : (accessMode(env)?'<h1>Anmelden</h1><p>Du erhältst einen Anmeldecode an deine freigeschaltete E-Mail-Adresse.</p><a class="button" href="'+signInUrl(env,'/login')+'" target="_top">Mit E-Mail anmelden</a>':'<h1>Anmelden oder registrieren</h1><p>Nutze dein ChatGPT-Konto für den Zugang. Wenn du noch kein Konto hast, kannst du bei der Anmeldung eines erstellen.</p><a class="button" href="/signin-with-chatgpt?return_to=%2Flogin" target="_top">Mit ChatGPT fortfahren</a><p class="hint">Deine Verwaltung schaltet deinen Arbeitsbereich separat frei.</p>');
         return html(productPages.login.replace('<!-- zugang -->',account));
       }
       if (path==='/anfrage' || path==='/anfrage/' || path==='/status') {
@@ -745,17 +756,17 @@ async function handleRequest(request,env,ctx) {
         const section=ios && iosAdminSections.has(url.searchParams.get('bereich')) ? url.searchParams.get('bereich') : '';
         if (!user) {
           const destination=path+(section?'?bereich='+section:'');
-          return new Response(null,{status:302,headers:{...headers,Location:'/signin-with-chatgpt?return_to='+encodeURIComponent(destination)}});
+          return new Response(null,{status:302,headers:{...headers,Location:signInUrl(env,destination)}});
         }
         if (!ios && !admin && email && email===await setting(db,'materialManagerEmail')) return new Response(null,{status:302,headers:{...headers,Location:'/materialverwaltung'}});
-        if (!admin) return new Response('Dieses ChatGPT-Konto ist für die Fuhrparkverwaltung nicht freigeschaltet.',{status:403,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
+        if (!admin) return new Response('Diese '+providerLabel(env)+' ist für die Fuhrparkverwaltung nicht freigeschaltet.',{status:403,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
         if (section) return new Response(null,{status:302,headers:{...headers,Location:path+'#'+section}});
         const template=path.endsWith('/buchen')?directBookingPage:page;
         return html(ios?iosAdminPage(template):template);
       }
     }
     if(path==='/oauth/callback' && !user && request.method==='GET' && url.searchParams.get('state')?.endsWith('-native')) {
-      return Response.redirect(url.origin+'/signin-with-chatgpt?return_to='+encodeURIComponent(url.pathname+url.search),302);
+      return Response.redirect(url.origin+signInUrl(env,url.pathname+url.search),302);
     }
     const revise=request.method==='POST' && path==='/api/status/revise';
     const report=request.method==='POST' && path==='/api/defect-report';
@@ -940,6 +951,7 @@ async function handleRequest(request,env,ctx) {
 export default {async fetch(request,env,ctx) {
   return withSecurityHeaders(await handleRequest(request,env,ctx),env);
 },async scheduled(event,env,ctx) {
+  configureOrigin(env);
   ctx.waitUntil(dispatchPush(env.DB,env));
 }};
 export {calendar,scope,eventsURL,berlin,encoder,random,headers,json,instant,booking,bookingDetails,setting,put,google,exchange,access,eventAPI,verifyCalendar,activateMigration,check,googleEventsForPeriod,googleEventsBetween,calendarText,escapePattern,calendarVehiclePattern,matchingGoogleEvent,checkGoogleCollision,assignedName,suggestions,availableOptions,sync,occupied,reservedVehicle,reservedTow,occupiedByVehicle,periodLabel,conflictLabel,conflictQuery,reconcileDeletedEvents,editHold,update,saveBookingRow,directBooking,digest,bookingWindow,checkWindow,grantFor,editableKeys,publicFields,editableStatus,propose,deleteRequest,deleteRequestGroup,submitRequest,requestStatus,iosAdminSections,iosAdminPage};

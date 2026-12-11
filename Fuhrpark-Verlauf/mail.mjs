@@ -19,7 +19,12 @@ function base64Utf8(text) {
 const mailDefaults={adminRecipient:'',replyTo:'',new:true,revision:true,receipt:true,decision:true,cancel:true,
   adminCadence:'immediate',applicantCadence:'immediate',afterGroup:false};
 const mailKinds=['new','revision','receipt','decision','cancel'];
-const mailOrigin='https://fuhrpark-wuerzburg.nifl01.chatgpt.site';
+let mailOrigin='https://fuhrpark-wuerzburg.nifl01.chatgpt.site';
+// Öffentliche Adresse für Links in Mails; auf eigenen Domains per PUBLIC_ORIGIN gesetzt.
+function configureOrigin(env) {
+  const origin=String(env?.PUBLIC_ORIGIN || '').trim().replace(/\/+$/,'');
+  if (/^https:\/\/[a-z0-9.-]+$/i.test(origin)) mailOrigin=origin;
+}
 
 async function mailPreferences(db) {
   return {...mailDefaults,...await setting(db,'mailPreferences')};
@@ -148,4 +153,4 @@ async function mailState(db,env) {
   const queue=await db.prepare('SELECT count(*) AS pending,max(last_error) AS error FROM mail_queue').first();
   return {enabled:!!await setting(db,'mailTokens'),...queue,preferences:await mailPreferences(db),adminAddress:env.FUHRPARK_ADMIN_EMAIL};
 }
-export {gmailScope,recipientAddress,base64Utf8,mailDefaults,mailKinds,mailOrigin,mailPreferences,validateMailPreferences,publicMailOptions,describeJobs,sendMail,mailCutoffs,claimMail,dispatchMail,mailState};
+export {configureOrigin,gmailScope,recipientAddress,base64Utf8,mailDefaults,mailKinds,mailOrigin,mailPreferences,validateMailPreferences,publicMailOptions,describeJobs,sendMail,mailCutoffs,claimMail,dispatchMail,mailState};

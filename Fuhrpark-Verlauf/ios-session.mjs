@@ -1,10 +1,11 @@
 import {digest,headers,json,random,setting} from './worker.mjs';
+import {signInUrl} from './auth.mjs';
 // Device credentials and one-time codes use separate key namespaces in the expiring state store.
 const deviceHex=/^[a-f0-9]{64}$/;
-async function deviceLogin(request,url,db,admin,user,adminEmail,email) {
+async function deviceLogin(request,url,db,admin,user,adminEmail,email,env) {
   const challenge=url.searchParams.get('challenge'), state=url.searchParams.get('state');
   if (!deviceHex.test(challenge || '') || !deviceHex.test(state || '')) return json({error:'Ungültige Anmeldung.'},400);
-  if (!user && request.method==='GET') return Response.redirect(url.origin+'/signin-with-chatgpt?return_to='+encodeURIComponent(url.pathname+url.search),302);
+  if (!user && request.method==='GET') return Response.redirect(url.origin+signInUrl(env,url.pathname+url.search),302);
   if (!admin && (!email || email!==await setting(db,'materialManagerEmail'))) return json({error:'Dieses Konto hat keinen Verwaltungszugang.'},403);
   if (request.method==='GET') {
     // Keep Origin on the same-origin form POST; no-referrer can turn it into null.

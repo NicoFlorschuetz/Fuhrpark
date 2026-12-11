@@ -70,7 +70,8 @@ await writeFile('generated/pages.mjs',Object.entries(pages).map(([name,value])=>
 
 // esbuild löst alle Imports auf und bricht bei fehlenden Exporten oder doppelten Namen ab.
 await mkdir('dist/.openai', {recursive:true});
-await build({entryPoints:['worker.mjs'],outfile:'dist/server/index.js',bundle:true,format:'esm',platform:'neutral',target:'es2022',
+// Nur den Default-Export ausliefern: Cloudflare wertet jeden benannten Export als eigenen Einstiegspunkt.
+await build({stdin:{contents:"export {default} from './worker.mjs';",resolveDir:'.',sourcefile:'server-entry.mjs',loader:'js'},outfile:'dist/server/index.js',bundle:true,format:'esm',platform:'neutral',target:'es2022',
   legalComments:'none',logLevel:'warning'});
 await checkGlobals('dist/server/index.js');
 // hosting.json enthält die Sites-Projektzuordnung und liegt nicht im Repository.

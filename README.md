@@ -32,6 +32,15 @@ Sicherheit: Alle HTML-Seiten erhalten eine Content-Security-Policy, die Inline-S
 
 Datenbank: Häufig abgefragte Felder der Anfragen (`req_start`, `req_status`, `request_group` …) sind generierte Spalten aus `requests.data` (Migration 0027). Geschrieben wird weiterhin nur `data`.
 
+## Eigene Cloudflare-Instanz
+
+`Fuhrpark-Verlauf/wrangler.toml` beschreibt die Instanz `wuerzburg.fuhrpark-planer.de` (Worker, D1, R2, Cron jede Minute).
+
+- Anmeldung: Sind `ACCESS_TEAM_DOMAIN` und `ACCESS_AUD` gesetzt, schützt Cloudflare Access nur den Pfad `/anmelden`. Die App prüft dort das signierte Access-JWT und setzt ein eigenes Sitzungs-Cookie (`fp_session`, 12 Stunden). `/abmelden` beendet beide Sitzungen. Ohne diese Werte gilt weiter die ChatGPT-Anmeldung.
+- `PUBLIC_ORIGIN` bestimmt die Adresse in Mail-Links und im Google-Hinweis.
+- Secrets: `npx wrangler secret put FUHRPARK_ADMIN_EMAIL` (ebenso `APNS_*`).
+- Deploy: `npx wrangler deploy`, Migrationen: `npx wrangler d1 migrations apply DB --remote`.
+
 # Lokaler Prototyp
 
 Zielkalender: juh.fuhrpark@gmail.com
