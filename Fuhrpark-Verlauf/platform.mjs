@@ -257,8 +257,12 @@ async function platformApi(request,url,env,ctx,platformPage) {
     const stats=await Promise.all(orgs.map(org=>orgStats(env,org)));
     const account=await db.prepare("SELECT value FROM settings WHERE name='googleAccount'").first();
     const connected=await db.prepare("SELECT 1 AS ok FROM settings WHERE name='mailTokens'").first();
+    const client=await db.prepare("SELECT value FROM settings WHERE name='client'").first();
+    const source=await db.prepare("SELECT value FROM settings WHERE name='clientSource'").first();
+    const clientId=client?JSON.parse(client.value).client_id:'';
     return json({admin,origin:rootOrigin,redirect:googleRedirect,
-      sender:{connected:Boolean(connected),account:account?JSON.parse(account.value):''},
+      sender:{connected:Boolean(connected),account:account?JSON.parse(account.value):'',
+        client:clientId?(source?JSON.parse(source.value):'wuerzburg'):'',clientId:clientId?clientId.slice(0,12)+'…':''},
       organizations:orgs.map((org,index)=>({slug:org.slug,name:org.name,status:org.status,storage:org.storage,
         adminEmail:org.admin_email || '',createdAt:org.created_at,...stats[index]}))});
   }
@@ -267,6 +271,19 @@ async function platformApi(request,url,env,ctx,platformPage) {
   if (path==='/plattform/api/logout') {
     await db.prepare('DELETE FROM oauth_states WHERE id=?').bind('platform-session:'+await digest(readCookie(request,platformCookie))).run();
     return new Response('{}',{headers:{...headers,'Content-Type':'application/json','Set-Cookie':`${platformCookie}=; Path=/plattform; Max-Age=0; HttpOnly; Secure; SameSite=Strict`}});
+  }
+  // Eigener Google-Webclient für den Plattform-Absender (JSON-Datei aus der Google Cloud Console).
+  if (path==='/plattform/api/client') {
+    const client=input.web;
+    if (!client?.client_id?.endsWith('.apps.googleusercontent.com') || !client.client_secret || !client.redirect_uris?.includes(googleRedirect))
+      return json({error:'Bitte die JSON-Datei eines Google-Webclients mit der Weiterleitungs-URI '+googleRedirect+' hochladen.'},400);
+    // Ein neuer Client braucht eine neue Verbindung; die alte gehört zum vorherigen Client.
+    await db.batch([
+      db.prepare("INSERT INTO settings(name,value) VALUES('client',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value").bind(JSON.stringify({client_id:client.client_id,client_secret:client.client_secret})),
+      db.prepare("INSERT INTO settings(name,value) VALUES('clientSource',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value").bind(JSON.stringify('eigen')),
+      db.prepare("DELETE FROM settings WHERE name IN ('mailTokens','googleAccount')")
+    ]);
+    return json({ok:true});
   }
   if (path==='/plattform/api/google') {
     let client=await db.prepare("SELECT value FROM settings WHERE name='client'").first();

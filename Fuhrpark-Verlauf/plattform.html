@@ -67,7 +67,12 @@ code{background:var(--wash);padding:.1rem .35rem;border-radius:.3rem;font-size:.
       <h2>Absender für Anmeldecodes</h2>
       <p id="senderState"></p>
       <p class="note">Organisationen ohne eigenes Gmail-Konto bekommen ihre Anmeldecodes über dieses Konto. Im Google-Cloud-Projekt muss dafür die Weiterleitungs-URI <code id="redirect"></code> beim Webclient eingetragen sein.</p>
-      <p style="margin-top:1rem"><button class="button" id="connect" type="button">Gmail-Konto verbinden</button></p>
+      <p class="note" id="clientState"></p>
+      <p style="margin-top:1rem;display:flex;gap:.6rem;flex-wrap:wrap;align-items:center">
+        <label class="ghost" for="clientFile" style="display:inline-block;font-weight:600;cursor:pointer">Eigenen Google-Client hochladen (JSON)</label>
+        <input type="file" id="clientFile" accept="application/json,.json" hidden>
+        <button class="button" id="connect" type="button">Gmail-Konto verbinden</button>
+      </p>
       <p class="msg" id="senderMessage" hidden></p>
     </section>
   </div>
@@ -135,6 +140,15 @@ code{background:var(--wash);padding:.1rem .35rem;border-radius:.3rem;font-size:.
   $('connect').addEventListener('click',async()=>{
     try{location.href=(await post('/plattform/api/google')).url;}catch(error){show($('senderMessage'),error.message);}
   });
+  $('clientFile').addEventListener('change',async()=>{
+    const file=$('clientFile').files[0];$('clientFile').value='';
+    if(!file)return;
+    try{
+      const parsed=JSON.parse(await file.text());
+      await post('/plattform/api/client',{web:parsed.web});
+      show($('senderMessage'),'Client gespeichert. Jetzt mit dem Absenderkonto verbinden.',true);await load();
+    }catch(error){show($('senderMessage'),error instanceof SyntaxError?'Das ist keine gültige JSON-Datei.':error.message);}
+  });
   async function load(){
     const response=await fetch('/plattform/api/overview');
     if(response.status===401){$('login').hidden=false;$('dashboard').hidden=true;return;}
@@ -144,6 +158,9 @@ code{background:var(--wash);padding:.1rem .35rem;border-radius:.3rem;font-size:.
     $('redirect').textContent=data.redirect;
     $('senderState').textContent=data.sender.connected?'Verbunden mit '+data.sender.account+'.':'Noch kein Konto verbunden. Bis dahin bekommen nur Organisationen mit eigenem Gmail-Konto ihre Codes.';
     $('connect').textContent=data.sender.connected?'Anderes Konto verbinden':'Gmail-Konto verbinden';
+    $('clientState').textContent=data.sender.client==='eigen'?'Google-Client: eigener Client ('+data.sender.clientId+').'
+      :data.sender.client==='wuerzburg'?'Google-Client: übernommen aus Würzburg. Damit kann nur das Würzburger Konto verbinden.'
+      :'Google-Client: noch keiner. Ohne Upload wird beim Verbinden der Würzburger Client übernommen.';
   }
   load();
 })();

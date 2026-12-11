@@ -236,6 +236,21 @@ test('Eigene Betreiberadresse hat Vorrang vor der Würzburger Startadresse',asyn
   assert.equal(sent.at(-1).to,'betreiber@example.test');
 });
 
+test('Eigener Google-Client für den Plattform-Absender ersetzt die alte Verbindung',async t=>{
+  const {fetch,sent}=setup(t);
+  await fetch(root+'/plattform/api/code',{method:'POST',body:{email:adminEmail}});
+  const verify=await fetch(root+'/plattform/api/verify',{method:'POST',body:{email:adminEmail,code:codeFrom(sent[0])}});
+  const cookie=cookieOf(verify);
+  const wrong=await fetch(root+'/plattform/api/client',{method:'POST',cookie,body:{web:{client_id:'x.apps.googleusercontent.com',client_secret:'s',redirect_uris:['https://example.test/cb']}}});
+  assert.equal(wrong.status,400);
+  const ok=await fetch(root+'/plattform/api/client',{method:'POST',cookie,body:{web:{client_id:'abc123def456ghi.apps.googleusercontent.com',client_secret:'s',redirect_uris:[root+'/plattform/oauth/callback']}}});
+  assert.equal(ok.status,200);
+  const overview=await (await fetch(root+'/plattform/api/overview',{cookie})).json();
+  assert.equal(overview.sender.client,'eigen');
+  assert.equal(overview.sender.connected,false);
+  assert.ok(!JSON.stringify(overview).includes('"s"'));
+});
+
 test('Würzburg meldet sich unter /wue mit Code an und behält den festen Absender',async t=>{
   const {fetch,sent}=setup(t);
   await fetch(root+'/wue/login/code',{method:'POST',form:{email:'dispo@wue.test',return_to:'/login'}});
