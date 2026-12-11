@@ -109,7 +109,7 @@ struct SettingsPage: View {
       }
       if !mail && store.signedIn {
         ContentCard(title: "Konto", symbol: "person.crop.circle") {
-          ActionButton(title: "Auf diesem iPhone abmelden", role: .destructive, confirm: true) {
+          ActionButton(title: "Auf diesem iPhone abmelden", role: .destructive, confirm: true, readOnlyAllowed: true) {
             try await store.logout()
           }
         }

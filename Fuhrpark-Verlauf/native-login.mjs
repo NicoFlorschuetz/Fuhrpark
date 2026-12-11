@@ -2,7 +2,8 @@
 // sechsstelligen Code an freigeschaltete Adressen, und die App tauscht den Code gegen eine Gerätesitzung.
 // Die Antwort auf die Code-Anforderung ist immer gleich, damit sich nicht ausprobieren lässt,
 // welche Adressen freigeschaltet sind.
-import {adminAddress,digest,json,random,setting} from './worker.mjs';
+import {digest,json,random} from './worker.mjs';
+import {rolesFor} from './users.mjs';
 import {sendMail} from './mail.mjs';
 import {clientAddress} from './rate-limit.mjs';
 
@@ -25,7 +26,7 @@ function normalizedEmail(value) {
   return email.length<=254 && emailPattern.test(email) ? email : '';
 }
 async function allowedEmail(db,env,email) {
-  return Boolean(email) && (email===await adminAddress(db,env) || email===await setting(db,'materialManagerEmail'));
+  return Boolean(email) && (await rolesFor(db,env,email)).size>0;
 }
 function sixDigits() {
   // Verwirft Werte oberhalb des letzten vollen Millionenblocks, damit alle Codes gleich wahrscheinlich sind.

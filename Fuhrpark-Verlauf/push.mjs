@@ -1,6 +1,7 @@
 import {materialBlock} from './defects.mjs';
 import {validPost} from './material.mjs';
-import {adminAddress,digest,json,random} from './worker.mjs';
+import {digest,json,random} from './worker.mjs';
+import {fleetManagers} from './users.mjs';
 // Device subscriptions remain bound to an active, authorized iOS session.
 function pushConfigured(env) {
   return Boolean(env.APNS_PRIVATE_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_TOPIC);
@@ -43,12 +44,12 @@ async function pushJWT(env) {
 }
 async function dispatchPush(db,env) {
   if(!pushConfigured(env)) return;
-  const now=Date.now(),admin=await adminAddress(db,env);
-  if(!admin) return;
+  const now=Date.now(),recipients=await fleetManagers(db,env);
+  if(!recipients.length) return;
   await db.prepare(`DELETE FROM push_jobs WHERE created_at<? OR NOT EXISTS (
     SELECT 1 FROM push_devices d JOIN oauth_states s ON s.id=d.session_key
-    WHERE d.id=push_jobs.device_id AND d.session_key=push_jobs.session_key AND ((push_jobs.kind='request' AND d.enabled=1) OR (push_jobs.kind='defect' AND d.defects_enabled=1) OR (push_jobs.kind='materialBlock' AND d.material_blocks_enabled=1)) AND s.expires>? AND s.verifier=?)`)
-    .bind(now-86400000,now,admin).run();
+    WHERE d.id=push_jobs.device_id AND d.session_key=push_jobs.session_key AND ((push_jobs.kind='request' AND d.enabled=1) OR (push_jobs.kind='defect' AND d.defects_enabled=1) OR (push_jobs.kind='materialBlock' AND d.material_blocks_enabled=1)) AND s.expires>? AND s.verifier IN (SELECT value FROM json_each(?)))`)
+    .bind(now-86400000,now,JSON.stringify(recipients)).run();
   const {results}=await db.prepare(`SELECT j.*,d.token,d.environment,d.sound FROM push_jobs j
     JOIN push_devices d ON d.id=j.device_id WHERE j.done=0 AND j.attempts<8 AND j.next_at<=? ORDER BY j.created_at LIMIT 30`).bind(now).all();
   if(!results.length) return;

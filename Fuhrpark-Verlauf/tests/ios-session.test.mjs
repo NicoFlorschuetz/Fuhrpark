@@ -44,7 +44,8 @@ test('material iOS sessions cannot access fleet administration and are revoked w
   const env={DB,FUHRPARK_ADMIN_EMAIL:admin};
   const get=(path,init)=>worker.fetch(new Request(origin+path,init),env);
   const auth={'oai-authenticated-user-id':'admin','oai-authenticated-user-email':admin,Origin:origin,'X-CSRF-Token':'same-origin','Content-Type':'application/json'};
-  const role=email=>get('/api/material-manager',{method:'POST',headers:auth,body:JSON.stringify({email})});
+  const role=email=>email?get('/api/users/save',{method:'POST',headers:auth,body:JSON.stringify({email,roles:['material']})})
+    :get('/api/users/delete',{method:'POST',headers:auth,body:JSON.stringify({email:manager})});
   assert.equal((await role(manager)).status,200);
   const verifier='7'.repeat(64),challenge=createHash('sha256').update(verifier).digest('hex');
   const response=await get('/ios/login?challenge='+challenge+'&state='+'8'.repeat(64),{method:'POST',headers:{...auth,'oai-authenticated-user-id':'material-user','oai-authenticated-user-email':manager}});

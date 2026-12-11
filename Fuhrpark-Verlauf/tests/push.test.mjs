@@ -38,7 +38,7 @@ test('push registration requires admin device session; grouped requests deduplic
   assert.equal((await register(false)).status,200);assert.equal(jobs().length,0);
   insert('three','other');assert.equal(jobs().length,0);
   DB.prepare('UPDATE oauth_states SET verifier=? WHERE id=?').bind('material@fleet.test',session).run();
-  DB.prepare('INSERT INTO settings(name,value) VALUES(?,?)').bind('materialManagerEmail',JSON.stringify('material@fleet.test')).run();
+  DB.prepare('INSERT INTO users(email,roles) VALUES(?,?)').bind('material@fleet.test','["material"]').run();
   assert.equal((await register()).status,403);
   const noSession=await worker.fetch(new Request(origin+'/api/push/device',{method:'POST',headers:{'oai-authenticated-user-id':'admin-user','oai-authenticated-user-email':admin,Origin:origin,'X-CSRF-Token':'same-origin'},body:'{}'}),env);
   assert.equal(noSession.status,403);
@@ -110,7 +110,7 @@ test('material review triggers immediate push only for a successful new block',a
   const {DB,env}=fixture(t);configure(env);
   await worker.fetch(new Request(origin+'/api/push/device',{method:'POST',headers:{'X-Fuhrpark-Session':token,Origin:origin,'X-CSRF-Token':'same-origin'},
     body:JSON.stringify({token:device,environment:'development',enabled:false,sound:false,materialBlocks:true})}),env);
-  DB.prepare('INSERT INTO settings(name,value) VALUES(?,?)').bind('materialManagerEmail',JSON.stringify('material@fleet.test')).run();
+  DB.prepare('INSERT INTO users(email,roles) VALUES(?,?)').bind('material@fleet.test','["material"]').run();
   DB.prepare(`INSERT INTO material_reports(id,vehicle_id,callsign,item,issue,description,assessment,contact,created_at)
     VALUES('m','car','Car','Item','Fehlt','Description','Nein','',?)`).bind(Date.now()).run();
   const oldFetch=globalThis.fetch;t.after(()=>globalThis.fetch=oldFetch);

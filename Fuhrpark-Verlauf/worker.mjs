@@ -6,6 +6,7 @@ import {calendarMonth,fleet,saveVehicle,vehicleFor,vehicleTypes} from './fleet.m
 import {defectPage,directBookingPage,legalPages,materialPage,page,productImages,productPages,publicPage} from './generated/pages.mjs';
 import {deviceExchange,deviceHex,deviceLogin} from './ios-session.mjs';
 import {requestCode,verifyCode} from './native-login.mjs';
+import {adminAddress,deleteUser,listUsers,permissions,rolesFor,saveUser} from './users.mjs';
 import {accessMode,accessSignIn,accessSignOut,identify,loginUrl,providerLabel,safeReturn,signInUrl,signOutUrl} from './auth.mjs';
 import {configureOrigin,dispatchMail,gmailScope,mailOrigin,mailPreferences,mailState,publicMailOptions,recipientAddress,sendMail,validateMailPreferences} from './mail.mjs';
 import {materialList,reportPhoto,reviewMaterial,validPost} from './material.mjs';
@@ -52,11 +53,6 @@ function bookingDetails(vehicle,input) {
 async function setting(db,name) {
   const row = await db.prepare('SELECT value FROM settings WHERE name=?').bind(name).first();
   return row ? JSON.parse(row.value) : null;
-}
-// Die Verwaltungsadresse lässt sich in der App ändern; FUHRPARK_ADMIN_EMAIL gilt nur, bis dort eine gespeichert ist.
-async function adminAddress(db,env) {
-  const stored=await setting(db,'adminEmail');
-  return String(typeof stored==='string' && stored ? stored : env?.FUHRPARK_ADMIN_EMAIL || '').trim().toLowerCase();
 }
 function put(db,name,value) {
   return db.prepare('INSERT INTO settings(name,value) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value').bind(name,JSON.stringify(value)).run();
@@ -651,6 +647,12 @@ function adaptHtml(body,env,origin) {
   if (accessMode(env)) text=text.replaceAll('/signout-with-chatgpt?return_to=','/abmelden?return_to=').replaceAll('/signin-with-chatgpt?return_to=','/anmelden?return_to=');
   return text;
 }
+// Lesende Abfragen, die als POST gesendet werden; auch mit der Rolle Einsicht erlaubt.
+const readPosts=new Set(['/api/vehicle-suggestions','/api/vehicle-suggestions/batch','/api/workshop/check','/api/direct-booking/options']);
+// Funktionen, die nur die Rolle Verwaltung nutzen darf.
+const settingsPaths=new Set(['/api/users/save','/api/users/delete','/api/mail/preferences','/api/mail/test','/api/mail/retry',
+  '/api/config','/api/migration/activate','/api/connect','/api/mail/connect','/api/migration/calendar','/api/migration/mail',
+  '/api/calendar/check','/api/calendar/targets','/api/calendar/display','/api/calendar/sources','/api/calendar/links']);
 const iosAdminSections=new Set(['dashboard','aufgaben','woche','anfragen','calendar','fleet','instandhaltung','defects','werkstatt','mail','settings']);
 function iosAdminPage(template) {
   return template.replace(/<!-- web-only -->[\s\S]*?<!-- \/web-only -->/g,'')
@@ -665,7 +667,10 @@ async function handleRequest(request,env,ctx) {
   }
   let {user,email}=await identify(request,env);
   const adminEmail = await adminAddress(db,env);
-  let admin = Boolean(user && email && adminEmail && email === adminEmail);
+  let roles=user?await rolesFor(db,env,email):new Set();
+  let can=permissions(roles);
+  // admin: Einstellungen, Benutzer und Verbindungen; can.fleetRead/fleetWrite: Fuhrparkbereich.
+  let admin=can.admin;
   const submit = request.method === 'POST' && path === '/api/requests';
   const redirect=url.origin+'/oauth/callback';
   const flush=async()=>{
@@ -676,8 +681,8 @@ async function handleRequest(request,env,ctx) {
   try {
     const feed=/^\/kalender\/abo\/([a-f0-9]{64})\.ics$/.exec(path);
     if(request.method==='GET' && feed)return await subscriptionFeed(db,feed[1]);
-    if(path==='/ios/login') return await deviceLogin(request,url,db,admin,user,adminEmail,email,env);
-    if(path==='/ios/exchange') return await deviceExchange(request,db,adminEmail);
+    if(path==='/ios/login') return await deviceLogin(request,url,db,roles,user,email,env);
+    if(path==='/ios/exchange') return await deviceExchange(request,db,env);
     // Anmeldung der App per E-Mail-Code, ohne Browserfenster.
     if(path==='/ios/code') return await requestCode(request,db,env,ctx);
     if(path==='/ios/verify') return await verifyCode(request,db,env);
@@ -686,31 +691,31 @@ async function handleRequest(request,env,ctx) {
       if(!deviceHex.test(deviceToken)) return json({error:'Bitte erneut anmelden.'},401);
       const key='device-session:'+await digest(deviceToken);
       const session=await db.prepare('SELECT owner,verifier FROM oauth_states WHERE id=? AND expires>?').bind(key,Date.now()).first();
-      const materialEmail=await setting(db,'materialManagerEmail');
       if(!session) return json({error:'Bitte erneut anmelden.'},401);
       if(path==='/api/device-logout' && request.method==='POST') {
         await db.batch([db.prepare('DELETE FROM push_jobs WHERE session_key=?').bind(key),db.prepare('DELETE FROM push_devices WHERE session_key=?').bind(key),db.prepare('DELETE FROM oauth_states WHERE id=?').bind(key)]);
         return json({signedOut:true});
       }
-      if(!session.verifier || (session.verifier!==adminEmail && session.verifier!==materialEmail)) return json({error:'Verwaltungszugang entzogen.'},401);
-      user=session.owner;email=session.verifier;admin=Boolean(adminEmail && email===adminEmail);
+      const sessionRoles=await rolesFor(db,env,session.verifier);
+      if(!sessionRoles.size) return json({error:'Verwaltungszugang entzogen.'},401);
+      user=session.owner;email=session.verifier;roles=sessionRoles;can=permissions(roles);admin=can.admin;
     }
     if(path==='/api/session' || path==='/api/handover') {
       if(!deviceToken || !user || !email) return json({error:'Bestätigte iOS-Sitzung erforderlich.'},401);
-      const access=await mobileAccess(db,user,email,adminEmail);
+      const access=await mobileAccess(user,roles);
       if(!access.roles.length) return json({error:'Verwaltungszugang entzogen.'},403);
       if(path==='/api/session') return request.method==='GET'?json(access):json({error:'Methode nicht erlaubt.'},405);
       return await mobileHandover(request,url,db,access,'device-session:'+await digest(deviceToken));
     }
     if(path==='/api/push/device') {
-      if(!admin || !deviceToken) return json({error:'Fuhrpark-Zugang erforderlich.'},403);
+      if(!can.fleetWrite || !deviceToken) return json({error:'Fuhrpark-Zugang erforderlich.',permission:can.fleetRead},403);
       return await registerPush(request,url,db,env,'device-session:'+await digest(deviceToken));
     }
     const materialPageRoute=path==='/materialverwaltung' || path==='/materialverwaltung/';
     const materialApi=path==='/api/material/list' || path==='/api/material/review' || path.startsWith('/api/material/photo/');
     if (materialPageRoute || materialApi) {
       if (!user && materialPageRoute) return new Response(null,{status:302,headers:{...headers,Location:loginUrl(env,'/materialverwaltung')}});
-      if (!user || !email || email!==await setting(db,'materialManagerEmail')) return json({error:'Für die Materialverwaltung ist eine freigeschaltete '+providerLabel(env)+' erforderlich.'},403);
+      if (!user || !email || !can.material) return json({error:'Für die Materialverwaltung ist eine freigeschaltete '+providerLabel(env)+' erforderlich.'},403);
       if (request.method==='GET' && materialPageRoute) return new Response(adaptHtml(materialPage,env,url.origin),{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (request.method==='GET' && path==='/api/material/list') return json(await materialList(db));
       if (request.method==='GET' && path.startsWith('/api/material/photo/')) return await reportPhoto(env,path.split('/').pop(),true);
@@ -727,12 +732,12 @@ async function handleRequest(request,env,ctx) {
       if (path==='/maengelmeldung' || path==='/maengelmeldung/') return html(defectPage);
       if (path==='/api/known-defects') return await knownDefects(db,url.searchParams.get('vehicle') || '',url.searchParams.get('bereich')==='material');
       if (path==='/api/defect-vehicles') return json((await db.prepare('SELECT id,name,type FROM fleet_assets AS vehicles ORDER BY name COLLATE NOCASE').all()).results);
-      if ((path==='/verwaltung/meldekarte' || path==='/ios/verwaltung/meldekarte') && admin) {
+      if ((path==='/verwaltung/meldekarte' || path==='/ios/verwaltung/meldekarte') && can.fleetRead) {
         const vehicle=await db.prepare('SELECT id,name FROM fleet_assets AS vehicles WHERE id=?').bind(url.searchParams.get('fahrzeug') || '').first();
         if (!vehicle) return json({error:'Fahrzeug nicht gefunden.'},404);
         return html(defectCard(url.origin,vehicle,path.startsWith('/ios/')));
       }
-      if (path.startsWith('/api/defect-photo/') && admin) {
+      if (path.startsWith('/api/defect-photo/') && can.fleetRead) {
         return await reportPhoto(env,path.split('/').pop(),false);
       }
       if (Object.hasOwn(legalPages,path)) return html(legalPages[path]);
@@ -748,8 +753,8 @@ async function handleRequest(request,env,ctx) {
       }
       if (path==='/login' || path==='/login/') {
         const returnTo=url.searchParams.has('return_to')?safeReturn(url.searchParams.get('return_to')):'/login';
-        if(admin) return Response.redirect(url.origin+(returnTo==='/login'?'/verwaltung':returnTo),302);
-        if(user && email && email===await setting(db,'materialManagerEmail')) return Response.redirect(url.origin+'/materialverwaltung',302);
+        if(can.fleetRead) return Response.redirect(url.origin+(returnTo==='/login'?'/verwaltung':returnTo),302);
+        if(can.material) return Response.redirect(url.origin+(returnTo==='/login'?'/materialverwaltung':returnTo),302);
         const account=user
           ? '<h1>Zugang ausstehend</h1><p>Für dieses Konto ist noch kein Arbeitsbereich freigeschaltet. Bitte wende dich an deine Fuhrparkverwaltung.</p><a class="button" href="'+signOutUrl(env,'/login')+'" target="_top">Konto wechseln</a>'
           : (accessMode(env)?'<h1>Anmelden</h1><p>Du erhältst einen Anmeldecode an deine freigeschaltete E-Mail-Adresse.</p><a class="button" href="'+signInUrl(env,returnTo)+'" target="_top">Mit E-Mail anmelden</a><p class="hint">Auf der nächsten Seite wählst du E-Mail-Code oder Passkey.</p>':'<h1>Anmelden oder registrieren</h1><p>Nutze dein ChatGPT-Konto für den Zugang. Wenn du noch kein Konto hast, kannst du bei der Anmeldung eines erstellen.</p><a class="button" href="/signin-with-chatgpt?return_to=%2Flogin" target="_top">Mit ChatGPT fortfahren</a><p class="hint">Deine Verwaltung schaltet deinen Arbeitsbereich separat frei.</p>');
@@ -782,8 +787,8 @@ async function handleRequest(request,env,ctx) {
           const destination=path+(section?'?bereich='+section:'');
           return new Response(null,{status:302,headers:{...headers,Location:loginUrl(env,destination)}});
         }
-        if (!ios && !admin && email && email===await setting(db,'materialManagerEmail')) return new Response(null,{status:302,headers:{...headers,Location:'/materialverwaltung'}});
-        if (!admin) return new Response('Diese '+providerLabel(env)+' ist für die Fuhrparkverwaltung nicht freigeschaltet.',{status:403,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
+        if (!ios && !can.fleetRead && can.material) return new Response(null,{status:302,headers:{...headers,Location:'/materialverwaltung'}});
+        if (!can.fleetRead) return new Response('Diese '+providerLabel(env)+' ist für die Fuhrparkverwaltung nicht freigeschaltet.',{status:403,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
         if (section) return new Response(null,{status:302,headers:{...headers,Location:path+'#'+section}});
         const template=path.endsWith('/buchen')?directBookingPage:page;
         return html(ios?iosAdminPage(template):template);
@@ -795,14 +800,19 @@ async function handleRequest(request,env,ctx) {
     const revise=request.method==='POST' && path==='/api/status/revise';
     const report=request.method==='POST' && path==='/api/defect-report';
     const observe=request.method==='POST' && path==='/api/defect-observation';
-    if (!admin && !submit && !revise && !report && !observe) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
+    if (!can.fleetRead && !submit && !revise && !report && !observe) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
+    // Rechte je Funktion: Einsicht nur lesen, Disposition ohne Einstellungen, Verwaltung alles.
+    const forbidden=message=>json({error:message,permission:true},403);
+    if (request.method==='POST' && !can.fleetWrite && !submit && !revise && !report && !observe && !readPosts.has(path)) return forbidden('Mit der Rolle Einsicht kannst du nur ansehen, nicht ändern.');
+    if (!admin && settingsPaths.has(path)) return forbidden('Diese Einstellung darf nur die Verwaltung ändern.');
+    if (!admin && request.method==='GET' && path==='/oauth/callback') return forbidden('Diese Einstellung darf nur die Verwaltung ändern.');
     const state=async()=>{
       const {results}=await db.prepare('SELECT data,version FROM requests ORDER BY rowid DESC').all();
       const pending=await setting(db,'oauthMigration');
       const migration=pending?{id:pending.id,calendarReady:!!pending.tokens,mailReady:!!pending.mailTokens}:null;
       const directory=(await db.prepare('SELECT name,kind FROM workshop_directory ORDER BY name,kind').all()).results;
       const checkmarks=(await db.prepare('SELECT task_key,revision FROM task_checkmarks').all()).results;
-      return json({adminEmail,materialManagerEmail:await setting(db,'materialManagerEmail') || '',checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
+      return json({adminEmail,me:{email,roles:[...roles]},users:admin?await listUsers(db):undefined,checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
     if(request.method==='GET' && path==='/api/calendar/settings')return json(await calendarSettings(db));
@@ -843,7 +853,7 @@ async function handleRequest(request,env,ctx) {
     }
     if (request.method!=='POST') return json({error:'Nicht gefunden.'},404);
     if (!validPost(request,url)) return json({error:'Seite bitte neu laden.'},403);
-    if (!admin) {const limited=await rateLimited(db,request,path);if(limited) return limited}
+    if (!can.fleetWrite) {const limited=await rateLimited(db,request,path);if(limited) return limited}
     const adminReport=path==='/api/defect-create';
     const limit=(report || adminReport)?1450000:100000;
     if (Number(request.headers.get('Content-Length'))>limit) return json({error:'Datei zu groß.'},413);
@@ -857,19 +867,11 @@ async function handleRequest(request,env,ctx) {
       return json(await availableOptions(db,{start:input.start,end:input.end},input.type));
     }
     if(path==='/api/direct-booking') return json(await directBooking(db,input));
-    if(path==='/api/admin-email') {
-      const address=defectText(input.email,254).toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw Error('Bitte eine gültige E-Mail-Adresse eingeben.');
-      if (address!==defectText(input.confirm,254).toLowerCase()) throw Error('Die beiden Adressen stimmen nicht überein.');
-      if (address===await setting(db,'materialManagerEmail')) throw Error('Diese Adresse ist bereits als Materialwart eingetragen.');
-      await put(db,'adminEmail',address);
-      return json({email:address,changed:address!==adminEmail});
-    }
-    if(path==='/api/material-manager') {
-      const address=defectText(input.email,254).toLowerCase();
-      if (address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw Error('Bitte eine gültige E-Mail-Adresse eingeben.');
-      await put(db,'materialManagerEmail',address);
-      return json({email:address});
+    if(path==='/api/users/save') {await saveUser(db,input);return await state()}
+    if(path==='/api/users/delete') {
+      if (String(input.email || '').trim().toLowerCase()===email) throw Error('Du kannst dich nicht selbst entfernen.');
+      await deleteUser(db,input);
+      return await state();
     }
     if(path==='/api/task-check') {
       const {key,revision,checked}=input;

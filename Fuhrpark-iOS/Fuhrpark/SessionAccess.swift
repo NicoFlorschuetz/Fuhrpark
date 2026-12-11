@@ -4,8 +4,20 @@ import CryptoKit
 struct SessionAccess: Codable, Equatable {
     let accountID: String
     let roles: [String]
+    /// Stufe im Fuhrparkbereich: "admin" (Verwaltung), "dispatch" (Disposition) oder "viewer" (Einsicht).
+    /// Ältere Server senden keine Stufe; dann gilt wie bisher die volle Verwaltung.
+    let fleetRole: String?
     var allowsFleet: Bool { roles.contains("fleet") }
     var allowsMaterial: Bool { roles.contains("material") }
+    var canEditFleet: Bool { allowsFleet && fleetRole != "viewer" }
+    var canManageSettings: Bool { allowsFleet && (fleetRole == nil || fleetRole == "admin") }
+    var fleetRoleTitle: String {
+        switch fleetRole {
+        case "dispatch": "Disposition"
+        case "viewer": "Einsicht"
+        default: "Verwaltung"
+        }
+    }
 
     init(_ record: Record) throws {
         let id = record.text("accountId")
@@ -14,6 +26,8 @@ struct SessionAccess: Codable, Equatable {
         }
         accountID = id
         self.roles = roles.filter { ["fleet", "material"].contains($0) }
+        let level = record.fields["fleetRole"] as? String
+        fleetRole = ["admin", "dispatch", "viewer"].contains(level ?? "") ? level : nil
     }
 
     var isLegacySession: Bool { accountID.hasPrefix("legacy-session-") }

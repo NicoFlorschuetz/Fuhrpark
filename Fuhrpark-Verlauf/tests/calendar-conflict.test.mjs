@@ -21,6 +21,7 @@ test('Calendar conflicts across suggestions, editor and approval', async t => {
     prepare(sql) {
       return {bind(...args){this.args=args;return this},
         first() {
+          if (sql.includes('FROM users')) return sql.includes('count(*)')?{total:0}:null;
           if (sql.includes('FROM settings')) return connected?{value:JSON.stringify({access_token:'test',expiresAt:Date.now()+600000})}:null;
           if (sql.includes('FROM requests')) return {data:JSON.stringify(row),version:1};
           if (sql.includes('FROM fleet_assets')) return first;

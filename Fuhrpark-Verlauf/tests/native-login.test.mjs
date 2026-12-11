@@ -27,7 +27,7 @@ async function setup(t) {
   const tokens={access_token:'test',refresh_token:'test',expiresAt:Date.now()+3600000};
   await DB.batch([
     DB.prepare('INSERT INTO settings(name,value) VALUES(?,?)').bind('mailTokens',JSON.stringify(tokens)),
-    DB.prepare('INSERT INTO settings(name,value) VALUES(?,?)').bind('materialManagerEmail',JSON.stringify('lager@example.test'))
+    DB.prepare('INSERT INTO users(email,roles) VALUES(?,?)').bind('lager@example.test','["material"]')
   ]);
   const env={DB,FUHRPARK_ADMIN_EMAIL:'chef@example.test'};
   const post=(path,body,ip='203.0.113.7')=>worker.fetch(new Request(origin+path,{method:'POST',
@@ -98,7 +98,7 @@ test('Abgelaufene Codes und entzogene Rollen geben keine Sitzung',async t=>{
   assert.match((await (await post('/ios/verify',{email:'lager@example.test',code:codeFrom(sent[0])})).json()).error,/abgelaufen/);
 
   await post('/ios/code',{email:'lager@example.test'});
-  await DB.prepare('UPDATE settings SET value=? WHERE name=?').bind(JSON.stringify(''),'materialManagerEmail').run();
+  await DB.prepare('DELETE FROM users WHERE email=?').bind('lager@example.test').run();
   assert.equal((await post('/ios/verify',{email:'lager@example.test',code:codeFrom(sent[1])})).status,403);
 });
 

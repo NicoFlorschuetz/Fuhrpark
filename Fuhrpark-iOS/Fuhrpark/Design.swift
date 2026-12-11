@@ -503,7 +503,7 @@ struct LoadingScreen: View {
                 if store.notice == nil {
                     ProgressView().controlSize(.large)
                 } else {
-                    ActionButton(title: "Erneut laden", prominent: true) { try await store.refresh() }
+                    ActionButton(title: "Erneut laden", prominent: true, readOnlyAllowed: true) { try await store.refresh() }
                 }
             }
             .padding(28)

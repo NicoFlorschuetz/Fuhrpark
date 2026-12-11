@@ -32,12 +32,19 @@ struct FuhrparkApp: App {
   }
 }
 
+/// Mit der Rolle Einsicht sind ändernde Aktionen gesperrt.
+extension EnvironmentValues {
+  @Entry var fleetReadOnly = false
+}
 struct ActionButton: View {
   let title: String
   var role: ButtonRole? = nil
   var confirm = false
   var prominent = false
   var compact = false
+  /// Auch mit der Rolle Einsicht nutzbar, etwa Abmelden oder Neuladen.
+  var readOnlyAllowed = false
+  @Environment(\.fleetReadOnly) private var fleetReadOnly
   private var isCompact: Bool { compact }
   let perform: () async throws -> Void
   @State private var working = false
@@ -55,7 +62,7 @@ struct ActionButton: View {
       .frame(maxWidth: isCompact ? nil : .infinity)
     }
     .buttonStyle(FleetActionStyle(prominent: prominent, compact: isCompact))
-    .disabled(working)
+    .disabled(working || (fleetReadOnly && !readOnlyAllowed))
     .confirmationDialog(title + "?", isPresented: $confirmation, titleVisibility: .visible) {
       Button(title, role: role) { run() }
       Button("Abbrechen", role: .cancel) {}
@@ -144,6 +151,16 @@ struct Root: View {
     .onChange(of: phase) { _, value in
       if value == .active && store.signedIn && !store.data.fields.isEmpty { Task { await load() } }
     }
+    .environment(\.fleetReadOnly, store.access?.canEditFleet == false)
+    .safeAreaInset(edge: .top) {
+      if store.access?.canEditFleet == false {
+        Label("Nur Ansicht – mit der Rolle Einsicht kannst du nichts ändern.", systemImage: "eye")
+          .font(.footnote.weight(.semibold))
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, 6)
+          .background(.bar)
+      }
+    }
     .tint(FleetTheme.accent)
   }
   private func load() async {
@@ -154,6 +171,7 @@ struct Root: View {
 struct More: View {
     var changeArea: (() -> Void)? = nil
     @Environment(FleetStore.self) private var store
+    private var settingsAllowed: Bool { store.access?.canManageSettings ?? false }
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
         ScrollView {
@@ -178,19 +196,25 @@ struct More: View {
                     NavigationLink { Vehicles(board: false) } label: {
                         NavigationTile(title: "Fahrzeuge", detail: "Stammdaten und Akten", symbol: "car.2.fill")
                     }
-                    NavigationLink { SettingsPage(mail: true) } label: {
-                        NavigationTile(title: "E-Mail", detail: "Versand und Mitteilungen", symbol: "envelope", color: FleetTheme.green)
+                    if settingsAllowed {
+                        NavigationLink { SettingsPage(mail: true) } label: {
+                            NavigationTile(title: "E-Mail", detail: "Versand und Mitteilungen", symbol: "envelope", color: FleetTheme.green)
+                        }
                     }
                 }
-                NavigationLink { NotificationSettings() } label: {
-                    ContentCard {
-                        MenuRow(title: "Benachrichtigungen", detail: "Anfragen, Mängel und TÜV-Erinnerungen", symbol: "bell.badge")
+                if store.access?.canEditFleet != false {
+                    NavigationLink { NotificationSettings() } label: {
+                        ContentCard {
+                            MenuRow(title: "Benachrichtigungen", detail: "Anfragen, Mängel und TÜV-Erinnerungen", symbol: "bell.badge")
+                        }
                     }
                 }
-                SectionHeading(title: "Verbindungen")
-                NavigationLink { SettingsPage(mail: false) } label: {
+                SectionHeading(title: settingsAllowed ? "Verbindungen" : "Konto")
+                NavigationLink { SettingsPage(mail: false, accountOnly: !settingsAllowed) } label: {
                     ContentCard {
-                        MenuRow(title: "Einstellungen", detail: "Kalender, Verbindungen und Konto", symbol: "slider.horizontal.3")
+                        MenuRow(title: settingsAllowed ? "Einstellungen" : "Konto",
+                                detail: settingsAllowed ? "Kalender, Verbindungen und Konto" : "Rolle: " + (store.access?.fleetRoleTitle ?? "") + " · Abmelden",
+                                symbol: settingsAllowed ? "slider.horizontal.3" : "person.crop.circle")
                     }
                 }
             }.padding(20).buttonStyle(.plain)

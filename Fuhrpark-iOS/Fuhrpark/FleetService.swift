@@ -181,7 +181,9 @@ final class FleetStore {
     {
       clear()
     }
-    if http.statusCode == 403 && !roleProbe && path.hasPrefix("/api/") {
+    // Ein Rechtefehler („Nur Ansicht“, „Nur die Verwaltung“) ist kein entzogener Zugang.
+    let permissionOnly = ((try? JSONSerialization.jsonObject(with: bytes)) as? Fields)?["permission"] as? Bool == true
+    if http.statusCode == 403 && !roleProbe && !permissionOnly && path.hasPrefix("/api/") {
       sessionEpoch = UUID()
       rolesConfirmed = false
       checkingAccess = false

@@ -7,7 +7,7 @@ const origin='https://fleet.invalid',admin='fleet@test.invalid',material='materi
 const hash=s=>createHash('sha256').update(s).digest('hex');
 function fixture(t) {
  const DB=testDatabase(t),env={DB,FUHRPARK_ADMIN_EMAIL:admin};
- DB.prepare('INSERT INTO settings(name,value) VALUES(?,?)').bind('materialManagerEmail',JSON.stringify(material)).run();
+ DB.prepare('INSERT INTO users(email,roles) VALUES(?,?)').bind(material,'["material"]').run();
  const tokens={fleet:'a'.repeat(64),material:'b'.repeat(64),revoked:'c'.repeat(64)};
  for(const [role,token] of Object.entries(tokens)) DB.prepare('INSERT INTO oauth_states VALUES(?,?,?,?)').bind('device-session:'+hash(token),role+'-user',role==='fleet'?admin:role==='material'?material:'revoked@test.invalid',Date.now()+86400000).run();
  const call=(role,path,body)=>worker.fetch(new Request(origin+path,{method:body?'POST':'GET',headers:{'X-Fuhrpark-Session':tokens[role],Origin:origin,'X-CSRF-Token':'same-origin','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}),env);
@@ -19,10 +19,10 @@ test('current account roles, revoked entry and logout independent of role',async
  const a=await (await call('fleet','/api/session')).json();assert.deepEqual(a.roles,['fleet']);
  const b=await (await call('material','/api/session')).json();assert.deepEqual(b.roles,['material']);assert.notEqual(a.accountId,b.accountId);
  assert.equal((await call('revoked','/api/session')).status,401);
- DB.prepare('UPDATE settings SET value=? WHERE name=?').bind(JSON.stringify('different@test.invalid'),'materialManagerEmail').run();
+ DB.prepare('UPDATE users SET email=? WHERE email=?').bind('different@test.invalid',material).run();
  assert.equal((await call('material','/api/session')).status,401);
  assert.equal((await call('material','/api/device-logout',{})).status,200);
- DB.prepare('UPDATE settings SET value=? WHERE name=?').bind(JSON.stringify(material),'materialManagerEmail').run();
+ DB.prepare('UPDATE users SET email=? WHERE email=?').bind(material,'different@test.invalid').run();
  assert.equal((await call('material','/api/session')).status,401);
  DB.prepare('UPDATE oauth_states SET owner=? WHERE owner=?').bind('material-user','fleet-user').run();
  assert.equal((await (await call('fleet','/api/session')).json()).accountId,b.accountId);

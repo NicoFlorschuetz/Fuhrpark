@@ -57,7 +57,7 @@ struct VehicleHandover: View {
                             Text(role == "fleet" ? "Fuhrpark" : "Materialwart")
                         }
                     } else {
-                        ActionButton(title: "Übergabe als gesehen bestätigen", confirm: true, prominent: true) {
+                        ActionButton(title: "Übergabe als gesehen bestätigen", confirm: true, prominent: true, readOnlyAllowed: true) {
                             await acknowledge()
                         }.disabled(working || snapshot.loading || !snapshot.error.isEmpty || !store.rolesConfirmed
                                    || store.access?.roles.contains(role) != true)

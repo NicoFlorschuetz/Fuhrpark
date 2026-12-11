@@ -56,7 +56,7 @@ final class FleetNotifications {
     func synchronize(_ store: FleetStore) async {
         let epoch = store.sessionEpoch
         await checkPermission()
-        guard store.sessionEpoch == epoch, store.rolesConfirmed, store.access?.allowsFleet == true else { return }
+        guard store.sessionEpoch == epoch, store.rolesConfirmed, store.access?.canEditFleet == true else { return }
         if store.signedIn && store.data.fields["vehicles"] != nil {
             schedule(store.data)
         }

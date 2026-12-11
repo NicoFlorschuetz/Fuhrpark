@@ -166,3 +166,11 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 .fleet-status{display:grid;justify-items:start;gap:.3rem}
 
 .calendar-items{list-style:none;padding:0}.calendar-items li{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;padding:.55rem 0}.calendar-items li span{margin-right:auto;padding-inline-start:.5rem}#calendarItemForm{display:grid;gap:1rem}#calendarIntegrations{max-width:850px}#calendarDayDetails{margin:0 0 1rem;padding:0 0 .75rem;border-bottom:1px solid var(--line)}#targetSelects label{display:grid;gap:.35rem;margin:.75rem 0}#calendarTargets{margin:1rem 0}#entryTarget{width:100%}
+/* Benutzer und Rollen */
+.role-help{margin:.4rem 0 1rem;padding-left:1.2rem}.role-help li{margin:.2rem 0}
+#userForm fieldset{border:1px solid var(--line);border-radius:.6rem;margin:.8rem 0;display:flex;flex-wrap:wrap;gap:.4rem 1.2rem}
+#userForm label.check{display:inline-flex;align-items:center;gap:.4rem;font-weight:500}
+#userForm label.check input{width:auto;margin:0}
+#userRows td{vertical-align:top}#userRows .actions{white-space:nowrap;text-align:right}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#readOnlyNotice{margin:.4rem 0 1rem}

@@ -14,11 +14,11 @@ test('Material reporting, role isolation and independent vehicle locks',async t=
     return worker.fetch(new Request(origin+path,{headers,method:body?'POST':'GET',body:body && JSON.stringify(body)}),{DB,FUHRPARK_ADMIN_EMAIL:admin});
   }
   assert.equal((await call('/api/material/list',manager)).status,403);
-  assert.equal((await call('/api/material-manager',admin,{email:manager})).status,200);
+  assert.equal((await call('/api/users/save',admin,{email:manager,roles:['material']})).status,200);
   assert.equal((await call('/verwaltung',manager)).headers.get('location'),'/materialverwaltung');
   assert.equal((await call('/materialverwaltung',manager)).status,200);
   assert.equal((await call('/api/bootstrap',manager)).status,403);
-  assert.equal((await call('/api/material-manager',manager,{email:''})).status,403);
+  assert.equal((await call('/api/users/delete',manager,{email:manager})).status,403);
   const vehicleId='AK Wü 41/71/70';
   const input={requestKey:'a'.repeat(32),area:'material',vehicleId,description:'Akku lädt nicht',item:'Absaugpumpe',issue:'Defekt',assessment:'Nein',contact:'Privater Kontakt',blocked:true};
   const available=async()=>(await (await call('/api/vehicles')).json()).some(v=>v.id===vehicleId);
@@ -70,6 +70,6 @@ test('Material reporting, role isolation and independent vehicle locks',async t=
   assert.equal(await available(),true);
   assert.deepEqual(await (await call(known+'&bereich=material')).json(),[]);
   assert.equal((await call('/api/material/review',manager,{...replace,version:(await original()).version})).status,409);
-  assert.equal((await call('/api/material-manager',admin,{email:''})).status,200);
+  assert.equal((await call('/api/users/delete',admin,{email:manager})).status,200);
   assert.equal((await call('/api/material/list',manager)).status,403);
 });

@@ -187,7 +187,7 @@ struct ReportDraftEditor: View {
                     }.disabled(!draft.valid || busy || photoLoading || !store.rolesConfirmed)
                     if !store.rolesConfirmed { Text("Versand erst nach bestätigter Anmeldung und Rollenprüfung.").font(.caption) }
                 }
-                ActionButton(title: "Lokalen Entwurf löschen", role: .destructive, confirm: true) {
+                ActionButton(title: "Lokalen Entwurf löschen", role: .destructive, confirm: true, readOnlyAllowed: true) {
                     try vault.delete(draft.id)
                     dismiss()
                 }.disabled(busy)

@@ -240,46 +240,78 @@ async function removeGroup(key) {
   }
 }
 function edit(id){current=id;let r=data.find(x=>x.id===id);setupRevision(r);fields('editfields',{...r,...r.proposal});$('conflicts').textContent=overlaps(r).length?'Achtung: Für dieses Fahrzeug besteht eine Überschneidung mit einer freigegebenen Reservierung.':'Keine Überschneidung mit freigegebenen Reservierungen. Zeiten: Europe/Berlin.';$('calendarActions').classList.toggle('hidden',r.status!=='Freigegeben');$('syncDetail').textContent=r.syncState==='synced'?(r.calendarTarget==='google'?'Im Google Kalender gespeichert.':'Im Fuhrparkkalender und in Google gespeichert.'):r.syncState==='local'?'Im Fuhrparkkalender gespeichert.':r.syncState==='pending'?'Kalenderabgleich ausstehend: '+(r.syncError||'Bitte erneut speichern.'):'Noch kein Google-Abgleich. Demo-Export optional.';$('detail').showModal();startHold()}let backend=false, csrf='', busy=false;
-async function call(path,body){const res=await fetch(path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body===undefined?undefined:JSON.stringify(body)});const result=await res.json();if(!res.ok)throw Error(result.error||'Serverfehler');return result}
-if ($('adminEmail')) $('adminEmail').oninput=$('adminEmailConfirm').oninput=()=>{$('adminRole').dataset.dirty='1'};
-if ($('adminRole')) $('adminRole').onsubmit=async event=>{
-  event.preventDefault();
-  const address=$('adminEmail').value.trim().toLowerCase();
-  const confirmation=$('adminEmailConfirm').value.trim().toLowerCase();
-  if (address===(connection?.adminEmail || '')) {$('adminRoleResult').textContent='Diese Adresse ist bereits eingetragen.';return}
-  if (address!==confirmation) {$('adminRoleResult').textContent='Die beiden Adressen stimmen nicht überein. Bitte genau prüfen – mit einer falschen Adresse sperrst du dich aus.';return}
-  if (!confirm('Verwaltungszugang auf '+address+' übertragen? Du verlierst damit sofort den Zugang mit der bisherigen Adresse und meldest dich danach mit der neuen an.')) return;
-  $('saveAdminRole').disabled=true;
-  try {
-    const result=await call('/api/admin-email',{email:address,confirm:confirmation});
-    delete $('adminRole').dataset.dirty;
-    $('adminRoleResult').textContent='Verwaltungszugang auf '+result.email+' übertragen. Du wirst abgemeldet …';
-    if (result.changed) setTimeout(()=>{location.href=document.querySelector('a.sign-out')?.getAttribute('href') || '/login'},1500);
-  } catch(error) {$('adminRoleResult').textContent=error.message}
-  finally {$('saveAdminRole').disabled=false}
-};
-if ($('materialEmail')) $('materialEmail').oninput=()=>{$('materialRole').dataset.dirty='1'};
-if ($('materialRole')) $('materialRole').onsubmit=async event=>{
-  event.preventDefault();
-  $('saveMaterialRole').disabled=true;
-  try {
-    const result=await call('/api/material-manager',{email:$('materialEmail').value.trim()});
-    delete $('materialRole').dataset.dirty;
-    $('materialEmail').value=result.email;
-    $('materialRoleResult').textContent=result.email?'Zugang für '+result.email+' gespeichert.':'Zugang entzogen.';
-  } catch(error) {$('materialRoleResult').textContent=error.message}
-  finally {$('saveMaterialRole').disabled=false}
-};
+// Lesende Abfragen, die als POST gesendet werden; mit der Rolle Einsicht erlaubt.
+const readPosts=new Set(['/api/vehicle-suggestions','/api/vehicle-suggestions/batch','/api/workshop/check','/api/direct-booking/options']);
+let readOnly=false;
+async function call(path,body){if(readOnly && body!==undefined && !readPosts.has(path))throw Error('Mit der Rolle Einsicht kannst du nur ansehen, nicht ändern.');const res=await fetch(path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body===undefined?undefined:JSON.stringify(body)});const result=await res.json();if(!res.ok)throw Error(result.error||'Serverfehler');return result}
+// Benutzer und Rollen (nur für die Rolle Verwaltung sichtbar).
+const roleLabels={admin:'Verwaltung',dispatch:'Disposition',material:'Materialwart',viewer:'Einsicht'};
+function resetUserForm(){
+  if(!$('userForm'))return;
+  $('userForm').reset();$('userEmail').readOnly=false;delete $('userForm').dataset.editing;
+  $('userFormTitle').textContent='Person hinzufügen';$('resetUser').hidden=true;
+}
+function renderUsers(users){
+  if(!$('userRows'))return;
+  const me=connection?.me?.email;
+  $('userRows').replaceChildren(...users.map(user=>{
+    const row=document.createElement('tr');
+    const cells=[user.name || '–',user.email,user.roles.map(role=>roleLabels[role]).join(', ')];
+    for(const text of cells){const cell=document.createElement('td');cell.textContent=text;row.append(cell)}
+    const actions=document.createElement('td');actions.className='actions';
+    const edit=document.createElement('button');edit.type='button';edit.className='secondary';edit.textContent='Bearbeiten';
+    edit.onclick=()=>{
+      $('userForm').dataset.editing=user.email;$('userFormTitle').textContent='Rollen von '+(user.name || user.email)+' ändern';
+      $('userName').value=user.name;$('userEmail').value=user.email;$('userEmail').readOnly=true;$('resetUser').hidden=false;
+      $('userRoles').querySelectorAll('input').forEach(box=>{box.checked=user.roles.includes(box.value)});
+      $('userName').focus();
+    };
+    actions.append(edit);
+    if(user.email!==me){
+      const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='Entfernen';
+      remove.onclick=async()=>{
+        if(!confirm((user.name || user.email)+' entfernen? Die Person verliert sofort den Zugang, auch in der iOS-App.'))return;
+        try{applyState(await call('/api/users/delete',{email:user.email}));$('userResult').textContent=user.email+' wurde entfernt.'}
+        catch(error){$('userResult').textContent=error.message}
+      };
+      actions.append(' ',remove);
+    }
+    row.append(actions);return row;
+  }));
+}
+if($('userForm')){
+  $('resetUser').onclick=resetUserForm;
+  $('userForm').onsubmit=async event=>{
+    event.preventDefault();
+    const roles=[...$('userRoles').querySelectorAll('input:checked')].map(box=>box.value);
+    if(!roles.length){$('userResult').textContent='Bitte mindestens eine Rolle auswählen.';return}
+    const email=$('userEmail').value.trim().toLowerCase();
+    if(email===connection?.me?.email && !roles.includes('admin') && !confirm('Du nimmst dir selbst die Rolle Verwaltung. Danach kannst du Einstellungen und Benutzer nicht mehr ändern. Fortfahren?'))return;
+    $('saveUser').disabled=true;
+    try{
+      applyState(await call('/api/users/save',{email,name:$('userName').value.trim(),roles}));
+      $('userResult').textContent=email+' gespeichert: '+roles.map(role=>roleLabels[role]).join(', ')+'.';
+      resetUserForm();
+      if(email===connection?.me?.email && !roles.includes('admin'))location.reload();
+    }catch(error){$('userResult').textContent=error.message}
+    finally{$('saveUser').disabled=false}
+  };
+}
+// Oberfläche passend zu den eigenen Rollen: ohne Verwaltung keine Einstellungen, mit Einsicht nur lesen.
+function applyRoles(me){
+  const roles=new Set(me?.roles || []);
+  const admin=roles.has('admin');
+  readOnly=!admin && !roles.has('dispatch');
+  for(const page of ['mail','settings'])document.querySelectorAll('nav button[data-page="'+page+'"]').forEach(button=>{button.hidden=!admin});
+  document.querySelectorAll('a[href="#mail"],a[href="#settings"]').forEach(link=>{link.hidden=!admin});
+  if(!admin && ['mail','settings'].includes(location.hash.slice(1)))location.hash='dashboard';
+  if($('readOnlyNotice'))$('readOnlyNotice').hidden=!readOnly;
+  document.body?.classList?.toggle('read-only',readOnly);
+}
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
-  if ($('adminRole')) {
-    if (!$('adminRole').dataset.dirty) {$('adminEmail').value=state.adminEmail || '';$('adminEmailConfirm').value=''}
-    $('saveAdminRole').disabled=false;
-  }
-  if ($('materialRole')) {
-    if (!$('materialRole').dataset.dirty) $('materialEmail').value=state.materialManagerEmail || '';
-    $('saveMaterialRole').disabled=false;
-  }
+  applyRoles(state.me);
+  if (state.users) renderUsers(state.users);
   listSuggestions=new Map();
   setTaskChecks(new Map((state.checkmarks || []).map(x=>[x.task_key,x.revision])));setVisits(state.visits || []);loadWorkshopDirectory(state.directory || [],visits);setDefects(state.defects || []);renderWorkshop();renderMaintenanceBoard();render();renderFleet();renderInspectionNotice();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();void refreshReplacementAlerts();
   void loadListSuggestions(data,listSuggestions);
@@ -865,7 +897,7 @@ async function refreshFromGoogle() {
   reconcileTask=(async()=>{
     let cursor='';
     try {
-      if (connection?.connected) do {
+      if (connection?.connected && !readOnly) do {
         const result=await call('/api/calendar/reconcile',{cursor});
         cursor=result.next;
       } while(cursor);

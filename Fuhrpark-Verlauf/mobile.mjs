@@ -1,13 +1,15 @@
 import {publicDefectTitle} from './defects.mjs';
 import {fleet} from './fleet.mjs';
 import {validPost} from './material.mjs';
-import {access,digest,json,setting} from './worker.mjs';
+import {access,digest,json} from './worker.mjs';
+import {fleetLevel,permissions} from './users.mjs';
 // Native session capabilities are always derived from current server configuration.
-async function mobileAccess(db,user,email,adminEmail) {
-  const roles=[];
-  if(user && email && email===adminEmail) roles.push('fleet');
-  if(user && email && email===await setting(db,'materialManagerEmail')) roles.push('material');
-  return {accountId:await digest(JSON.stringify(['mobile-account',user])),roles};
+// Arbeitsbereiche der App: fleet (mit Stufe admin, dispatch oder viewer) und material.
+async function mobileAccess(user,roles) {
+  const can=permissions(roles),areas=[];
+  if(user && can.fleetRead) areas.push('fleet');
+  if(user && can.material) areas.push('material');
+  return {accountId:await digest(JSON.stringify(['mobile-account',user])),roles:areas,fleetRole:fleetLevel(roles),userRoles:[...roles]};
 }
 async function handoverSnapshot(db,vehicleId,role) {
   const before=await db.prepare('SELECT revision FROM mobile_state WHERE id=1').first();
@@ -32,6 +34,7 @@ async function handoverSnapshot(db,vehicleId,role) {
     nextBooking:next?{id:next.id,title:next.purpose || 'Bestätigte Buchung',start:next.start,end:next.end}:null};
   return {...snapshot,snapshotKey:await digest(JSON.stringify(snapshot))};
 }
+// Die Rolle wurde für diese Anfrage bereits geprüft (mobileAccess); hier zählt nur, dass die Sitzung noch besteht.
 async function mobileHandover(request,url,db,access,sessionKey) {
   const role=url.searchParams.get('role');
   if(!access.roles.includes(role)) return json({error:'Dieser Arbeitsbereich ist nicht freigeschaltet.'},403);
@@ -59,9 +62,8 @@ async function mobileHandover(request,url,db,access,sessionKey) {
   const seenAt=Date.now();
   const saved=await db.prepare(`INSERT OR IGNORE INTO vehicle_handovers(id,vehicle_id,account_id,role,revision,snapshot,seen_at)
     SELECT ?,?,?,?,?,?,? WHERE (SELECT revision FROM mobile_state WHERE id=1)=?
-      AND EXISTS(SELECT 1 FROM oauth_states WHERE id=? AND expires>?
-        AND (?='fleet' OR verifier=(SELECT json_extract(value,'$') FROM settings WHERE name='materialManagerEmail')))`)
-    .bind(id,input.vehicleId,access.accountId,role,input.revision,JSON.stringify(snapshot),seenAt,input.revision,sessionKey,seenAt,role).run();
+      AND EXISTS(SELECT 1 FROM oauth_states WHERE id=? AND expires>?)`)
+    .bind(id,input.vehicleId,access.accountId,role,input.revision,JSON.stringify(snapshot),seenAt,input.revision,sessionKey,seenAt).run();
   if(!saved.meta.changes) {
     const concurrent=await lookup.first();
     return concurrent?receipt(concurrent):json({error:'Sitzung oder Übergabestand geändert. Bitte erneut prüfen.'},409);
