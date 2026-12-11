@@ -8,7 +8,11 @@ const sessionHours=12;
 const certCache=new Map();
 
 function accessMode(env) {
-  return Boolean(env?.ACCESS_TEAM_DOMAIN && env?.ACCESS_AUD);
+  return Boolean(env?.ACCESS_TEAM_DOMAIN && env?.ACCESS_AUD) && !env?.CODE_LOGIN;
+}
+// Anmeldung per E-Mail-Code im Browser (Organisationen unter fuhrpark-planer.de/<kürzel>).
+function codeMode(env) {
+  return Boolean(env?.CODE_LOGIN);
 }
 function teamOrigin(env) {
   return 'https://'+String(env.ACCESS_TEAM_DOMAIN).replace(/^https?:\/\//,'').replace(/\/+$/,'');
@@ -66,7 +70,7 @@ async function verifyAccessToken(token,env) {
 }
 // Liefert {user,email} oder leere Werte, wenn niemand angemeldet ist.
 async function identify(request,env) {
-  if (!accessMode(env)) {
+  if (!accessMode(env) && !codeMode(env)) {
     return {
       user:request.headers.get('oai-authenticated-user-id'),
       email:request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase()
@@ -83,17 +87,18 @@ function safeReturn(value) {
   return target.startsWith('/') && !target.startsWith('//') && !target.startsWith('/\\')?target:'/login';
 }
 function signInUrl(env,returnTo) {
+  if (codeMode(env)) return '/login?return_to='+encodeURIComponent(returnTo);
   return (accessMode(env)?'/anmelden':'/signin-with-chatgpt')+'?return_to='+encodeURIComponent(returnTo);
 }
 // Browser-Seiten leiten zuerst auf die eigene Login-Seite; erst deren Button führt zu Cloudflare.
 function loginUrl(env,returnTo) {
-  return accessMode(env)?'/login?return_to='+encodeURIComponent(returnTo):signInUrl(env,returnTo);
+  return accessMode(env) || codeMode(env)?'/login?return_to='+encodeURIComponent(returnTo):signInUrl(env,returnTo);
 }
 function signOutUrl(env,returnTo) {
-  return (accessMode(env)?'/abmelden':'/signout-with-chatgpt')+'?return_to='+encodeURIComponent(returnTo);
+  return (accessMode(env) || codeMode(env)?'/abmelden':'/signout-with-chatgpt')+'?return_to='+encodeURIComponent(returnTo);
 }
 function providerLabel(env) {
-  return accessMode(env)?'E-Mail-Adresse':'ChatGPT-Konto';
+  return accessMode(env) || codeMode(env)?'E-Mail-Adresse':'ChatGPT-Konto';
 }
 // /anmelden ist in Cloudflare Access geschützt; Cloudflare setzt dort den Header Cf-Access-Jwt-Assertion.
 async function accessSignIn(request,url,env,baseHeaders) {
@@ -118,4 +123,4 @@ async function accessSignOut(request,url,env,baseHeaders) {
     'Set-Cookie':`${sessionCookie}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`}});
 }
 
-export {accessMode,identify,verifyAccessToken,signInUrl,loginUrl,signOutUrl,providerLabel,accessSignIn,accessSignOut,safeReturn};
+export {sessionCookie,sessionHours,readCookie,codeMode,accessMode,identify,verifyAccessToken,signInUrl,loginUrl,signOutUrl,providerLabel,accessSignIn,accessSignOut,safeReturn};

@@ -608,7 +608,7 @@ $('mailRetry').onclick=async()=>{
   $('mailRetry').disabled=true;
   try {applyState(await call('/api/mail/retry',{}))} catch(error){toast(error.message,'error')} finally {$('mailRetry').disabled=false}
 };
-function googleReturnView(){return {ios:location.pathname.startsWith('/ios/')}}
+function googleReturnView(){return {ios:location.pathname.includes('/ios/')}}
 async function connectGoogle(){if(!requireBackend())return;try{location.href=(await call('/api/connect',googleReturnView())).url}catch(e){toast(e.message,'error')}}
 async function importClient(input){
   if(!requireBackend() || !input.files[0])return;

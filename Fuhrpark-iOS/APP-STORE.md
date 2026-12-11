@@ -112,7 +112,7 @@ Version → ganz unten „Informationen für die App-Prüfung“:
 ```
 The app is used by aid organisations to manage their vehicle fleet. Sign-in works with a one-time code sent by email; for review we provide a fixed code.
 
-1. Enter the user name app-review@fuhrpark-planer.de and tap "Code senden".
+1. If the app asks for an organisation code ("Kürzel der Organisation"), enter DEMO. Enter the user name app-review@fuhrpark-planer.de and tap "Code senden".
 2. Enter the password above as the six-digit code and tap "Anmelden".
 3. Choose "Fuhrpark" (vehicles, requests, defects, workshop) or "Materialwart" (equipment).
 

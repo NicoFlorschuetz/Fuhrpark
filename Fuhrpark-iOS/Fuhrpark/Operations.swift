@@ -251,7 +251,7 @@ struct VehicleCard: View {
                     HStack(spacing: 12) {
                         FleetIcon(symbol: "qrcode", color: FleetTheme.accent)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Fuhrpark Würzburg")
+                            Text(FleetStore.organisationLabel)
                                 .font(.caption).foregroundStyle(.secondary)
                             Text(car.text("name")).font(.title2.bold())
                         }
@@ -305,7 +305,7 @@ struct VehicleCard: View {
             Text(car.text("name")).font(.title)
             Image(uiImage: code).interpolation(.none).resizable().frame(width: 250, height: 250)
                 .padding(25)
-            Text("Fuhrpark Würzburg · Mangel melden")
+            Text(FleetStore.organisationLabel + " · Mangel melden")
         }.padding(30).background(.white).foregroundStyle(.black)
         let renderer = ImageRenderer(content: card)
         renderer.scale = 3

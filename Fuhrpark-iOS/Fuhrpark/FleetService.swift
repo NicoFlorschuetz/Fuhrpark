@@ -103,7 +103,30 @@ final class Identity: NSObject, ASWebAuthenticationPresentationContextProviding 
 }
 @MainActor @Observable
 final class FleetStore {
-  nonisolated static let origin = "https://wuerzburg.fuhrpark-planer.de"
+  /// Plattform mit mehreren Organisationen; jede liegt unter fuhrpark-planer.de/<kürzel>.
+  nonisolated static let platformOrigin = "https://fuhrpark-planer.de"
+  /// Alte Würzburger Adresse. Sitzungen ohne gespeichertes Kürzel (bis Build 4) laufen weiter darüber.
+  nonisolated static let wuerzburgOrigin = "https://wuerzburg.fuhrpark-planer.de"
+  /// Kürzel der Organisation, klein geschrieben; leer bei Sitzungen aus der Zeit vor den Organisationen.
+  nonisolated static var organisation: String { UserDefaults.standard.string(forKey: "organisation") ?? "" }
+  nonisolated static func setOrganisation(_ slug: String) {
+    UserDefaults.standard.set(slug.lowercased(), forKey: "organisation")
+  }
+  nonisolated static func validOrganisation(_ slug: String) -> Bool {
+    slug.lowercased().range(of: #"^[a-z][a-z0-9]{1,11}$"#, options: .regularExpression) != nil
+  }
+  /// Basisadresse aller Abrufe der angemeldeten Organisation.
+  nonisolated static var origin: String {
+    organisation.isEmpty ? wuerzburgOrigin : platformOrigin + "/" + organisation
+  }
+  /// Wert für den Origin-Header: nur Schema und Host, ohne Kürzel.
+  nonisolated static var requestOrigin: String { organisation.isEmpty ? wuerzburgOrigin : platformOrigin }
+  /// Bezeichnung auf gedruckten Meldekarten.
+  nonisolated static var organisationLabel: String {
+    organisation.isEmpty || organisation == "wue" ? "Fuhrpark Würzburg" : "Fuhrpark · " + organisation.uppercased()
+  }
+  /// Gedruckte Meldekarten von vor der Umstellung gehören zu Würzburg.
+  nonisolated static var servesWuerzburg: Bool { organisation.isEmpty || organisation == "wue" }
   /// Frühere Adressen, die noch auf gedruckten Meldekarten stehen.
   nonisolated static let legacyOrigins = ["https://fuhrpark-wuerzburg.nifl01.chatgpt.site"]
   /// Anmeldeschritte vor der Gerätesitzung; Fehler dort beenden keine bestehende Sitzung.
@@ -173,7 +196,7 @@ final class FleetStore {
     if let body {
       req.httpMethod = "POST"
       req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-      req.setValue(Self.origin, forHTTPHeaderField: "Origin")
+      req.setValue(Self.requestOrigin, forHTTPHeaderField: "Origin")
       req.setValue("same-origin", forHTTPHeaderField: "X-CSRF-Token")
       req.httpBody = try JSONSerialization.data(withJSONObject: body)
     }
@@ -339,7 +362,7 @@ final class FleetStore {
     request.httpMethod = "POST"
     request.timeoutInterval = 8
     request.setValue(retiringToken, forHTTPHeaderField: "X-Fuhrpark-Session")
-    request.setValue(Self.origin, forHTTPHeaderField: "Origin")
+    request.setValue(Self.requestOrigin, forHTTPHeaderField: "Origin")
     request.setValue("same-origin", forHTTPHeaderField: "X-CSRF-Token")
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = Data("{}".utf8)

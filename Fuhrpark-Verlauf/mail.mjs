@@ -1,5 +1,6 @@
-import {access,adminAddress,assignedName,berlin,calendar,encoder,google,headers,instant,json,periodLabel,setting} from './worker.mjs';
+import {access,adminAddress,assignedName,berlin,calendarAccount,encoder,google,headers,instant,json,periodLabel,setting} from './worker.mjs';
 import {shiftVisitDay} from './workshop.mjs';
+import {tenant} from './tenant.mjs';
 const gmailScope = 'https://www.googleapis.com/auth/gmail.send';
 
 function recipientAddress(value) {
@@ -19,11 +20,13 @@ function base64Utf8(text) {
 const mailDefaults={adminRecipient:'',replyTo:'',new:true,revision:true,receipt:true,decision:true,cancel:true,
   adminCadence:'immediate',applicantCadence:'immediate',afterGroup:false};
 const mailKinds=['new','revision','receipt','decision','cancel'];
-let mailOrigin='https://fuhrpark-wuerzburg.nifl01.chatgpt.site';
+let legacyMailOrigin='https://fuhrpark-wuerzburg.nifl01.chatgpt.site';
+// Links in Mails zeigen auf die Adresse der Organisation, in der die Mail entsteht.
+const linkOrigin=()=>tenant().base || legacyMailOrigin;
 // Öffentliche Adresse für Links in Mails; auf eigenen Domains per PUBLIC_ORIGIN gesetzt.
 function configureOrigin(env) {
   const origin=String(env?.PUBLIC_ORIGIN || '').trim().replace(/\/+$/,'');
-  if (/^https:\/\/[a-z0-9.-]+$/i.test(origin)) mailOrigin=origin;
+  if (/^https:\/\/[a-z0-9.-]+$/i.test(origin)) legacyMailOrigin=origin;
 }
 
 async function mailPreferences(db) {
@@ -70,7 +73,7 @@ async function describeJobs(db,jobs) {
       const event=job.event_data?JSON.parse(job.event_data):row;
       const switched=job.kind==='decision' && event.previousAssignment;
       const title=(switched?'Fahrzeugwechsel für deine Anfrage':titles[job.kind])+' · '+(row.reference || row.id.slice(0,10));
-      if (!sections.has(title)) sections.set(title,{items:new Map(),link:admin?mailOrigin+'/verwaltung':row.notifyStatusToken?mailOrigin+'/status#'+row.notifyStatusToken:''});
+      if (!sections.has(title)) sections.set(title,{items:new Map(),link:admin?linkOrigin()+'/verwaltung':row.notifyStatusToken?linkOrigin()+'/status#'+row.notifyStatusToken:''});
       const detail=job.kind==='revision' && event.proposal?event.proposal:event;
       const info=admin?detail.name+' · '+detail.purpose:event.status+(event.changeDecision?' · '+event.changeDecision:'');
       const period=detail.allDay?periodLabel(detail.start.slice(0,10))+' bis '+periodLabel(shiftVisitDay(detail.end.slice(0,10),-1))+' · Ganztägig':periodLabel(detail.start)+' bis '+periodLabel(detail.end);
@@ -84,7 +87,9 @@ async function describeJobs(db,jobs) {
 
 async function sendMail(db,destination,replyTo,subject,lines) {
   const encodedBody=base64Utf8(lines.join('\r\n')).match(/.{1,76}/g).join('\r\n');
-  const mime=['From: '+calendar,'To: '+recipientAddress(destination),...(replyTo?['Reply-To: '+recipientAddress(replyTo)]:[]),'Subject: =?UTF-8?B?'+base64Utf8(subject)+'?=',
+  // Ohne festen Absender setzt Gmail die Adresse des verbundenen Kontos ein.
+  const from=calendarAccount();
+  const mime=[...(from?['From: '+from]:[]),'To: '+recipientAddress(destination),...(replyTo?['Reply-To: '+recipientAddress(replyTo)]:[]),'Subject: =?UTF-8?B?'+base64Utf8(subject)+'?=',
     'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',encodedBody].join('\r\n');
   const raw=base64Utf8(mime).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
   await google('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{
@@ -153,4 +158,4 @@ async function mailState(db,env) {
   const queue=await db.prepare('SELECT count(*) AS pending,max(last_error) AS error FROM mail_queue').first();
   return {enabled:!!await setting(db,'mailTokens'),...queue,preferences:await mailPreferences(db),adminAddress:await adminAddress(db,env)};
 }
-export {configureOrigin,gmailScope,recipientAddress,base64Utf8,mailDefaults,mailKinds,mailOrigin,mailPreferences,validateMailPreferences,publicMailOptions,describeJobs,sendMail,mailCutoffs,claimMail,dispatchMail,mailState};
+export {configureOrigin,gmailScope,recipientAddress,base64Utf8,mailDefaults,mailKinds,linkOrigin,mailPreferences,validateMailPreferences,publicMailOptions,describeJobs,sendMail,mailCutoffs,claimMail,dispatchMail,mailState};

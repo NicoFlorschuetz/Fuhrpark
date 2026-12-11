@@ -288,7 +288,7 @@ struct SignInScreen: View {
                     .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 20))
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("FUHRPARK WÜRZBURG")
+                        Text("FUHRPARK")
                             .font(.caption.weight(.bold)).tracking(1.5)
                             .foregroundStyle(.white.opacity(0.75))
                         Text("Fuhrpark & Material")
@@ -336,10 +336,12 @@ struct SignInScreen: View {
 private struct CodeSignIn: View {
     @Environment(FleetStore.self) private var store
     @AppStorage("signInEmail") private var email = ""
+    @State private var organisation = FleetStore.organisation.uppercased()
     @State private var code = ""
     @State private var codeSent = false
     @FocusState private var focus: Field?
-    private enum Field { case email, code }
+    private enum Field { case organisation, email, code }
+    private var slug: String { organisation.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
 
     private var trimmedEmail: String { email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
     private var validEmail: Bool {
@@ -350,6 +352,19 @@ private struct CodeSignIn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !codeSent {
+                TextField("Kürzel der Organisation, z. B. WUE", text: $organisation)
+                    .textContentType(.organizationName)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .submitLabel(.next)
+                    .focused($focus, equals: .organisation)
+                    .padding(14)
+                    .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(.quaternary))
+                    .onChange(of: organisation) { _, value in
+                        let cleaned = String(value.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(12))
+                        if cleaned != value { organisation = cleaned }
+                    }
                 TextField("E-Mail-Adresse", text: $email)
                     .textContentType(.username)
                     .keyboardType(.emailAddress)
@@ -361,12 +376,12 @@ private struct CodeSignIn: View {
                     .background(.background, in: RoundedRectangle(cornerRadius: 14))
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(.quaternary))
                 ActionButton(title: "Code senden", prominent: true) { try await send() }
-                    .disabled(!validEmail)
-                Text("Du bekommst einen sechsstelligen Code an deine freigeschaltete Adresse.")
+                    .disabled(!validEmail || !FleetStore.validOrganisation(slug))
+                Text("Das Kürzel bekommst du von deiner Fuhrparkverwaltung. Danach kommt ein sechsstelliger Code an deine freigeschaltete Adresse.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Code an **\(trimmedEmail)** gesendet. Er gilt 10 Minuten.")
+                Text("Code für **\(slug.uppercased())** an **\(trimmedEmail)** gesendet. Er gilt 10 Minuten.")
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
                 TextField("6-stelliger Code", text: $code)
@@ -396,10 +411,16 @@ private struct CodeSignIn: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .onSubmit { if focus == .email && validEmail { Task { try? await send() } } }
+        .onSubmit {
+            if focus == .organisation { focus = .email }
+            else if focus == .email && validEmail && FleetStore.validOrganisation(slug) { Task { try? await send() } }
+        }
     }
 
     private func send() async throws {
+        guard FleetStore.validOrganisation(slug) else { throw FleetError("Bitte das Kürzel deiner Organisation eingeben.") }
+        // Ab hier gehen alle Abrufe an fuhrpark-planer.de/<kürzel>.
+        FleetStore.setOrganisation(slug)
         try await store.requestCode(email: trimmedEmail)
         email = trimmedEmail
         code = ""

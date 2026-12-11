@@ -1,7 +1,7 @@
 import {defectText} from './defects.mjs';
 import {fleet} from './fleet.mjs';
 import ICAL from './vendor/ical/ical.js';
-import {access,assignedName,booking,calendar,check,digest,encoder,eventAPI,google,googleEventsBetween,headers,instant,random,setting} from './worker.mjs';
+import {access,assignedName,booking,check,digest,encoder,eventAPI,google,googleEventsBetween,headers,instant,random,setting} from './worker.mjs';
 import {workshopVisits} from './workshop.mjs';
 // Configuration lives in existing settings rows. Conditional writes also protect edits from two devices.
 async function calendarList(db,key) {

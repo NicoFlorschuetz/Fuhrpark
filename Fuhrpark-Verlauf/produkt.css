@@ -68,6 +68,16 @@ h1,h2,h3,p { margin:0; }
 .login-card { background:white; border:1px solid var(--line); border-radius:1rem; max-width:30rem; padding:clamp(1.5rem,4vw,3rem); }
 .login-card h1 { font-size:2.5rem; }
 .login-card>p:not(.topic),.login-card .button { margin-top:1rem; }
+.login-card { width:100%; }
+.login-form { display:grid; gap:1rem; margin-top:1.25rem; }
+.login-form label { display:grid; gap:.4rem; font-weight:650; }
+.login-form input { font:inherit; font-weight:400; padding:.8rem .9rem; border:1px solid var(--line); border-radius:.6rem; background:white; color:inherit; }
+.login-form input:focus { outline:3px solid rgba(32,87,165,.25); border-color:#2057a5; }
+.login-form input[name=code],.login-form input[name=kuerzel] { font-size:1.4rem; letter-spacing:.2em; }
+.login-form input[name=kuerzel] { text-transform:uppercase; }
+.login-form .button { margin-top:0; border:0; cursor:pointer; font:inherit; font-weight:700; }
+.login-card .hint { color:var(--muted); font-size:.95rem; }
+.form-error { color:#b42318; background:#fef3f2; border:1px solid #fecdca; border-radius:.6rem; padding:.7rem .9rem; }
 .login-page .foot { justify-content:center; }
 .nav { position:relative; }
 .mast { position:sticky; top:0; z-index:5; background:rgba(255,255,255,.94); backdrop-filter:blur(10px); }

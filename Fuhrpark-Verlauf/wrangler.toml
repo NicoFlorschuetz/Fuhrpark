@@ -1,12 +1,15 @@
-# Eigene Cloudflare-Instanz für Würzburg unter wuerzburg.fuhrpark-planer.de.
-# Weitere Organisationen bekommen eine Kopie dieser Datei mit eigenem Namen, eigener D1 und eigenem R2-Bucket.
+# Fuhrpark-Plattform unter fuhrpark-planer.de mit mehreren Organisationen (siehe platform.mjs).
+# Würzburg (Kürzel WUE) nutzt weiter die D1 fuhrpark-wuerzburg; neue Organisationen bekommen ein
+# eigenes Durable Object (OrgDatabase). Der Worker heißt aus historischen Gründen fuhrpark-wuerzburg.
 name = "fuhrpark-wuerzburg"
 main = "dist/server/index.js"
 compatibility_date = "2026-11-01"
+# AsyncLocalStorage für die Organisation der laufenden Anfrage (tenant.mjs).
+compatibility_flags = ["nodejs_als"]
 workers_dev = false
 routes = [
   { pattern = "wuerzburg.fuhrpark-planer.de", custom_domain = true },
-  # Hauptadresse und www leiten auf die Würzburger Instanz weiter (siehe rootHosts in worker.mjs).
+  # Hauptadresse mit Startseite, Organisationen unter /<kürzel> und Plattform-Dashboard.
   { pattern = "fuhrpark-planer.de/*", zone_name = "fuhrpark-planer.de" },
   { pattern = "www.fuhrpark-planer.de/*", zone_name = "fuhrpark-planer.de" },
 ]
@@ -30,6 +33,22 @@ binding = "DEMO_DB"
 database_name = "fuhrpark-demo"
 database_id = "e660723f-a622-43a6-977a-376c12807cb7"
 migrations_dir = "drizzle"
+
+# Verzeichnis der Organisationen und Anmeldung zum Plattform-Dashboard.
+[[d1_databases]]
+binding = "PLATFORM"
+database_name = "fuhrpark-plattform"
+database_id = "d0050157-5e49-4bb4-9ab5-1a81fac527b1"
+migrations_dir = "plattform-migrations"
+
+# Eine SQLite-Datenbank je neuer Organisation.
+[[durable_objects.bindings]]
+name = "ORG_DB"
+class_name = "OrgDatabase"
+
+[[migrations]]
+tag = "v1-organisationen"
+new_sqlite_classes = ["OrgDatabase"]
 
 [[r2_buckets]]
 binding = "BUCKET"

@@ -54,6 +54,10 @@ for (const file of (await readdir('produktbilder')).filter(name => name.endsWith
 // Logo für fremde Seiten (z. B. die Cloudflare-Anmeldeseite), aus dem App-Icon erzeugt.
 productImages['/logo.png'] = (await readFile('logo.png')).toString('base64');
 const directBookingPage=await readPage('direct-booking.html');
+const platformPage=productLayout(await readFile('plattform.html','utf8'));
+// Migrationen für die Datenbanken neuer Organisationen (Durable Objects, siehe org-db.mjs).
+const migrationFiles=(await readdir('drizzle')).filter(name=>/^\d{4}_.*\.sql$/.test(name)).sort();
+const migrations=await Promise.all(migrationFiles.map(async name=>[name,await readFile('drizzle/'+name,'utf8')]));
 const materialPage=await readPage('material.html');
 // Verwaltungsoberfläche: Module unter admin/ werden zu einem Skript gebündelt und in die Seite eingesetzt.
 await mkdir('generated',{recursive:true});
@@ -68,14 +72,15 @@ const publicHtml = await readPage('request.html');
 const defectPage=(await readPage('defect.html')).replace('/* defect-photo */',()=>defectPhoto);
 
 // Generierte Seiten als echtes Modul; die Server-Logik importiert sie wie jede andere Datei.
-const pages={productPages,productImages,directBookingPage,materialPage,page:html,publicPage:publicHtml,legalPages,defectPage};
+const pages={platformPage,productPages,productImages,directBookingPage,materialPage,page:html,publicPage:publicHtml,legalPages,defectPage};
 await mkdir('generated',{recursive:true});
+await writeFile('generated/migrations.mjs','export const migrations = '+JSON.stringify(migrations)+';\n');
 await writeFile('generated/pages.mjs',Object.entries(pages).map(([name,value])=>'export const '+name+' = '+JSON.stringify(value)+';').join('\n')+'\n');
 
 // esbuild löst alle Imports auf und bricht bei fehlenden Exporten oder doppelten Namen ab.
 await mkdir('dist/.openai', {recursive:true});
 // Nur den Default-Export ausliefern: Cloudflare wertet jeden benannten Export als eigenen Einstiegspunkt.
-await build({stdin:{contents:"export {default} from './worker.mjs';",resolveDir:'.',sourcefile:'server-entry.mjs',loader:'js'},outfile:'dist/server/index.js',bundle:true,format:'esm',platform:'neutral',target:'es2022',
+await build({stdin:{contents:"export {default} from './worker.mjs';\nexport {OrgDatabase} from './org-db.mjs';",resolveDir:'.',sourcefile:'server-entry.mjs',loader:'js'},outfile:'dist/server/index.js',bundle:true,format:'esm',platform:'neutral',target:'es2022',external:['node:async_hooks'],
   legalComments:'none',logLevel:'warning'});
 await checkGlobals('dist/server/index.js');
 // hosting.json enthält die Sites-Projektzuordnung und liegt nicht im Repository.

@@ -4,14 +4,17 @@ import UIKit
 
 enum VehicleQR {
     static func vehicleID(_ text: String, origin: String? = nil) -> String? {
-        let origins = origin.map { [$0] } ?? [FleetStore.origin] + FleetStore.legacyOrigins
+        // Basisadressen mit Pfad, z. B. https://fuhrpark-planer.de/wue; alte Würzburger Karten ohne Kürzel.
+        let origins = origin.map { [$0] } ?? [FleetStore.origin]
+            + (FleetStore.servesWuerzburg ? [FleetStore.wuerzburgOrigin] + FleetStore.legacyOrigins : [])
         guard let link = URLComponents(string: text), link.scheme == "https",
               origins.contains(where: { candidate in
                   guard let allowed = URLComponents(string: candidate) else { return false }
+                  let base = allowed.path.hasSuffix("/") ? String(allowed.path.dropLast()) : allowed.path
                   return link.host == allowed.host && link.port == allowed.port
+                      && [base + "/maengelmeldung", base + "/maengelmeldung/"].contains(link.path)
               }),
-              link.user == nil, link.password == nil, link.fragment == nil,
-              ["/maengelmeldung", "/maengelmeldung/"].contains(link.path) else { return nil }
+              link.user == nil, link.password == nil, link.fragment == nil else { return nil }
         let items = link.queryItems ?? []
         guard items.allSatisfy({ ["fahrzeug", "bereich"].contains($0.name) }),
               items.filter({ $0.name == "fahrzeug" }).count == 1,

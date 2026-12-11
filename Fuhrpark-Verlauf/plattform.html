@@ -1,0 +1,151 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Plattform · Fuhrpark</title><link rel="icon" href="/logo.png"><style>/* produkt-design */
+.platform{max-width:72rem;margin:0 auto;padding:2rem 1.25rem 4rem;display:grid;gap:1.5rem}
+.platform header{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+.platform h1{font-size:2.2rem}.platform h2{font-size:1.35rem;margin-bottom:.75rem}
+.panel{background:white;border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,2.5vw,1.75rem)}
+.panel table{width:100%;border-collapse:collapse;font-size:.95rem}
+.panel th,.panel td{text-align:left;padding:.7rem .5rem;border-bottom:1px solid var(--line);vertical-align:middle}
+.panel th{color:var(--muted);font-weight:600;font-size:.85rem}
+.slug{font-weight:800;letter-spacing:.06em}
+.badge{display:inline-block;padding:.2rem .55rem;border-radius:999px;font-size:.8rem;font-weight:700;background:#e7f6ec;color:#17663a}
+.badge.off{background:#fef3f2;color:#b42318}
+.actions{display:flex;gap:.4rem;flex-wrap:wrap}
+.actions button,.actions a,.ghost{font:inherit;font-size:.85rem;padding:.4rem .7rem;border-radius:.5rem;border:1px solid var(--line);background:white;color:var(--ink);cursor:pointer;text-decoration:none}
+.actions .danger{color:#b42318;border-color:#fecdca}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;align-items:end}
+.platform label{display:grid;gap:.35rem;font-weight:600;font-size:.95rem}
+.platform input{font:inherit;font-weight:400;padding:.7rem .8rem;border:1px solid var(--line);border-radius:.55rem}
+.platform .button{border:0;cursor:pointer;font:inherit;font-weight:700;background:#2057a5;color:white;padding:.75rem 1.1rem;border-radius:.6rem}
+.note{color:var(--muted);font-size:.92rem;margin-top:.6rem}
+.msg{padding:.7rem .9rem;border-radius:.6rem;margin-top:.8rem}.msg.err{background:#fef3f2;color:#b42318}.msg.ok{background:#e7f6ec;color:#17663a}
+.login{max-width:28rem;margin:4rem auto}
+[hidden]{display:none!important}
+code{background:var(--wash);padding:.1rem .35rem;border-radius:.3rem;font-size:.88rem;word-break:break-all}
+@media(max-width:760px){.grid3{grid-template-columns:1fr}.panel table thead{display:none}.panel tr{display:grid;padding:.6rem 0;border-bottom:1px solid var(--line)}.panel td{border:0;padding:.2rem 0}}
+</style></head>
+<body>
+<main class="platform">
+  <section class="panel login" id="login">
+    <p class="topic">Fuhrpark</p>
+    <h1>Plattform</h1>
+    <p>Anmeldung nur für die Betreiberadresse.</p>
+    <form id="codeForm" class="login-form">
+      <label>E-Mail-Adresse<input type="email" id="email" autocomplete="email" required></label>
+      <button class="button" type="submit">Code anfordern</button>
+    </form>
+    <form id="verifyForm" class="login-form" hidden>
+      <label>Anmeldecode<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+      <button class="button" type="submit">Anmelden</button>
+    </form>
+    <p class="msg err" id="loginError" hidden></p>
+  </section>
+
+  <div id="dashboard" hidden>
+    <header><div><p class="topic">Fuhrpark</p><h1>Plattform</h1></div><button class="ghost" id="logout" type="button">Abmelden</button></header>
+
+    <section class="panel">
+      <h2>Organisationen</h2>
+      <table><thead><tr><th>Kürzel</th><th>Name</th><th>Status</th><th>Benutzer</th><th>Fahrzeuge</th><th>Anfragen</th><th>Erste Verwaltung</th><th></th></tr></thead><tbody id="orgs"></tbody></table>
+      <p class="msg" id="orgMessage" hidden></p>
+    </section>
+
+    <section class="panel">
+      <h2>Neue Organisation</h2>
+      <form id="createForm">
+        <div class="grid3">
+          <label>Name<input id="newName" maxlength="80" placeholder="z. B. Malteser Schweinfurt" required></label>
+          <label>Kürzel<input id="newSlug" maxlength="12" placeholder="z. B. SW" required autocapitalize="characters"></label>
+          <label>E-Mail der ersten Verwaltung<input id="newAdmin" type="email" required></label>
+        </div>
+        <p class="note">Das Kürzel steht in allen Adressen der Organisation (fuhrpark-planer.de/<strong>kürzel</strong>/…) und lässt sich später nicht ändern. Die erste Verwaltung meldet sich mit Kürzel und E-Mail-Code an und legt alle weiteren Benutzer selbst an.</p>
+        <p style="margin-top:1rem"><button class="button" type="submit">Organisation anlegen</button></p>
+      </form>
+      <p class="msg" id="createMessage" hidden></p>
+    </section>
+
+    <section class="panel" id="absender">
+      <h2>Absender für Anmeldecodes</h2>
+      <p id="senderState"></p>
+      <p class="note">Organisationen ohne eigenes Gmail-Konto bekommen ihre Anmeldecodes über dieses Konto. Im Google-Cloud-Projekt muss dafür die Weiterleitungs-URI <code id="redirect"></code> beim Webclient eingetragen sein.</p>
+      <p style="margin-top:1rem"><button class="button" id="connect" type="button">Gmail-Konto verbinden</button></p>
+      <p class="msg" id="senderMessage" hidden></p>
+    </section>
+  </div>
+</main>
+<script>
+(()=>{
+  const $=id=>document.getElementById(id);
+  const post=async(path,body)=>{
+    const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) throw Object.assign(Error(data.error||'Fehler '+response.status),{login:data.login});
+    return data;
+  };
+  const show=(el,text,ok)=>{el.textContent=text;el.className='msg '+(ok?'ok':'err');el.hidden=!text;};
+  const text=value=>value===null||value===undefined?'–':String(value);
+  let email='';
+  $('codeForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    email=$('email').value.trim().toLowerCase();
+    try{await post('/plattform/api/code',{email});$('codeForm').hidden=true;$('verifyForm').hidden=false;$('code').focus();show($('loginError'),'');}
+    catch(error){show($('loginError'),error.message);}
+  });
+  $('verifyForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    try{await post('/plattform/api/verify',{email,code:$('code').value});await load();}
+    catch(error){show($('loginError'),error.message);}
+  });
+  $('logout').addEventListener('click',async()=>{await post('/plattform/api/logout').catch(()=>{});location.reload();});
+  function row(org){
+    const tr=document.createElement('tr');
+    const cells=[org.slug.toUpperCase(),org.name,null,text(org.users),text(org.vehicles),text(org.requests),org.adminEmail||(org.storage==='do'?'':'Würzburg-Einstellung')];
+    cells.forEach((value,index)=>{
+      const td=document.createElement('td');
+      if(index===0){td.className='slug';td.textContent=value;}
+      else if(index===2){const badge=document.createElement('span');badge.className='badge'+(org.status==='aktiv'?'':' off');badge.textContent=org.status==='aktiv'?'Aktiv':'Gesperrt';td.append(badge);}
+      else td.textContent=value;
+      tr.append(td);
+    });
+    const td=document.createElement('td');const actions=document.createElement('div');actions.className='actions';
+    const open=document.createElement('a');open.href='/'+org.slug+'/login';open.textContent='Öffnen';open.target='_blank';open.rel='noopener';actions.append(open);
+    const button=(label,handler,cls)=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(cls)b.className=cls;b.addEventListener('click',handler);actions.append(b);};
+    button('Umbenennen',async()=>{const name=prompt('Neuer Name für '+org.slug.toUpperCase(),org.name);if(name===null)return;await act('/plattform/api/update',{slug:org.slug,name});});
+    if(org.storage==='do') button('Verwaltung ändern',async()=>{const adminEmail=prompt('E-Mail der Verwaltung für '+org.slug.toUpperCase(),org.adminEmail);if(adminEmail===null)return;await act('/plattform/api/update',{slug:org.slug,adminEmail});});
+    if(org.slug!=='wue') button(org.status==='aktiv'?'Sperren':'Entsperren',async()=>{
+      if(org.status==='aktiv'&&!confirm(org.name+' sperren? Niemand aus dieser Organisation kann sich dann anmelden oder Formulare nutzen.'))return;
+      await act('/plattform/api/update',{slug:org.slug,status:org.status==='aktiv'?'gesperrt':'aktiv'});});
+    if(org.storage==='do') button('Löschen',async()=>{
+      const confirmText=prompt(org.name+' endgültig löschen? Alle Fahrzeuge, Anfragen, Benutzer und Fotos werden gelöscht und lassen sich nicht wiederherstellen.\n\nZur Bestätigung das Kürzel eintippen:');
+      if(confirmText===null)return;await act('/plattform/api/delete',{slug:org.slug,confirm:confirmText});},'danger');
+    td.append(actions);tr.append(td);
+    return tr;
+  }
+  async function act(path,body){
+    try{await post(path,body);show($('orgMessage'),'Gespeichert.',true);await load();}
+    catch(error){show($('orgMessage'),error.message);}
+  }
+  $('createForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    try{
+      await post('/plattform/api/create',{name:$('newName').value,slug:$('newSlug').value,adminEmail:$('newAdmin').value});
+      show($('createMessage'),'Angelegt. Anmeldung unter fuhrpark-planer.de/'+$('newSlug').value.trim().toLowerCase()+'/login',true);
+      $('createForm').reset();await load();
+    }catch(error){show($('createMessage'),error.message);}
+  });
+  $('connect').addEventListener('click',async()=>{
+    try{location.href=(await post('/plattform/api/google')).url;}catch(error){show($('senderMessage'),error.message);}
+  });
+  async function load(){
+    const response=await fetch('/plattform/api/overview');
+    if(response.status===401){$('login').hidden=false;$('dashboard').hidden=true;return;}
+    const data=await response.json();
+    $('login').hidden=true;$('dashboard').hidden=false;
+    $('orgs').replaceChildren(...data.organizations.map(row));
+    $('redirect').textContent=data.redirect;
+    $('senderState').textContent=data.sender.connected?'Verbunden mit '+data.sender.account+'.':'Noch kein Konto verbunden. Bis dahin bekommen nur Organisationen mit eigenem Gmail-Konto ihre Codes.';
+    $('connect').textContent=data.sender.connected?'Anderes Konto verbinden':'Gmail-Konto verbinden';
+  }
+  load();
+})();
+</script>
+</body></html>

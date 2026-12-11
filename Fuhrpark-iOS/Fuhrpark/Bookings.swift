@@ -260,7 +260,7 @@ struct BookingEditor: View {
             }
           }
         }
-        ContentCard(title: "Zeitraum in Würzburg", symbol: "calendar") { PeriodFields(allDay: $allDay, start: $start, end: $end) }
+        ContentCard(title: "Zeitraum", symbol: "calendar") { PeriodFields(allDay: $allDay, start: $start, end: $end) }
         ContentCard(title: "Verfügbare Fahrzeuge", symbol: "car.side") {
           if record.id.isEmpty {
             StringPicker(title: "Typ", value: $type, options: fleetTypes)

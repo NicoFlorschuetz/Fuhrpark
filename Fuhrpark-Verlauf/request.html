@@ -43,7 +43,7 @@
   <main>
     <header class="public-mast"><span class="site-name">Fuhrpark Würzburg</span></header>
     <h1>Fahrzeug anfragen</h1>
-    <p class="description" id="intro">Wähle Fahrzeugtyp und Zeitraum für einen oder mehrere Termine in Würzburg. Die Fuhrparkverwaltung prüft die Verfügbarkeit und teilt ein Fahrzeug zu. Nach dem Absenden kannst du den Stand deiner Anfrage abrufen.</p>
+    <p class="description" id="intro">Wähle Fahrzeugtyp und Zeitraum für einen oder mehrere Termine. Die Fuhrparkverwaltung prüft die Verfügbarkeit und teilt ein Fahrzeug zu. Nach dem Absenden kannst du den Stand deiner Anfrage abrufen.</p>
     <form id="requestForm">
       <div class="wizard-only">
         <small id="guideCount"></small><progress id="guideProgress" max="4" value="1" aria-label="Fortschritt"></progress>
@@ -60,7 +60,7 @@
       </div>
       <div id="slots"></div>
       <button type="button" id="add" class="secondary" disabled>Weiteren Termin hinzufügen</button>
-      <div id="timeNotes"><p id="bookingRange"></p><p>Alle Zeiten gelten für Würzburg. Du bekommst für jedes Fahrzeug und jeden Termin eine eigene Entscheidung.</p></div>
+      <div id="timeNotes"><p id="bookingRange"></p><p>Alle Zeiten sind deutsche Ortszeit. Du bekommst für jedes Fahrzeug und jeden Termin eine eigene Entscheidung.</p></div>
       <div id="review" class="wizard-only"></div>
       <p id="status" class="feedback" data-tone="muted" role="status">Fahrzeuge werden geladen …</p>
       <div class="guideNav">
@@ -378,7 +378,7 @@
       } catch(error) { $('status').dataset.tone='error';$('status').textContent=error.message || 'Anfrage konnte nicht gespeichert werden.'; }
       finally { $('submit').disabled=false; }
     });
-    if (location.pathname==='/status') showReceipt();
+    if (location.pathname.endsWith('/status')) showReceipt();
     else loadVehicles();
   </script>
 </body>
