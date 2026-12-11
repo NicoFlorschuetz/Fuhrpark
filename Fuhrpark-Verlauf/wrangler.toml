@@ -62,4 +62,4 @@ ACCESS_TEAM_DOMAIN = "flat-term-a1f8.cloudflareaccess.com"
 ACCESS_AUD = "544b300402a86d901092d1b3f12f47ebfad2eabb291e5f66511288c42b48b946"
 # Anmeldeadresse des Apple-Prüfzugangs; der Code ist das Secret REVIEW_LOGIN_CODE.
 REVIEW_EMAIL = "app-review@fuhrpark-planer.de"
-# Als Secret setzen (npx wrangler secret put …): FUHRPARK_ADMIN_EMAIL, APNS_TEAM_ID, APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TOPIC
+# Als Secret setzen (npx wrangler secret put …): PLATFORM_ADMIN_EMAIL (Betreiber, Plattform-Dashboard), FUHRPARK_ADMIN_EMAIL, APNS_TEAM_ID, APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TOPIC

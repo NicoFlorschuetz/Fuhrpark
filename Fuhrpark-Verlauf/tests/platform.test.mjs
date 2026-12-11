@@ -227,6 +227,15 @@ test('Plattform: anmelden, Organisation anlegen, dort anmelden, getrennte Daten'
   assert.equal((await fetch(root+'/plattform/api/delete',{method:'POST',cookie:platformCookie,body:{slug:'wue',confirm:'wue'}})).status,400);
 });
 
+test('Eigene Betreiberadresse hat Vorrang vor der Würzburger Startadresse',async t=>{
+  const {fetch,sent,env}=setup(t);
+  env.PLATFORM_ADMIN_EMAIL='betreiber@example.test';
+  await fetch(root+'/plattform/api/code',{method:'POST',body:{email:adminEmail}});
+  assert.equal(sent.length,0);
+  await fetch(root+'/plattform/api/code',{method:'POST',body:{email:'betreiber@example.test'}});
+  assert.equal(sent.at(-1).to,'betreiber@example.test');
+});
+
 test('Würzburg meldet sich unter /wue mit Code an und behält den festen Absender',async t=>{
   const {fetch,sent}=setup(t);
   await fetch(root+'/wue/login/code',{method:'POST',form:{email:'dispo@wue.test',return_to:'/login'}});

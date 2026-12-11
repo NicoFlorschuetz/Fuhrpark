@@ -3,7 +3,7 @@
 //   fuhrpark-planer.de/               Startseite, Produktseiten, Rechtstexte (für alle gleich)
 //   fuhrpark-planer.de/login          Kürzel eingeben → /<kürzel>/login
 //   fuhrpark-planer.de/<kürzel>/…     Bereich einer Organisation (Login, Verwaltung, Formulare, API)
-//   fuhrpark-planer.de/plattform      Dashboard für alle Organisationen (nur FUHRPARK_ADMIN_EMAIL)
+//   fuhrpark-planer.de/plattform      Dashboard für alle Organisationen (nur PLATFORM_ADMIN_EMAIL)
 //   wuerzburg.fuhrpark-planer.de/…    alte Würzburger Adresse: API und App wie bisher, Seiten → /wue/…
 //
 // Das Verzeichnis der Organisationen liegt in der D1-Datenbank PLATFORM (plattform-migrations/).
@@ -147,7 +147,8 @@ function blockedPage(loginTemplate,title,text,status) {
 // ---------- Plattform-Dashboard ----------
 const platformCookie='fp_platform';
 const platformHours=8;
-const platformAdmin=env=>String(env.FUHRPARK_ADMIN_EMAIL || '').trim().toLowerCase();
+// Betreiberadresse für das Dashboard; ohne eigenes Secret gilt die frühere Würzburger Startadresse.
+const platformAdmin=env=>String(env.PLATFORM_ADMIN_EMAIL || env.FUHRPARK_ADMIN_EMAIL || '').trim().toLowerCase();
 async function platformUser(request,env) {
   const token=readCookie(request,platformCookie);
   if (!/^[a-f0-9]{64}$/.test(token)) return '';
