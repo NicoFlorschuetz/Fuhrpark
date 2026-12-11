@@ -5,6 +5,7 @@ struct AppEntry: View {
     @Environment(\.scenePhase) private var phase
     @State private var area: AppArea?
     @State private var showingLaunch = true
+    @State private var lock = AppLock.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -35,8 +36,13 @@ struct AppEntry: View {
             }
             }
             .id(store.sessionEpoch)
-            .allowsHitTesting(!showingLaunch)
-            .accessibilityHidden(showingLaunch)
+            .allowsHitTesting(!showingLaunch && !(store.signedIn && lock.locked))
+            .accessibilityHidden(showingLaunch || (store.signedIn && lock.locked))
+            if store.signedIn && lock.locked && !showingLaunch {
+                LockScreen(lock: lock)
+                    .transition(.opacity)
+                    .zIndex(0.5)
+            }
             if showingLaunch {
                 LaunchScreen()
                     .transition(.opacity)
@@ -63,8 +69,11 @@ struct AppEntry: View {
         .onChange(of: store.access) { _, access in
             if let selected = area, access?.allows(selected) != true { area = nil }
         }
-        .onChange(of: store.signedIn) { _, signedIn in if !signedIn { area = nil } }
+        .onChange(of: store.signedIn) { _, signedIn in
+            if signedIn { lock.confirmedBySignIn() } else { area = nil }
+        }
         .onChange(of: phase) { _, phase in
+            lock.moved(to: phase)
             if phase == .active && store.signedIn { Task { await store.validateAccess() } }
         }
         .onChange(of: FleetNotifications.shared.destination?.id, initial: true) { _, value in

@@ -321,10 +321,7 @@ struct SignInScreen: View {
                         Label(store.logoutMessage, systemImage: "info.circle")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                    ActionButton(title: "Anmelden", prominent: true) { try await store.login() }
-                    Text("Die Anmeldung öffnet ein sicheres Systemfenster. Dort meldest du dich mit E-Mail-Code oder Passkey an und siehst danach die Bereiche, die für dein Konto freigeschaltet sind.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    CodeSignIn()
                 }
             }
             .padding(24)
@@ -332,6 +329,82 @@ struct SignInScreen: View {
             .frame(maxWidth: .infinity)
         }
         .background(FleetTheme.canvas.ignoresSafeArea())
+    }
+}
+
+/// Anmeldung ohne Browser: Adresse eingeben, Code aus der E-Mail eintippen.
+private struct CodeSignIn: View {
+    @Environment(FleetStore.self) private var store
+    @AppStorage("signInEmail") private var email = ""
+    @State private var code = ""
+    @State private var codeSent = false
+    @FocusState private var focus: Field?
+    private enum Field { case email, code }
+
+    private var trimmedEmail: String { email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+    private var validEmail: Bool {
+        trimmedEmail.range(of: #"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$"#, options: .regularExpression) != nil
+    }
+    private var digits: String { code.filter(\.isNumber) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !codeSent {
+                TextField("E-Mail-Adresse", text: $email)
+                    .textContentType(.username)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.send)
+                    .focused($focus, equals: .email)
+                    .padding(14)
+                    .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(.quaternary))
+                ActionButton(title: "Code senden", prominent: true) { try await send() }
+                    .disabled(!validEmail)
+                Text("Du bekommst einen sechsstelligen Code an deine freigeschaltete Adresse.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Code an **\(trimmedEmail)** gesendet. Er gilt 10 Minuten.")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                TextField("6-stelliger Code", text: $code)
+                    .textContentType(.oneTimeCode)
+                    .keyboardType(.numberPad)
+                    .font(.title2.monospacedDigit())
+                    .focused($focus, equals: .code)
+                    .padding(14)
+                    .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(.quaternary))
+                    .onChange(of: code) { _, value in
+                        let cleaned = String(value.filter(\.isNumber).prefix(6))
+                        if cleaned != value { code = cleaned }
+                    }
+                ActionButton(title: "Anmelden", prominent: true) {
+                    try await store.login(email: trimmedEmail, code: digits)
+                }
+                .disabled(digits.count != 6)
+                HStack {
+                    Button("Andere Adresse") { codeSent = false; code = ""; focus = .email }
+                    Spacer()
+                    ActionButton(title: "Neuen Code senden", compact: true) { try await send() }
+                }
+                .font(.footnote)
+                Text("Keine E-Mail erhalten? Schau im Spam-Ordner nach. Codes kommen nur an Adressen, die in der Verwaltung freigeschaltet sind.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onSubmit { if focus == .email && validEmail { Task { try? await send() } } }
+    }
+
+    private func send() async throws {
+        try await store.requestCode(email: trimmedEmail)
+        email = trimmedEmail
+        code = ""
+        codeSent = true
+        focus = .code
     }
 }
 

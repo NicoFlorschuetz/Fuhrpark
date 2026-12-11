@@ -13,6 +13,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Die Fuhrpark-App mit Face ID entsperren.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Fahrzeug-Meldecodes scannen und Fotos für Mängelmeldungen aufnehmen.</string>
 </dict>

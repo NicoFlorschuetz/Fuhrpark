@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 
 const platform = ['AbortController','AbortSignal','Array','ArrayBuffer','Blob','Boolean','Date','DOMException','Error','File',
   'FormData','Headers','Infinity','Intl','JSON','Map','Math','NaN','Number','Object','Promise','RangeError','Reflect','RegExp',
-  'Request','Response','Set','String','Symbol','TextDecoder','TextEncoder','TypeError','URL','URLSearchParams','Uint8Array',
+  'Request','Response','Set','String','Symbol','TextDecoder','TextEncoder','TypeError','URL','URLSearchParams','Uint8Array','Uint32Array',
   'WeakMap','atob','btoa','clearTimeout','console','crypto','decodeURIComponent','encodeURIComponent','fetch','globalThis',
   'isFinite','isNaN','parseFloat','parseInt','queueMicrotask','setTimeout','structuredClone','undefined'];
 const browser = ['CSS','CustomEvent','DOMParser','Event','FileReader','HTMLElement','Image','IntersectionObserver','Option','alert',

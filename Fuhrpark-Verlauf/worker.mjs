@@ -5,6 +5,7 @@ import {addDefectObservation,defectBlock,defectCard,defectList,defectOccupancy,d
 import {calendarMonth,fleet,saveVehicle,vehicleFor,vehicleTypes} from './fleet.mjs';
 import {defectPage,directBookingPage,legalPages,materialPage,page,productImages,productPages,publicPage} from './generated/pages.mjs';
 import {deviceExchange,deviceHex,deviceLogin} from './ios-session.mjs';
+import {requestCode,verifyCode} from './native-login.mjs';
 import {accessMode,accessSignIn,accessSignOut,identify,loginUrl,providerLabel,safeReturn,signInUrl,signOutUrl} from './auth.mjs';
 import {configureOrigin,dispatchMail,gmailScope,mailOrigin,mailPreferences,mailState,publicMailOptions,recipientAddress,sendMail,validateMailPreferences} from './mail.mjs';
 import {materialList,reportPhoto,reviewMaterial,validPost} from './material.mjs';
@@ -677,6 +678,9 @@ async function handleRequest(request,env,ctx) {
     if(request.method==='GET' && feed)return await subscriptionFeed(db,feed[1]);
     if(path==='/ios/login') return await deviceLogin(request,url,db,admin,user,adminEmail,email,env);
     if(path==='/ios/exchange') return await deviceExchange(request,db,adminEmail);
+    // Anmeldung der App per E-Mail-Code, ohne Browserfenster.
+    if(path==='/ios/code') return await requestCode(request,db,env,ctx);
+    if(path==='/ios/verify') return await verifyCode(request,db,env);
     const deviceToken=request.headers.get('X-Fuhrpark-Session');
     if(deviceToken && path.startsWith('/api/')) {
       if(!deviceHex.test(deviceToken)) return json({error:'Bitte erneut anmelden.'},401);

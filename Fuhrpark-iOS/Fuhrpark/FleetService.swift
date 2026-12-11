@@ -106,6 +106,8 @@ final class FleetStore {
   nonisolated static let origin = "https://wuerzburg.fuhrpark-planer.de"
   /// Frühere Adressen, die noch auf gedruckten Meldekarten stehen.
   nonisolated static let legacyOrigins = ["https://fuhrpark-wuerzburg.nifl01.chatgpt.site"]
+  /// Anmeldeschritte vor der Gerätesitzung; Fehler dort beenden keine bestehende Sitzung.
+  nonisolated static let signInPaths: Set<String> = ["/ios/exchange", "/ios/code", "/ios/verify"]
   private let network = URLSession(
     configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
   private let identity = Identity()
@@ -139,7 +141,7 @@ final class FleetStore {
   }
 
   private func requestBytes(_ path: String, _ body: Fields? = nil, roleProbe: Bool = false) async throws -> Data {
-    guard path.hasPrefix("/api/") || path == "/ios/exchange",
+    guard path.hasPrefix("/api/") || Self.signInPaths.contains(path),
       let url = URL(string: Self.origin + path), url.host == URL(string: Self.origin)?.host
     else { throw FleetError("Ungültiges Ziel.") }
     let epoch = sessionEpoch
@@ -174,12 +176,12 @@ final class FleetStore {
     let (bytes, response) = try await network.data(for: req)
     guard epoch == sessionEpoch else { throw CancellationError() }
     guard let http = response as? HTTPURLResponse else { throw FleetError("Keine Serverantwort.") }
-    if http.statusCode == 401, path != "/ios/exchange",
+    if http.statusCode == 401, path.hasPrefix("/api/"),
       req.value(forHTTPHeaderField: "X-Fuhrpark-Session") == token
     {
       clear()
     }
-    if http.statusCode == 403 && !roleProbe {
+    if http.statusCode == 403 && !roleProbe && path.hasPrefix("/api/") {
       sessionEpoch = UUID()
       rolesConfirmed = false
       checkingAccess = false
@@ -250,7 +252,25 @@ final class FleetStore {
       let code = items.first(where: { $0.name == "code" })?.value
     else { throw FleetError("Ungültige Anmeldebestätigung.") }
     let grant = try await action("/ios/exchange", ["verifier": verifier, "code": code])
-    let newToken = grant.text("token")
+    try await adopt(grant.text("token"))
+  }
+  /// Fordert einen Anmeldecode an. Der Server antwortet für jede Adresse gleich,
+  /// verschickt den Code aber nur an freigeschaltete Adressen.
+  func requestCode(email: String) async throws {
+    #if targetEnvironment(simulator)
+    if fixture != nil { return }
+    #endif
+    try await action("/ios/code", ["email": email])
+  }
+  /// Anmeldung direkt in der App: E-Mail-Code gegen eine Gerätesitzung tauschen.
+  func login(email: String, code: String) async throws {
+    #if targetEnvironment(simulator)
+    if fixture != nil { try await login(); return }
+    #endif
+    let grant = try await action("/ios/verify", ["email": email, "code": code])
+    try await adopt(grant.text("token"))
+  }
+  private func adopt(_ newToken: String) async throws {
     guard newToken.count == 64 else { throw FleetError("Keine Sitzung erhalten.") }
     try Credential.save(newToken)
     UserDefaults.standard.set(false, forKey: "sessionLocallyRevoked")
