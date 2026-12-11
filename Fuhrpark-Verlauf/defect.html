@@ -21,7 +21,7 @@ form{display:grid;gap:1.15rem}label{display:grid;gap:.4rem;font-weight:650}field
 <label>Name oder Rückrufnummer (optional)<input id="contact" maxlength="150"><small>Für Rückfragen zu deiner Meldung.</small></label>
 <button id="send" disabled>Meldung senden</button></form>
 <p id="message" class="feedback" role="status" aria-live="polite"></p><section id="success" class="card" hidden><h2>Meldung eingegangen</h2><p id="receipt" class="feedback" data-tone="success"></p><a href="/maengelmeldung">Weiteren Mangel melden</a></section>
-<footer><a href="/datenschutz">Datenschutz</a></footer></main>
+<footer style="display:flex;gap:1rem"><a href="/datenschutz">Datenschutz</a><a href="/impressum">Impressum</a></footer></main>
 <script>
 const byId=id=>document.getElementById(id);
 const form=byId('report'), select=byId('vehicle'), message=byId('message'), send=byId('send');

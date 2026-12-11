@@ -17,7 +17,8 @@ async function legalPage(title, filename) {
 }
 const legalPages = {
   '/datenschutz': await legalPage('Datenschutzerklärung', 'datenschutz.html'),
-  '/nutzungsbedingungen': await legalPage('Nutzungsbedingungen', 'nutzungsbedingungen.html')
+  '/nutzungsbedingungen': await legalPage('Nutzungsbedingungen', 'nutzungsbedingungen.html'),
+  '/impressum': await legalPage('Impressum', 'impressum.html')
 };
 const productCSS = theme + '\n' + await readFile('produkt.css', 'utf8');
 const productHeader = await readFile('produkt-kopf.html', 'utf8');
