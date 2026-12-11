@@ -52,6 +52,11 @@ async function setting(db,name) {
   const row = await db.prepare('SELECT value FROM settings WHERE name=?').bind(name).first();
   return row ? JSON.parse(row.value) : null;
 }
+// Die Verwaltungsadresse lässt sich in der App ändern; FUHRPARK_ADMIN_EMAIL gilt nur, bis dort eine gespeichert ist.
+async function adminAddress(db,env) {
+  const stored=await setting(db,'adminEmail');
+  return String(typeof stored==='string' && stored ? stored : env?.FUHRPARK_ADMIN_EMAIL || '').trim().toLowerCase();
+}
 function put(db,name,value) {
   return db.prepare('INSERT INTO settings(name,value) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value').bind(name,JSON.stringify(value)).run();
 }
@@ -644,7 +649,7 @@ async function handleRequest(request,env,ctx) {
     if (path==='/abmelden') return await accessSignOut(request,url,env,headers);
   }
   let {user,email}=await identify(request,env);
-  const adminEmail = env.FUHRPARK_ADMIN_EMAIL?.trim().toLowerCase();
+  const adminEmail = await adminAddress(db,env);
   let admin = Boolean(user && email && adminEmail && email === adminEmail);
   const submit = request.method === 'POST' && path === '/api/requests';
   const redirect=url.origin+'/oauth/callback';
@@ -778,7 +783,7 @@ async function handleRequest(request,env,ctx) {
       const migration=pending?{id:pending.id,calendarReady:!!pending.tokens,mailReady:!!pending.mailTokens}:null;
       const directory=(await db.prepare('SELECT name,kind FROM workshop_directory ORDER BY name,kind').all()).results;
       const checkmarks=(await db.prepare('SELECT task_key,revision FROM task_checkmarks').all()).results;
-      return json({materialManagerEmail:await setting(db,'materialManagerEmail') || '',checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
+      return json({adminEmail,materialManagerEmail:await setting(db,'materialManagerEmail') || '',checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
     if(request.method==='GET' && path==='/api/calendar/settings')return json(await calendarSettings(db));
@@ -833,6 +838,13 @@ async function handleRequest(request,env,ctx) {
       return json(await availableOptions(db,{start:input.start,end:input.end},input.type));
     }
     if(path==='/api/direct-booking') return json(await directBooking(db,input));
+    if(path==='/api/admin-email') {
+      const address=defectText(input.email,254).toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw Error('Bitte eine gültige E-Mail-Adresse eingeben.');
+      if (address===await setting(db,'materialManagerEmail')) throw Error('Diese Adresse ist bereits als Materialwart eingetragen.');
+      await put(db,'adminEmail',address);
+      return json({email:address,changed:address!==adminEmail});
+    }
     if(path==='/api/material-manager') {
       const address=defectText(input.email,254).toLowerCase();
       if (address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw Error('Bitte eine gültige E-Mail-Adresse eingeben.');
@@ -954,4 +966,4 @@ export default {async fetch(request,env,ctx) {
   configureOrigin(env);
   ctx.waitUntil(dispatchPush(env.DB,env));
 }};
-export {calendar,scope,eventsURL,berlin,encoder,random,headers,json,instant,booking,bookingDetails,setting,put,google,exchange,access,eventAPI,verifyCalendar,activateMigration,check,googleEventsForPeriod,googleEventsBetween,calendarText,escapePattern,calendarVehiclePattern,matchingGoogleEvent,checkGoogleCollision,assignedName,suggestions,availableOptions,sync,occupied,reservedVehicle,reservedTow,occupiedByVehicle,periodLabel,conflictLabel,conflictQuery,reconcileDeletedEvents,editHold,update,saveBookingRow,directBooking,digest,bookingWindow,checkWindow,grantFor,editableKeys,publicFields,editableStatus,propose,deleteRequest,deleteRequestGroup,submitRequest,requestStatus,iosAdminSections,iosAdminPage};
+export {adminAddress,calendar,scope,eventsURL,berlin,encoder,random,headers,json,instant,booking,bookingDetails,setting,put,google,exchange,access,eventAPI,verifyCalendar,activateMigration,check,googleEventsForPeriod,googleEventsBetween,calendarText,escapePattern,calendarVehiclePattern,matchingGoogleEvent,checkGoogleCollision,assignedName,suggestions,availableOptions,sync,occupied,reservedVehicle,reservedTow,occupiedByVehicle,periodLabel,conflictLabel,conflictQuery,reconcileDeletedEvents,editHold,update,saveBookingRow,directBooking,digest,bookingWindow,checkWindow,grantFor,editableKeys,publicFields,editableStatus,propose,deleteRequest,deleteRequestGroup,submitRequest,requestStatus,iosAdminSections,iosAdminPage};

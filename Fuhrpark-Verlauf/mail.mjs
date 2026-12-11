@@ -1,4 +1,4 @@
-import {access,assignedName,berlin,calendar,encoder,google,headers,instant,json,periodLabel,setting} from './worker.mjs';
+import {access,adminAddress,assignedName,berlin,calendar,encoder,google,headers,instant,json,periodLabel,setting} from './worker.mjs';
 import {shiftVisitDay} from './workshop.mjs';
 const gmailScope = 'https://www.googleapis.com/auth/gmail.send';
 
@@ -138,7 +138,7 @@ async function dispatchMail(db,env) {
           if (section.link) lines.push(section.link);
           lines.push('');
         }
-        const destination=jobs[0].destination==='admin'?(prefs.adminRecipient || env.FUHRPARK_ADMIN_EMAIL):jobs[0].destination;
+        const destination=jobs[0].destination==='admin'?(prefs.adminRecipient || await adminAddress(db,env)):jobs[0].destination;
         await sendMail(db,destination,prefs.replyTo,sections.size===1?sections.keys().next().value:'Fuhrpark · Sammelbenachrichtigung',lines);
       }
       await db.prepare('DELETE FROM mail_queue WHERE '+claimed).bind(claims).run();
@@ -151,6 +151,6 @@ async function dispatchMail(db,env) {
 
 async function mailState(db,env) {
   const queue=await db.prepare('SELECT count(*) AS pending,max(last_error) AS error FROM mail_queue').first();
-  return {enabled:!!await setting(db,'mailTokens'),...queue,preferences:await mailPreferences(db),adminAddress:env.FUHRPARK_ADMIN_EMAIL};
+  return {enabled:!!await setting(db,'mailTokens'),...queue,preferences:await mailPreferences(db),adminAddress:await adminAddress(db,env)};
 }
 export {configureOrigin,gmailScope,recipientAddress,base64Utf8,mailDefaults,mailKinds,mailOrigin,mailPreferences,validateMailPreferences,publicMailOptions,describeJobs,sendMail,mailCutoffs,claimMail,dispatchMail,mailState};

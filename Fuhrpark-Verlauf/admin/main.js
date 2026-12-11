@@ -232,6 +232,21 @@ async function removeGroup(key) {
 }
 function edit(id){current=id;let r=data.find(x=>x.id===id);setupRevision(r);fields('editfields',{...r,...r.proposal});$('conflicts').textContent=overlaps(r).length?'Achtung: Für dieses Fahrzeug besteht eine Überschneidung mit einer freigegebenen Reservierung.':'Keine Überschneidung mit freigegebenen Reservierungen. Zeiten: Europe/Berlin.';$('calendarActions').classList.toggle('hidden',r.status!=='Freigegeben');$('syncDetail').textContent=r.syncState==='synced'?(r.calendarTarget==='google'?'Im Google Kalender gespeichert.':'Im Fuhrparkkalender und in Google gespeichert.'):r.syncState==='local'?'Im Fuhrparkkalender gespeichert.':r.syncState==='pending'?'Kalenderabgleich ausstehend: '+(r.syncError||'Bitte erneut speichern.'):'Noch kein Google-Abgleich. Demo-Export optional.';$('detail').showModal();startHold()}let backend=false, csrf='', busy=false;
 async function call(path,body){const res=await fetch(path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body===undefined?undefined:JSON.stringify(body)});const result=await res.json();if(!res.ok)throw Error(result.error||'Serverfehler');return result}
+if ($('adminEmail')) $('adminEmail').oninput=()=>{$('adminRole').dataset.dirty='1'};
+if ($('adminRole')) $('adminRole').onsubmit=async event=>{
+  event.preventDefault();
+  const address=$('adminEmail').value.trim().toLowerCase();
+  if (address===(connection?.adminEmail || '')) {$('adminRoleResult').textContent='Diese Adresse ist bereits eingetragen.';return}
+  if (!confirm('Verwaltungszugang auf '+address+' übertragen? Du verlierst damit sofort den Zugang mit der bisherigen Adresse und meldest dich danach mit der neuen an.')) return;
+  $('saveAdminRole').disabled=true;
+  try {
+    const result=await call('/api/admin-email',{email:address});
+    delete $('adminRole').dataset.dirty;
+    $('adminRoleResult').textContent='Verwaltungszugang auf '+result.email+' übertragen. Du wirst abgemeldet …';
+    if (result.changed) setTimeout(()=>{location.href=document.querySelector('a.sign-out')?.getAttribute('href') || '/login'},1500);
+  } catch(error) {$('adminRoleResult').textContent=error.message}
+  finally {$('saveAdminRole').disabled=false}
+};
 if ($('materialEmail')) $('materialEmail').oninput=()=>{$('materialRole').dataset.dirty='1'};
 if ($('materialRole')) $('materialRole').onsubmit=async event=>{
   event.preventDefault();
@@ -246,6 +261,10 @@ if ($('materialRole')) $('materialRole').onsubmit=async event=>{
 };
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
+  if ($('adminRole')) {
+    if (!$('adminRole').dataset.dirty) $('adminEmail').value=state.adminEmail || '';
+    $('saveAdminRole').disabled=false;
+  }
   if ($('materialRole')) {
     if (!$('materialRole').dataset.dirty) $('materialEmail').value=state.materialManagerEmail || '';
     $('saveMaterialRole').disabled=false;

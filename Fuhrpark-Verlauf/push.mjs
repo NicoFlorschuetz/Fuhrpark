@@ -1,6 +1,6 @@
 import {materialBlock} from './defects.mjs';
 import {validPost} from './material.mjs';
-import {digest,json,random} from './worker.mjs';
+import {adminAddress,digest,json,random} from './worker.mjs';
 // Device subscriptions remain bound to an active, authorized iOS session.
 function pushConfigured(env) {
   return Boolean(env.APNS_PRIVATE_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_TOPIC);
@@ -43,7 +43,7 @@ async function pushJWT(env) {
 }
 async function dispatchPush(db,env) {
   if(!pushConfigured(env)) return;
-  const now=Date.now(),admin=env.FUHRPARK_ADMIN_EMAIL?.trim().toLowerCase();
+  const now=Date.now(),admin=await adminAddress(db,env);
   if(!admin) return;
   await db.prepare(`DELETE FROM push_jobs WHERE created_at<? OR NOT EXISTS (
     SELECT 1 FROM push_devices d JOIN oauth_states s ON s.id=d.session_key

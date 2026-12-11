@@ -39,6 +39,8 @@ Datenbank: Häufig abgefragte Felder der Anfragen (`req_start`, `req_status`, `r
 - Anmeldung: Sind `ACCESS_TEAM_DOMAIN` und `ACCESS_AUD` gesetzt, schützt Cloudflare Access nur den Pfad `/anmelden`. Die App prüft dort das signierte Access-JWT und setzt ein eigenes Sitzungs-Cookie (`fp_session`, 12 Stunden). `/abmelden` beendet beide Sitzungen. Ohne diese Werte gilt weiter die ChatGPT-Anmeldung.
 - `PUBLIC_ORIGIN` bestimmt die Adresse in Mail-Links und im Google-Hinweis.
 - Secrets: `npx wrangler secret put FUHRPARK_ADMIN_EMAIL` (ebenso `APNS_*`).
+- Die Verwaltungsadresse lässt sich danach in der App unter Einstellungen → Verwaltung ändern; `FUHRPARK_ADMIN_EMAIL` gilt nur, solange dort keine gespeichert ist. Notfall-Rücksetzung: `npx wrangler d1 execute DB --remote --command "DELETE FROM settings WHERE name='adminEmail'"`.
+- Cloudflare Access lässt jede E-Mail-Adresse mit Einmal-Code zu; wer Verwaltung oder Materialwart ist, entscheidet allein die App.
 - Deploy: `npx wrangler deploy`, Migrationen: `npx wrangler d1 migrations apply DB --remote`.
 
 # Lokaler Prototyp
