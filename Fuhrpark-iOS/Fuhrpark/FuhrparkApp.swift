@@ -196,16 +196,19 @@ struct More: View {
                         NavigationLink { UserList() } label: {
                             NavigationTile(title: "Benutzer", detail: "Personen und Rollen", symbol: "person.2")
                         }
-                    }
-                }
-                if store.access?.canEditFleet != false {
-                    NavigationLink { NotificationSettings() } label: {
-                        ContentCard {
-                            MenuRow(title: "Benachrichtigungen", detail: "Anfragen, Mängel und TÜV-Erinnerungen", symbol: "bell.badge")
+                        NavigationLink { AuditLog() } label: {
+                            NavigationTile(title: "Protokoll", detail: "Wer hat was geändert", symbol: "clock.arrow.circlepath")
                         }
                     }
                 }
-                SectionHeading(title: settingsAllowed ? "Verbindungen" : "Konto")
+                SectionHeading(title: "Einstellungen")
+                NavigationLink { NotificationSettings() } label: {
+                    ContentCard {
+                        MenuRow(title: "Benachrichtigungen",
+                                detail: store.access?.canEditFleet == false ? "Anfragen, Mängel, Sperren und TÜV" : "Anfragen, Mängel, Material und TÜV",
+                                symbol: "bell.badge")
+                    }
+                }
                 NavigationLink { SettingsPage(mail: false, accountOnly: !settingsAllowed) } label: {
                     ContentCard {
                         MenuRow(title: settingsAllowed ? "Einstellungen" : "Konto",

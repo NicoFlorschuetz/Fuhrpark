@@ -3,6 +3,7 @@ import SwiftUI
 
 struct Maintenance: View {
     @Environment(FleetStore.self) private var store
+    @Environment(\.fleetReadOnly) private var readOnly
     @State private var page = 0
     @State private var closed = false
     @State private var filter = ""
@@ -29,11 +30,14 @@ struct Maintenance: View {
                     Toggle("Abgeschlossene anzeigen", isOn: $closed)
                         .font(.subheadline)
                 }
+                if readOnly { ReadOnlyNotice() }
                 if page == 0 {
-                    NavigationLink {
-                        DefectEditor(record: Record(), vehicle: filter)
-                    } label: {
-                        MaintenanceAction(title: "Mangel anlegen", symbol: "plus")
+                    if !readOnly {
+                        NavigationLink {
+                            DefectEditor(record: Record(), vehicle: filter)
+                        } label: {
+                            MaintenanceAction(title: "Mangel anlegen", symbol: "plus")
+                        }
                     }
                     Text("\(defects.count) Mängel").font(.headline).padding(.top, 6)
                     if defects.isEmpty {
@@ -48,14 +52,16 @@ struct Maintenance: View {
                         }
                     }
                 } else {
-                    NavigationLink {
-                        VisitEditor(record: Record(), vehicle: filter)
-                    } label: {
-                        MaintenanceAction(title: "Werkstatttermin planen", symbol: "calendar.badge.plus")
-                    }
-                    NavigationLink { DirectoryPage() } label: {
-                        Label("Werkstätten und Terminarten", systemImage: "building.2")
-                            .font(.subheadline.weight(.medium)).foregroundStyle(FleetTheme.accent)
+                    if !readOnly {
+                        NavigationLink {
+                            VisitEditor(record: Record(), vehicle: filter)
+                        } label: {
+                            MaintenanceAction(title: "Werkstatttermin planen", symbol: "calendar.badge.plus")
+                        }
+                        NavigationLink { DirectoryPage() } label: {
+                            Label("Werkstätten und Terminarten", systemImage: "building.2")
+                                .font(.subheadline.weight(.medium)).foregroundStyle(FleetTheme.accent)
+                        }
                     }
                     Text("\(visits.count) Termine").font(.headline).padding(.top, 6)
                     if visits.isEmpty {
@@ -145,6 +151,7 @@ struct History: View {
 struct DefectEditor: View {
   @Environment(FleetStore.self) var store
   @Environment(\.dismiss) var dismiss
+  @Environment(\.fleetReadOnly) private var readOnly
   @State private var record: Record
   @State private var vehicle: String
   @State private var description: String
@@ -199,6 +206,15 @@ struct DefectEditor: View {
         }
         if !photoError.isEmpty { Text(photoError) }
       }
+      if readOnly {
+        ContentCard(title: "Bearbeitungsstand", symbol: "slider.horizontal.3") {
+          LabeledContent("Status", value: status)
+          if !reviewed.isEmpty { LabeledContent("Geprüfte Einsatzfähigkeit", value: reviewed) }
+          LabeledContent("Für Zuteilungen gesperrt", value: blocked ? "Ja" : "Nein")
+          LabeledContent("Werkstattbedarf", value: ["required": "Erforderlich", "waived": "Kein Termin nötig"][decision] ?? "Ungeklärt")
+        }
+        ReadOnlyNotice()
+      } else {
       ContentCard(title: "Bearbeitung", symbol: "slider.horizontal.3") {
         StringPicker(
           title: "Status", value: $status,
@@ -222,6 +238,7 @@ struct DefectEditor: View {
         }.disabled(record.id.isEmpty
           && (vehicle.isEmpty || description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
       }
+      }
       if !record.id.isEmpty {
         if let linked = store.data.rows("visits").first(where: {
           activeVisit($0) && $0.rows("defects").contains(where: { $0.id == record.id })
@@ -229,7 +246,7 @@ struct DefectEditor: View {
           ContentCard(title: "Werkstatttermin", symbol: "wrench.and.screwdriver") {
             VisitLink(record: linked)
           }
-        } else if openDefect(record) {
+        } else if openDefect(record) && !readOnly {
           NavigationLink("Werkstatttermin planen") {
             VisitEditor(record: Record(), vehicle: vehicle, defect: record.id)
           }
@@ -250,13 +267,15 @@ struct DefectEditor: View {
           }
           if !occupancyError.isEmpty { Text(occupancyError).foregroundStyle(.secondary) }
         }
-        ActionButton(title: "Mangel löschen", role: .destructive, confirm: true) {
-          try await store.action("/api/defect-delete", record.identity)
-          dismiss()
+        if !readOnly {
+          ActionButton(title: "Mangel löschen", role: .destructive, confirm: true) {
+            try await store.action("/api/defect-delete", record.identity)
+            dismiss()
+          }
         }
       }
       }.padding(20).buttonStyle(.bordered)
-    }.background(FleetTheme.canvas).navigationBarTitleDisplayMode(.inline).navigationTitle(record.id.isEmpty ? "Mangel anlegen" : "Mangel bearbeiten")
+    }.background(FleetTheme.canvas).navigationBarTitleDisplayMode(.inline).navigationTitle(record.id.isEmpty ? "Mangel anlegen" : readOnly ? "Mangel" : "Mangel bearbeiten")
       .task {
         if record.flag("hasPhoto") {
           do {
@@ -376,6 +395,7 @@ struct VisitLink: View {
 struct VisitEditor: View {
   @Environment(FleetStore.self) var store
   @Environment(\.dismiss) var dismiss
+  @Environment(\.fleetReadOnly) private var readOnly
   @State private var record: Record
   @State private var id: String
   @State private var vehicle: String
@@ -424,6 +444,35 @@ struct VisitEditor: View {
     return data
   }
   var body: some View {
+    if readOnly { visitDetail } else { editor }
+  }
+  /// Nur-Lese-Ansicht für die Rolle Einsicht.
+  private var visitDetail: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 20) {
+        WorkshopSummary(
+          vehicle: store.data.rows("vehicles").first(where: { $0.id == vehicle })?.text("name") ?? record.text("callsign"),
+          shop: shopKey.components(separatedBy: "\n").first ?? "",
+          status: record.text("status"), start: start, openEnd: openEnd)
+        ContentCard(title: "Termin", symbol: "calendar") {
+          LabeledContent("Werkstatt", value: shopKey.components(separatedBy: "\n").first ?? "–")
+          LabeledContent("Terminart", value: shopKey.components(separatedBy: "\n").dropFirst().first ?? "–")
+          LabeledContent("Beginn", value: dateFormat(allDay ? "dd.MM.yyyy" : "dd.MM.yyyy, HH:mm").string(from: start))
+          LabeledContent("Bis", value: openEnd ? "Offen" : dateFormat(allDay ? "dd.MM.yyyy" : "dd.MM.yyyy, HH:mm").string(from: end))
+          if !note.isEmpty { Text(note).font(.subheadline) }
+        }
+        if !record.rows("defects").isEmpty {
+          ContentCard(title: "Zugeordnete Mängel", symbol: "exclamationmark.bubble") {
+            ForEach(Array(record.rows("defects").enumerated()), id: \.offset) { _, d in
+              Text(d.text("description").isEmpty ? d.text("title") : d.text("description")).font(.subheadline)
+            }
+          }
+        }
+        ReadOnlyNotice()
+      }.padding(20)
+    }.background(FleetTheme.canvas).navigationBarTitleDisplayMode(.inline).navigationTitle("Werkstatttermin")
+  }
+  private var editor: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 20) {
       WorkshopSummary(

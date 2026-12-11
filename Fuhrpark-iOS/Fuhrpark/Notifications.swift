@@ -26,6 +26,8 @@ final class FleetNotifications {
     var defectsMessage = ""
     var materialBlocks: Bool { defaults.bool(forKey: "notifications.materialBlocks") }
     var materialBlocksMessage = ""
+    var materialReports: Bool { defaults.bool(forKey: "notifications.materialReports") }
+    var materialReportsMessage = ""
     var inspections: Bool { defaults.bool(forKey: "notifications.inspections") }
     var sound: Bool { defaults.object(forKey: "notifications.sound") as? Bool ?? true }
     var days: Int { defaults.object(forKey: "notifications.days") as? Int ?? 30 }
@@ -56,26 +58,33 @@ final class FleetNotifications {
     func synchronize(_ store: FleetStore) async {
         let epoch = store.sessionEpoch
         await checkPermission()
-        guard store.sessionEpoch == epoch, store.rolesConfirmed, store.access?.canEditFleet == true else { return }
-        if store.signedIn && store.data.fields["vehicles"] != nil {
+        // Alle Rollen dürfen Mitteilungen abonnieren; der Server schaltet nur die zur Rolle passenden ein.
+        guard store.sessionEpoch == epoch, store.rolesConfirmed, let access = store.access else { return }
+        let kinds = PushKinds(access)
+        if access.allowsFleet && store.signedIn && store.data.fields["vehicles"] != nil {
             schedule(store.data)
         }
         guard store.signedIn else { return }
+        let wanted = (kinds.requests && requests) || (kinds.defects && defects)
+            || (kinds.materialBlocks && materialBlocks) || (kinds.materialReports && materialReports)
         guard !deviceToken.isEmpty else {
-            pushMessage = requests || defects || materialBlocks ? "Apple-Push-Registrierung ausstehend." : "Push-Mitteilungen sind ausgeschaltet."
+            pushMessage = wanted ? "Apple-Push-Registrierung ausstehend." : "Push-Mitteilungen sind ausgeschaltet."
             defectsMessage = defects ? pushMessage : ""
             materialBlocksMessage = materialBlocks ? pushMessage : ""
+            materialReportsMessage = materialReports ? pushMessage : ""
             return
         }
         do {
             let response = try await store.action("/api/push/device", [
                 "token": deviceToken,
                 "environment": Bundle.main.object(forInfoDictionaryKey: "FleetPushEnvironment") as? String ?? "development",
-                "enabled": requests && allowed, "defects": defects && allowed, "materialBlocks": materialBlocks && allowed, "sound": sound
+                "enabled": kinds.requests && requests && allowed, "defects": kinds.defects && defects && allowed,
+                "materialBlocks": kinds.materialBlocks && materialBlocks && allowed,
+                "materialReports": kinds.materialReports && materialReports && allowed, "sound": sound
             ])
             guard store.sessionEpoch == epoch, store.signedIn else { return }
             pushMessage = response.flag("configured")
-                ? ((requests || defects || materialBlocks) && allowed ? "Push-Verbindung hergestellt." : "Push-Mitteilungen sind ausgeschaltet.")
+                ? (wanted && allowed ? "Push-Verbindung hergestellt." : "Push-Mitteilungen sind ausgeschaltet.")
                 : "Der Server ist noch nicht für Apple-Push eingerichtet."
             defectsMessage = defects
                 ? (!response.flag("defectsSupported") ? "Für Mängelmitteilungen muss der Server noch aktualisiert werden."
@@ -89,11 +98,18 @@ final class FleetNotifications {
                     : !allowed ? "Bitte Mitteilungen in iOS erlauben."
                     : response.flag("materialBlocks") ? "Push für neue Materialsperren ist verbunden." : "Materialsperren wurden vom Server nicht aktiviert.")
                 : ""
+            materialReportsMessage = materialReports
+                ? (!response.flag("materialReportsSupported") ? "Für Materialmeldungen muss der Server noch aktualisiert werden."
+                    : !response.flag("configured") ? "Der Server ist noch nicht für Apple-Push eingerichtet."
+                    : !allowed ? "Bitte Mitteilungen in iOS erlauben."
+                    : response.flag("materialReports") ? "Push für neue Materialmeldungen ist verbunden." : "Materialmeldungen wurden vom Server nicht aktiviert.")
+                : ""
         } catch {
             guard store.sessionEpoch == epoch, store.signedIn else { return }
             pushMessage = "Push-Anmeldung nicht möglich: " + error.localizedDescription
             defectsMessage = defects ? pushMessage : ""
             materialBlocksMessage = materialBlocks ? pushMessage : ""
+            materialReportsMessage = materialReports ? pushMessage : ""
         }
     }
 
@@ -150,6 +166,7 @@ final class FleetNotifications {
         scheduleMessage = ""
         defectsMessage = ""
         materialBlocksMessage = ""
+        materialReportsMessage = ""
         destination = nil
         pushMessage = "Abgemeldet."
     }
@@ -198,6 +215,18 @@ final class FleetNotifications {
         } else if let testFireDate, testFireDate < Date() {
             testStatus = "Test ist nicht mehr vorgemerkt, aber auch nicht in der Mitteilungszentrale nachweisbar. Bitte Fokus, geplante Übersicht und Anzeige-Einstellungen prüfen."
         }
+    }
+}
+
+/// Welche Mitteilungen zur Rolle passen – gleiche Regeln wie auf dem Server.
+struct PushKinds {
+    let requests: Bool, defects: Bool, materialBlocks: Bool, materialReports: Bool, inspections: Bool
+    init(_ access: SessionAccess) {
+        requests = access.allowsFleet
+        defects = access.allowsFleet
+        inspections = access.allowsFleet
+        materialBlocks = access.allowsFleet || access.allowsMaterial
+        materialReports = access.canEditFleet || access.allowsMaterial
     }
 }
 
@@ -254,7 +283,7 @@ final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotific
         withCompletionHandler completionHandler: @escaping () -> Void) {
         let kind = response.notification.request.content.userInfo["kind"] as? String ?? ""
         let vehicle = response.notification.request.content.userInfo["vehicleId"] as? String ?? ""
-        if kind == "request" || kind == "inspection" || kind == "defect" || kind == "materialBlock" {
+        if ["request", "inspection", "defect", "materialBlock", "materialReport"].contains(kind) {
             Task { @MainActor in
                 FleetNotifications.shared.destination = NotificationDestination(kind: kind, vehicleID: vehicle)
             }
@@ -280,12 +309,14 @@ struct NotificationSettings: View {
     @AppStorage("notifications.requests") private var requests = false
     @AppStorage("notifications.materialBlocks") private var materialBlocks = false
     @AppStorage("notifications.defects") private var defects = false
+    @AppStorage("notifications.materialReports") private var materialReports = false
     @AppStorage("notifications.inspections") private var inspections = false
     @AppStorage("notifications.sound") private var sound = true
     @AppStorage("notifications.days") private var days = 30
     @AppStorage("notifications.hour") private var hour = 9
     private var notifications: FleetNotifications { .shared }
-    private var configuration: String { "\(requests)-\(defects)-\(materialBlocks)-\(inspections)-\(sound)-\(days)-\(hour)" }
+    private var configuration: String { "\(requests)-\(defects)-\(materialBlocks)-\(materialReports)-\(inspections)-\(sound)-\(days)-\(hour)" }
+    private var kinds: PushKinds? { store.access.map(PushKinds.init) }
 
     var body: some View {
         ScrollView {
@@ -310,12 +341,15 @@ struct NotificationSettings: View {
                         }.buttonStyle(FleetActionStyle())
                     }
                 }
+                if kinds?.requests == true {
                 ContentCard(title: "Anfragen", symbol: "tray") {
                     Toggle("Neue Anfragen", isOn: $requests)
                     Text("Eine Mitteilung pro neuer Anfrage – auch bei mehreren Fahrzeugpositionen.")
                         .font(.subheadline).foregroundStyle(.secondary)
                     Text(notifications.pushMessage).font(.caption).foregroundStyle(.secondary)
                 }
+                }
+                if kinds?.defects == true {
                 ContentCard(title: "Mängel", symbol: "exclamationmark.bubble") {
                     Toggle("Neue Fahrzeugmängel", isOn: $defects)
                     Text("Eine Push-Mitteilung, sobald ein neuer Fahrzeugmangel eingeht. Antippen öffnet die Fahrzeugakte.")
@@ -324,6 +358,21 @@ struct NotificationSettings: View {
                         Text(notifications.defectsMessage).font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                }
+                if kinds?.materialReports == true {
+                ContentCard(title: "Materialmeldungen", symbol: "shippingbox") {
+                    Toggle("Neue Materialmeldungen", isOn: $materialReports)
+                    Text("Eine Push-Mitteilung, sobald fehlendes oder defektes Material gemeldet wird.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    if !notifications.materialReportsMessage.isEmpty {
+                        Text(notifications.materialReportsMessage).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if kinds?.requests != true {
+                        Text(notifications.pushMessage).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                }
+                if kinds?.materialBlocks == true {
                 ContentCard(title: "Materialsperren", symbol: "lock.shield") {
                     Toggle("Neue Materialsperren", isOn: $materialBlocks)
                     Text("Eine Push-Mitteilung, wenn der Materialwart ein bisher nicht durch Material gesperrtes Fahrzeug sperrt.")
@@ -332,6 +381,8 @@ struct NotificationSettings: View {
                         Text(notifications.materialBlocksMessage).font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                }
+                if kinds?.inspections == true {
                 ContentCard(title: "TÜV", symbol: "checkmark.shield") {
                     Toggle("TÜV-Erinnerungen", isOn: $inspections)
                     if inspections {
@@ -352,6 +403,7 @@ struct NotificationSettings: View {
                             .font(.caption).foregroundStyle(.secondary)
                         Text(notifications.scheduleMessage).font(.caption).foregroundStyle(.secondary)
                     }
+                }
                 }
                 ContentCard(title: "Darstellung", symbol: "speaker.wave.2") {
                     Toggle("Mit Ton", isOn: $sound)

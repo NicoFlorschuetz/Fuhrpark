@@ -9,7 +9,7 @@ const id=n=>'demo'+String(n).padStart(28,'0');
 const day=(offset,time)=>{const d=new Date(Date.now()+offset*86400000);return d.toISOString().slice(0,10)+(time?'T'+time:'')};
 const now=Date.now();
 const out=['DELETE FROM requests;','DELETE FROM vehicle_defects;','DELETE FROM material_reports;','DELETE FROM workshop_visits;',
-  'DELETE FROM vehicle_handovers;','DELETE FROM trailers;','DELETE FROM vehicles;','DELETE FROM users;',
+  'DELETE FROM vehicle_handovers;','DELETE FROM trailers;','DELETE FROM vehicles;','DELETE FROM users;','DELETE FROM audit_log;',
   "DELETE FROM oauth_states WHERE id NOT LIKE 'device-session:%';"];
 const vehicles=[
   [1,'KTW 1','KTW','WÜ-FP 101',day(140),12480],[2,'KTW 2','KTW','WÜ-FP 102',day(25),48210],

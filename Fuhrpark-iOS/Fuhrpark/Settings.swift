@@ -12,6 +12,13 @@ struct SettingsPage: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
+      if !mail {
+        NavigationLink { NotificationSettings() } label: {
+          ContentCard {
+            MenuRow(title: "Benachrichtigungen", detail: "Push-Mitteilungen auf diesem iPhone", symbol: "bell.badge")
+          }
+        }
+      }
       if !accountOnly {
       ConnectionSummary(
         title: mail ? "E-Mail" : "Google Kalender",

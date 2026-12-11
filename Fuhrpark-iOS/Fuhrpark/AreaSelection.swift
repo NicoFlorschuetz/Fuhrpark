@@ -77,7 +77,15 @@ struct AppEntry: View {
             if phase == .active && store.signedIn { Task { await store.validateAccess() } }
         }
         .onChange(of: FleetNotifications.shared.destination?.id, initial: true) { _, value in
-            if value != nil && store.rolesConfirmed && store.access?.allowsFleet == true {
+            guard let destination = FleetNotifications.shared.destination, value != nil, store.rolesConfirmed,
+                  let access = store.access else { return }
+            // Materialmeldungen öffnen den Materialbereich, alles andere den Fuhrpark – soweit freigeschaltet.
+            let material = destination.kind == "materialReport" || !access.allowsFleet
+            if material && access.allowsMaterial {
+                showingLaunch = false
+                area = .material
+                FleetNotifications.shared.destination = nil
+            } else if access.allowsFleet {
                 showingLaunch = false
                 area = .fleet
             }

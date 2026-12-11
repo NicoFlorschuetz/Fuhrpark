@@ -39,7 +39,10 @@ test('push registration requires admin device session; grouped requests deduplic
   insert('three','other');assert.equal(jobs().length,0);
   DB.prepare('UPDATE oauth_states SET verifier=? WHERE id=?').bind('material@fleet.test',session).run();
   DB.prepare('INSERT INTO users(email,roles) VALUES(?,?)').bind('material@fleet.test','["material"]').run();
-  assert.equal((await register()).status,403);
+  // Materialwart darf sich anmelden, bekommt aber keine Anfragen-Mitteilungen.
+  const material=await register();
+  assert.equal(material.status,200);assert.equal((await material.json()).enabled,false);
+  insert('four','another');assert.equal(jobs().length,0);
   const noSession=await worker.fetch(new Request(origin+'/api/push/device',{method:'POST',headers:{'oai-authenticated-user-id':'admin-user','oai-authenticated-user-email':admin,Origin:origin,'X-CSRF-Token':'same-origin'},body:'{}'}),env);
   assert.equal(noSession.status,403);
 });
@@ -120,4 +123,36 @@ test('material review triggers immediate push only for a successful new block',a
   assert.equal((await review(1)).status,200);assert.equal(sent.length,1);
   assert.equal((await review(1)).status,409);assert.equal(sent.length,1);
   assert.equal((await review(2)).status,200);assert.equal(sent.length,1);
+});
+
+test('material reports reach material role and viewers get requests but not material reports',async t=>{
+  const {DB,env,jobs}=fixture(t);configure(env);
+  const register=body=>worker.fetch(new Request(origin+'/api/push/device',{
+    method:'POST',headers:{'X-Fuhrpark-Session':token,Origin:origin,'X-CSRF-Token':'same-origin'},
+    body:JSON.stringify({token:device,environment:'development',sound:true,enabled:true,defects:true,materialBlocks:true,materialReports:true,...body})
+  }),env);
+  const addMaterial=id=>DB.prepare(`INSERT INTO material_reports(id,vehicle_id,callsign,item,issue,description,assessment,contact,created_at)
+    VALUES(?,'car','Car','Item','Fehlt','Private details','Ja','',?)`).bind(id,Date.now()).run();
+  DB.prepare('INSERT INTO users(email,roles) VALUES(?,?)').bind('chef@fleet.test','["admin"]').run();
+  DB.prepare('INSERT INTO users(email,roles) VALUES(?,?)').bind('viewer@fleet.test','["viewer"]').run();
+  DB.prepare('UPDATE oauth_states SET verifier=? WHERE id=?').bind('viewer@fleet.test',session).run();
+  let answer=await (await register({})).json();
+  assert.deepEqual([answer.enabled,answer.defects,answer.materialBlocks,answer.materialReports],[true,true,true,false]);
+  addMaterial('m1');assert.equal(jobs().length,0);
+  DB.prepare('INSERT INTO users(email,roles) VALUES(?,?)').bind('material@fleet.test','["material"]').run();
+  DB.prepare('UPDATE oauth_states SET verifier=? WHERE id=?').bind('material@fleet.test',session).run();
+  answer=await (await register({})).json();
+  assert.deepEqual([answer.enabled,answer.defects,answer.materialBlocks,answer.materialReports],[false,false,true,true]);
+  addMaterial('m2');
+  assert.deepEqual(jobs().map(j=>j.kind),['materialReport']);
+  const oldFetch=globalThis.fetch;t.after(()=>globalThis.fetch=oldFetch);
+  const sent=[];globalThis.fetch=async(url,options)=>{sent.push(JSON.parse(options.body));return new Response(null,{status:200})};
+  await dispatch(env);
+  assert.equal(sent.length,1);assert.equal(sent[0].kind,'materialReport');assert.equal(sent[0].materialId,'m2');
+  assert.ok(!JSON.stringify(sent[0]).includes('Private'));
+  // Rolle entzogen: wartende Mitteilungen verfallen.
+  addMaterial('m3');
+  DB.prepare('UPDATE users SET roles=? WHERE email=?').bind('["viewer"]','material@fleet.test').run();
+  await dispatch(env);
+  assert.equal(sent.length,1);assert.equal(jobs().filter(j=>j.done===0).length,0);
 });

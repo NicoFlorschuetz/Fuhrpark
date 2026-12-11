@@ -13,6 +13,7 @@ import {configureOrigin,dispatchMail,gmailScope,mailOrigin,mailPreferences,mailS
 import {materialList,reportPhoto,reviewMaterial,validPost} from './material.mjs';
 import {mobileAccess,mobileHandover} from './mobile.mjs';
 import {dispatchPush,registerPush} from './push.mjs';
+import {describeChange,recordChange,auditPage} from './audit.mjs';
 import {replacementAlerts} from './replacement-alerts.mjs';
 import {noVisitInPeriod,registerWorkshop,repairWorkshopCalendar,saveWorkshop,visitOverlaps,workshopAction,workshopCheck,workshopInput,workshopVisits} from './workshop.mjs';
 const calendar = 'juh.fuhrpark@gmail.com';
@@ -659,7 +660,7 @@ function iosAdminPage(template) {
   return template.replace(/<!-- web-only -->[\s\S]*?<!-- \/web-only -->/g,'')
     .replaceAll('href="/verwaltung','href="/ios/verwaltung');
 }
-async function handleRequest(request,env,ctx) {
+async function handleRequest(request,env,ctx,audit={}) {
   const url=new URL(request.url), path=url.pathname, db=env.DB;
   configureOrigin(env);
   if (accessMode(env) && request.method==='GET') {
@@ -709,8 +710,8 @@ async function handleRequest(request,env,ctx) {
       return await mobileHandover(request,url,db,access,'device-session:'+await digest(deviceToken));
     }
     if(path==='/api/push/device') {
-      if(!can.fleetWrite || !deviceToken) return json({error:'Fuhrpark-Zugang erforderlich.',permission:can.fleetRead},403);
-      return await registerPush(request,url,db,env,'device-session:'+await digest(deviceToken));
+      if((!can.fleetRead && !can.material) || !deviceToken) return json({error:'Zugang erforderlich.'},403);
+      return await registerPush(request,url,db,env,'device-session:'+await digest(deviceToken),roles);
     }
     const materialPageRoute=path==='/materialverwaltung' || path==='/materialverwaltung/';
     const materialApi=path==='/api/material/list' || path==='/api/material/review' || path.startsWith('/api/material/photo/');
@@ -724,7 +725,9 @@ async function handleRequest(request,env,ctx) {
       if (!validPost(request,url)) return json({error:'Seite bitte neu laden.'},403);
       const body=await request.text();
       if (body.length>12000) return json({error:'Eingabe zu lang.'},413);
-      const response=await reviewMaterial(db,JSON.parse(body));
+      const input=JSON.parse(body);
+      Object.assign(audit,{db,actor:email,entry:await describeChange(db,path,input).catch(()=>null)});
+      const response=await reviewMaterial(db,input);
       if(response.ok) await flush();
       return response;
     }
@@ -816,6 +819,10 @@ async function handleRequest(request,env,ctx) {
       return json({adminEmail,me:{email,roles:[...roles]},users:admin?await listUsers(db):undefined,checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar,redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
+    if (request.method==='GET' && path==='/api/audit') {
+      if (!admin) return forbidden('Das Änderungsprotokoll sieht nur die Verwaltung.');
+      return json(await auditPage(db,url.searchParams.get('before'),url.searchParams.get('area')));
+    }
     if(request.method==='GET' && path==='/api/calendar/settings')return json(await calendarSettings(db));
     if(request.method==='GET' && path==='/api/replacement-alerts')return json(await replacementAlerts(db));
     if (request.method==='GET' && path==='/api/defect-occupancy') return json(await defectOccupancy(db));
@@ -861,6 +868,7 @@ async function handleRequest(request,env,ctx) {
     const raw=await request.text();
     if (raw.length>limit) return json({error:'Datei zu groß.'},413);
     const input=JSON.parse(raw);
+    Object.assign(audit,{db,actor:email,entry:await describeChange(db,path,input,{submit,revise,report}).catch(()=>null)});
     if (observe) return await addDefectObservation(db,input,input.area==='material');
     if (report) {const response=await reportDefect(env,input,false,input.area==='material');if(response.ok) await flush();return response}
     if(path==='/api/direct-booking/options') {
@@ -991,7 +999,13 @@ export default {async fetch(request,env,ctx) {
   if (rootHosts.has(url.hostname)) return Response.redirect('https://wuerzburg.fuhrpark-planer.de'+url.pathname+url.search,301);
   // App-Sitzungen des Apple-Prüfzugangs sehen nur die Demo-Datenbank.
   if (await demoRequest(request,env).catch(()=>false)) env=demoEnv(env);
-  return withSecurityHeaders(await handleRequest(request,env,ctx),env);
+  const audit={};
+  const response=await handleRequest(request,env,ctx,audit);
+  if (audit.entry && response.status<300) {
+    const task=recordChange(audit.db,audit.entry,audit.actor).catch(()=>console.error('Audit failed'));
+    if (ctx?.waitUntil) ctx.waitUntil(task); else await task;
+  }
+  return withSecurityHeaders(response,env);
 },async scheduled(event,env,ctx) {
   configureOrigin(env);
   ctx.waitUntil(dispatchPush(env.DB,env));

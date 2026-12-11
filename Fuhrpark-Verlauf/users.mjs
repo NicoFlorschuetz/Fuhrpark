@@ -54,13 +54,22 @@ async function adminAddress(db,env) {
     WHERE r.value='admin' ORDER BY users.created_at, users.email LIMIT 1`).first();
   return row?.email || bootstrapAdmin(env);
 }
-// Adressen, deren Geräte Mitteilungen zu Anfragen, Mängeln und Sperren erhalten.
-async function fleetManagers(db,env) {
-  const {results}=await db.prepare(`SELECT DISTINCT email FROM users, json_each(users.roles) AS r
-    WHERE r.value IN ('admin','dispatch')`).all();
-  const emails=results.map(row=>row.email);
-  if (!await adminCount(db) && bootstrapAdmin(env)) emails.push(bootstrapAdmin(env));
-  return emails;
+// Welche Rollen welche Push-Mitteilungen abonnieren dürfen.
+const pushKinds={
+  request:roles=>permissions(roles).fleetRead,
+  defect:roles=>permissions(roles).fleetRead,
+  materialBlock:roles=>permissions(roles).fleetRead || roles.has('material'),
+  materialReport:roles=>permissions(roles).fleetWrite || roles.has('material')
+};
+// Adressen je Mitteilungsart, deren Geräte Push erhalten dürfen.
+async function pushAudiences(db,env) {
+  const {results}=await db.prepare('SELECT email,roles FROM users').all();
+  const people=results.map(row=>[row.email,new Set(parseRoles(row.roles))]);
+  if (!await adminCount(db) && bootstrapAdmin(env)) {
+    const own=people.find(([email])=>email===bootstrapAdmin(env));
+    if (own) own[1].add('admin'); else people.push([bootstrapAdmin(env),new Set(['admin'])]);
+  }
+  return Object.fromEntries(Object.entries(pushKinds).map(([kind,allowed])=>[kind,people.filter(([,roles])=>allowed(roles)).map(([email])=>email)]));
 }
 async function listUsers(db) {
   const {results}=await db.prepare('SELECT email,name,roles,created_at FROM users ORDER BY created_at, email').all();
@@ -104,4 +113,4 @@ async function deleteUser(db,input) {
   return {email};
 }
 
-export {roleNames,cleanEmail,rolesFor,permissions,fleetLevel,adminAddress,fleetManagers,listUsers,saveUser,deleteUser};
+export {roleNames,cleanEmail,rolesFor,permissions,fleetLevel,adminAddress,pushKinds,pushAudiences,listUsers,saveUser,deleteUser};

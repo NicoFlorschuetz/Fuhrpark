@@ -297,6 +297,34 @@ if($('userForm')){
     finally{$('saveUser').disabled=false}
   };
 }
+// Änderungsprotokoll (nur Verwaltung), seitenweise neueste zuerst.
+let auditNext=null,auditLoading=0;
+async function loadAudit(reset){
+  if(!$('auditRows') || !connection?.users)return;
+  const ticket=++auditLoading;
+  const query=new URLSearchParams();
+  if($('auditArea').value)query.set('area',$('auditArea').value);
+  if(!reset && auditNext)query.set('before',auditNext);
+  try{
+    const page=await call('/api/audit?'+query);
+    if(ticket!==auditLoading)return;
+    const rows=page.entries.map(entry=>{
+      const row=document.createElement('tr');
+      const person=entry.actorName || entry.actor || 'Öffentliches Formular';
+      const change=[entry.action,entry.target,entry.detail].filter(Boolean).join(' · ');
+      for(const text of [fmt(entry.at),person,entry.area+': '+change]){const cell=document.createElement('td');cell.textContent=text;row.append(cell)}
+      return row;
+    });
+    if(reset)$('auditRows').replaceChildren(...rows);else $('auditRows').append(...rows);
+    auditNext=page.next;$('auditMore').hidden=!auditNext;
+    $('auditResult').textContent=$('auditRows').children.length?'':'Noch keine Einträge.';
+  }catch(error){$('auditResult').textContent=error.message}
+}
+if($('auditRows')){
+  $('auditArea').onchange=()=>loadAudit(true);
+  $('auditMore').onclick=()=>loadAudit(false);
+  window.addEventListener('hashchange',()=>{if(location.hash==='#settings')loadAudit(true)});
+}
 // Oberfläche passend zu den eigenen Rollen: ohne Verwaltung keine Einstellungen, mit Einsicht nur lesen.
 function applyRoles(me){
   const roles=new Set(me?.roles || []);
@@ -311,7 +339,7 @@ function applyRoles(me){
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
   applyRoles(state.me);
-  if (state.users) renderUsers(state.users);
+  if (state.users) {renderUsers(state.users);if(location.hash==='#settings')void loadAudit(true)}
   listSuggestions=new Map();
   setTaskChecks(new Map((state.checkmarks || []).map(x=>[x.task_key,x.revision])));setVisits(state.visits || []);loadWorkshopDirectory(state.directory || [],visits);setDefects(state.defects || []);renderWorkshop();renderMaintenanceBoard();render();renderFleet();renderInspectionNotice();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();void refreshReplacementAlerts();
   void loadListSuggestions(data,listSuggestions);
