@@ -110,13 +110,30 @@ Version → ganz unten „Informationen für die App-Prüfung“:
 - **Hinweise** (Englisch, damit die Prüfer es sicher verstehen):
 
 ```
-The app is used by aid organisations to manage their vehicle fleet. Sign-in works with a one-time code sent by email; for review we provide a fixed code.
+1. Screen recording: see the attached video (recorded on iPhone with the latest iOS). It starts with launching the app and shows sign-in, the fleet area, the equipment area, notification settings and sign-out.
 
-1. If the app asks for an organisation code ("Kürzel der Organisation"), enter DEMO. Enter the user name app-review@fuhrpark-planer.de and tap "Code senden".
-2. Enter the password above as the six-digit code and tap "Anmelden".
-3. Choose "Fuhrpark" (vehicles, requests, defects, workshop) or "Materialwart" (equipment).
+2. Purpose and audience
+Fuhrpark-Planer helps volunteer aid organisations (for example local rescue and emergency service branches) run their vehicle fleet and equipment. Members request vehicles for events, fleet managers approve or decline requests, book vehicles, review defect reports with photos and plan workshop appointments. Equipment managers handle equipment reports and lock items that are not ready for use. The app replaces phone calls, paper lists and spreadsheets and shows at a glance which vehicle is available and safe to use. Several independent organisations use the service; each has its own organisation code and a separate database.
 
-The review account only sees a separate demo database with fictitious data. No emails, calendar entries or push notifications are sent from it. Face ID is optional; if the lock screen appears, tap "Entsperren".
+3. Access
+- If the app shows the field "Kürzel der Organisation", enter: DEMO
+- User name: app-review@fuhrpark-planer.de, tap "Code senden"
+- Enter the password from the sign-in fields above as the six-digit code, tap "Anmelden"
+- Face ID is optional; if the lock screen appears, tap "Entsperren"
+- Choose "Fuhrpark" (requests, bookings, vehicles, defects, workshop) or "Materialwart" (equipment reports and locks)
+The review account has all roles and only sees a separate demo database with fictitious data. No emails, calendar entries or push notifications are sent from it. There is no public sign-up: accounts are created by each organisation's administrators, so in-app account creation and deletion do not apply. Defect photos and reports are visible only to authorised members of the same organisation; there is no public or social content.
+
+4. External services (all used on our server, no third-party SDKs in the app)
+- Cloudflare: hosting, database and file storage (EU)
+- Google Calendar API and Gmail API: optional, an organisation can sync approved bookings to its own calendar and send notification and sign-in emails from its own account
+- Apple Push Notification service: optional notifications by role
+No analytics, advertising, AI or payment services.
+
+5. Regions: the app is in German and intended for organisations in Germany. It works the same in all regions.
+
+6. Not a regulated industry; no protected third-party material.
+
+7. No In-App Purchases. The app is free and has no paid content.
 ```
 
 So funktioniert der Zugang technisch: Die Prüf-Adresse bekommt keinen Mail-Code, sondern den festen Code
