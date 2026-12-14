@@ -130,6 +130,7 @@ struct ReportDraftEditor: View {
     /// Aktive Checklisten des gewählten Fahrzeugs (z. B. nach dem QR-Scan).
     @State private var checks: [Record] = []
     @State private var checkKey = ""
+    @State private var runningCheck: StaffCheck?
 
     init(vault: DraftVault, draft: ReportDraft) {
         self.vault = vault
@@ -147,7 +148,7 @@ struct ReportDraftEditor: View {
                             .font(.footnote).foregroundStyle(.secondary)
                         ForEach(checks) { template in
                             Button("Check starten: " + template.text("title"), systemImage: "checklist") {
-                                if let url = checkURL(template.id) { openURL(url) }
+                                runningCheck = StaffCheck(api: .signedIn(store, vehicleID: draft.vehicleID, key: checkKey), templateID: template.id)
                             }.buttonStyle(FleetActionStyle())
                         }
                     }
@@ -237,6 +238,9 @@ struct ReportDraftEditor: View {
                 }
             }.ignoresSafeArea()
         }
+        .sheet(item: $runningCheck) { check in
+            HelperScreen(action: .check, api: check.api, templateID: check.templateID)
+        }
         .sheet(isPresented: $scanner) {
             NavigationStack {
                 ReportQRScanner(scanned: { text in
@@ -253,13 +257,6 @@ struct ReportDraftEditor: View {
         guard store.access?.accountID == vault.accountID, store.signedIn else { return }
         do { try vault.save(draft); savedLocally = true }
         catch { savedLocally = false; self.error = error.localizedDescription }
-    }
-
-    private func checkURL(_ templateID: String) -> URL? {
-        var parts = URLComponents(string: FleetStore.origin + "/checkliste")
-        parts?.queryItems = [URLQueryItem(name: "fahrzeug", value: draft.vehicleID), URLQueryItem(name: "liste", value: templateID)]
-            + (checkKey.isEmpty ? [] : [URLQueryItem(name: "k", value: checkKey)])
-        return parts?.url
     }
 
     private func loadChecks() async {

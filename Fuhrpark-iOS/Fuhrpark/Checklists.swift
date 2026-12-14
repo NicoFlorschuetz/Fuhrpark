@@ -24,10 +24,10 @@ struct ChecklistSummary {
 /// Bereich „Checklisten“ für Verwaltung, Disposition, Einsicht (nur lesen) und Materialwart.
 struct ChecklistOverview: View {
     @Environment(FleetStore.self) private var store
-    @Environment(\.openURL) private var openURL
     @State private var snapshot = ReliableSnapshot()
     @State private var resolving: String?
     @State private var failure: String?
+    @State private var runningCheck: StaffCheck?
     private var viewKey: String { store.sessionEpoch.uuidString }
     private var summary: ChecklistSummary { ChecklistSummary(snapshot.value) }
     /// Erledigen-Recht kommt vom Server (Web: Einstellungen → Rechte der Rollen); ältere Server: nach Rolle.
@@ -119,6 +119,9 @@ struct ChecklistOverview: View {
         .navigationTitle("Checklisten")
         .refreshable { await load() }
         .task(id: viewKey) { await load() }
+        .sheet(item: $runningCheck, onDismiss: { Task { await load() } }) { check in
+            HelperScreen(action: .check, api: check.api, templateID: check.templateID)
+        }
     }
 
     private func openRun(_ run: Record) -> some View {
@@ -182,7 +185,8 @@ struct ChecklistOverview: View {
             }
             Spacer(minLength: 8)
             Button {
-                if let url = checkURL(row) { openURL(url) }
+                runningCheck = StaffCheck(api: .signedIn(store, vehicleID: row.text("vehicleId"), key: row.text("key")),
+                                          templateID: row.text("templateId"))
             } label: {
                 Label("Check starten", systemImage: "play.circle")
             }
@@ -190,16 +194,6 @@ struct ChecklistOverview: View {
             .accessibilityLabel("Check starten für " + row.text("vehicleName"))
         }
         .padding(.vertical, 10)
-    }
-
-    /// Das Helferformular im Browser: dasselbe, das der QR-Code am Fahrzeug öffnet.
-    private func checkURL(_ row: Record) -> URL? {
-        var parts = URLComponents(string: FleetStore.origin + "/checkliste")
-        parts?.queryItems = [URLQueryItem(name: "fahrzeug", value: row.text("vehicleId")),
-                             URLQueryItem(name: "liste", value: row.text("templateId"))]
-            // Schlüssel des Fahrzeugs: Safari ist nicht angemeldet und braucht ihn für den Check.
-            + (row.text("key").isEmpty ? [] : [URLQueryItem(name: "k", value: row.text("key"))])
-        return parts?.url
     }
 
     private func load() async {
