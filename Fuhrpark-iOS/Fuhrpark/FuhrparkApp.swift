@@ -24,6 +24,7 @@ struct FuhrparkApp: App {
 
   private var applicationContent: some View {
       AppEntry().environment(store)
+        .fleetKeyboard()
         .task(id: FleetNotifications.shared.deviceToken) {
           await FleetNotifications.shared.synchronize(store)
         }
@@ -560,8 +561,9 @@ struct VehicleEditor: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
       ContentCard(title: "Fahrzeug", symbol: "car.side") {
-        FleetTextField(title: "Funkrufname", text: $name)
+        FleetTextField(title: "Funkrufname", text: $name).autocorrectionDisabled()
         FleetTextField(title: "Kennzeichen", text: $plate)
+          .textInputAutocapitalization(.characters).autocorrectionDisabled()
         StringPicker(title: "Fahrzeugtyp", value: $type, options: fleetTypes)
       }
       ContentCard(title: "Betriebsstatus", symbol: "lock") {

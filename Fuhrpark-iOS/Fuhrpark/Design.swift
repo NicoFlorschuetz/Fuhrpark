@@ -417,6 +417,7 @@ struct SignInScreen: View {
                     }
                     CodeSignIn()
                 }
+                GuestArea()
             }
             .padding(24)
             .frame(maxWidth: 560)
@@ -435,7 +436,6 @@ private struct CodeSignIn: View {
     @State private var code = ""
     @State private var codeSent = false
     @FocusState private var focus: Field?
-    @Environment(\.launchScreenVisible) private var launchScreenVisible
     private enum Field { case organisation, email, code }
     private var slug: String { organisation.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
 
@@ -516,21 +516,12 @@ private struct CodeSignIn: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .onAppear { if !launchScreenVisible { focusFirstField() } }
-        .onChange(of: launchScreenVisible) { _, visible in
-            guard !visible else { return }
-            // Erst wenn der Startbildschirm weg ist, kurz warten, dann kommt die Tastatur.
-            Task { try? await Task.sleep(for: .milliseconds(350)); focusFirstField() }
-        }
+        // Kein automatischer Cursor: Sonst verdeckt die Tastatur gleich den Bereich „Ohne Anmeldung“.
+        .keyboardDone(focus != nil)
         .onSubmit {
             if focus == .organisation { focus = .email }
             else if focus == .email && validEmail && FleetStore.validOrganisation(slug) { Task { try? await send() } }
         }
-    }
-
-    /// Ein gemerktes Kürzel ist vorausgefüllt; dann geht es direkt mit der Adresse weiter.
-    private func focusFirstField() {
-        if !codeSent && focus == nil { focus = slug.isEmpty ? .organisation : .email }
     }
 
     private func send() async throws {
@@ -573,6 +564,7 @@ struct FleetTextField: View {
     @Binding var text: String
     var multiline = false
     var placeholder: LocalizedStringKey = "Hier eingeben"
+    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -581,6 +573,10 @@ struct FleetTextField: View {
                 .labelsHidden()
                 .accessibilityLabel(Text(title))
                 .lineLimit(multiline ? 2...6 : 1...1)
+                .focused($focused)
+                // Mehrzeilig macht die Eingabetaste eine neue Zeile; geschlossen wird über „Fertig“.
+                .submitLabel(multiline ? .return : .done)
+                .keyboardDone(focused)
                 .padding(12)
                 .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                 .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))

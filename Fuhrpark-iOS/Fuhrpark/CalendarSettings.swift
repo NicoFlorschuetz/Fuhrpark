@@ -165,6 +165,7 @@ struct CalendarSourceEditor: View {
                         .font(.caption).foregroundStyle(.secondary)
                     FleetTextField(title: "Farbe (#RRGGBB)", text: $color)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
                     FleetSelection(title: "Zuordnung", selection: $vehicle,
                         choices: [SelectionChoice(id: "", title: "Nur anzeigen")]
                             + store.data.rows("vehicles").map { SelectionChoice(id: $0.id, title: $0.text("name")) })

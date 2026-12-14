@@ -71,7 +71,7 @@ SICHER UND OHNE PASSWORT
 • Sperre mit Face ID, Touch ID oder Gerätecode
 • Mitteilungen zu neuen Anfragen, Mängeln und Materialsperren
 
-Hinweis: Die App richtet sich an Organisationen, die Fuhrpark nutzen. Anmelden kann sich nur, wer von der eigenen Fuhrparkverwaltung freigeschaltet wurde. Helferinnen und Helfer fragen Fahrzeuge ohne App und ohne Konto über ein Webformular an.
+Hinweis: Die App richtet sich an Organisationen, die Fuhrpark nutzen. Anmelden kann sich nur, wer von der eigenen Fuhrparkverwaltung freigeschaltet wurde. Helferinnen und Helfer brauchen kein Konto: Sie scannen die QR-Meldekarte im Fahrzeug und machen so den Fahrzeugcheck, füllen Material auf oder melden einen Mangel. Fahrzeuge fragen sie über ein Webformular an.
 ```
 
 ### Neue Funktionen in dieser Version (bei Updates)
@@ -80,6 +80,7 @@ Hinweis: Die App richtet sich an Organisationen, die Fuhrpark nutzen. Anmelden k
 • Anmeldung direkt in der App per Code aus der E-Mail
 • Sperre mit Face ID, Touch ID oder Gerätecode
 • Vier Rollen: Verwaltung, Disposition, Materialwart und Einsicht
+• Ohne Anmeldung: QR-Meldekarte scannen für Fahrzeugcheck, Material auffüllen oder Mangel melden
 ```
 
 ## 3. Bilder
@@ -121,6 +122,7 @@ Fuhrpark-Planer helps volunteer aid organisations (for example local rescue and 
 - Enter the password from the sign-in fields above as the six-digit code, tap "Anmelden"
 - Face ID is optional; if the lock screen appears, tap "Entsperren"
 - Choose "Fuhrpark" (requests, bookings, vehicles, defects, workshop) or "Materialwart" (equipment reports and locks)
+- Without signing in, the section "Ohne Anmeldung" below the sign-in fields lets volunteers scan the QR card mounted in a vehicle to run its equipment check, record refilled items or report a defect. These pages need the vehicle's QR card; without it the app explains that the card must be scanned. To try it, scan this link as a QR code or open it on the device: https://fuhrpark-planer.de/demo/maengelmeldung?fahrzeug=de000000000000000000000000000001
 The review account has all roles and only sees a separate demo database with fictitious data. No emails, calendar entries or push notifications are sent from it. There is no public sign-up: accounts are created by each organisation's administrators, so in-app account creation and deletion do not apply. Defect photos and reports are visible only to authorised members of the same organisation; there is no public or social content.
 
 4. External services (all used on our server, no third-party SDKs in the app)
