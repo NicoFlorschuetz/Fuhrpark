@@ -6,6 +6,7 @@ import '../defect-photo.js';
 import './defect-admin.js';
 import './workshop-admin.js';
 import './operations.js';
+import './checklists.js';
 
 wireStaticControls();
 boot();

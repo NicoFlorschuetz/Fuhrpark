@@ -14,7 +14,7 @@ function toast(message,tone='success'){
   output.dataset.tone=tone;output.textContent=message;output.classList.remove('hidden');
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>output.classList.add('hidden'),4500);
 }
-const adminPages=['dashboard','aufgaben','woche','anfragen','calendar','fleet','instandhaltung','mail','settings'];
+const adminPages=['dashboard','aufgaben','woche','anfragen','calendar','fleet','instandhaltung','checklisten','mail','settings'];
 function show(p){
   if(p==="settings")void reloadCalendarConfig();
   const maintenance=['instandhaltung','defects','werkstatt'].includes(p);
