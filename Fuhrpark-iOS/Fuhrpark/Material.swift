@@ -1,8 +1,63 @@
 import SwiftUI
 
+/// Arbeitsbereich Materialwart: Tab-Leiste unten wie im Fuhrparkbereich.
 struct MaterialHome: View {
     @Environment(FleetStore.self) private var store
     let changeArea: () -> Void
+    @State private var selectedTab = 0
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            MaterialReports()
+                .tabItem { Label("Material", systemImage: "shippingbox") }.tag(0)
+            NavigationStack { ChecklistOverview() }
+                .tabItem { Label("Checklisten", systemImage: "checklist.checked") }.tag(1)
+                .badge(store.checklistAttention)
+            NavigationStack { ReportCenter(initialArea: "material") }
+                .tabItem { Label("Melden", systemImage: "qrcode.viewfinder") }.tag(2)
+            NavigationStack { MaterialMore(changeArea: changeArea) }
+                .tabItem { Label("Mehr", systemImage: "ellipsis.circle") }.tag(3)
+        }
+        .tint(FleetTheme.accent)
+        .task(id: store.signedIn) { if store.signedIn { await store.refreshChecklistAttention() } }
+    }
+}
+
+/// „Mehr“ im Materialwart-Bereich: Bereich wechseln, Übergaben, Mitteilungen, Konto.
+struct MaterialMore: View {
+    let changeArea: () -> Void
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Button(action: changeArea) {
+                    Label("Arbeitsbereich wechseln", systemImage: "arrow.left.arrow.right")
+                }
+                .buttonStyle(FleetActionStyle())
+                if FleetFeatures.handover {
+                    SectionHeading(title: "Betrieb")
+                    MenuList {
+                        NavigationLink { HandoverVehicleList(role: "material") } label: {
+                            MenuListRow(title: "Fahrzeugübergaben", detail: "Übergaben bestätigen", symbol: "checklist", color: FleetTheme.green)
+                        }
+                    }
+                }
+                SectionHeading(title: "Für dich")
+                MenuList {
+                    NavigationLink { NotificationSettings() } label: {
+                        MenuListRow(title: "Benachrichtigungen", detail: "Materialmeldungen und Sperren", symbol: "bell.badge")
+                    }
+                    MenuDivider()
+                    NavigationLink { SettingsPage(mail: false, accountOnly: true) } label: {
+                        MenuListRow(title: "Konto", detail: "Rolle: Materialwart · Abmelden", symbol: "person.crop.circle")
+                    }
+                }
+            }.padding(20).buttonStyle(.plain)
+        }.background(FleetTheme.canvas).navigationTitle("Mehr")
+    }
+}
+
+/// Materialmeldungen und Materialsperren (erster Tab des Materialwarts).
+struct MaterialReports: View {
+    @Environment(FleetStore.self) private var store
     @State private var snapshot = ReliableSnapshot()
     private var viewKey: String { store.sessionEpoch.uuidString }
     private var reports: [Record] { snapshot.matches(viewKey) ? snapshot.value.rows("reports") : [] }
@@ -61,26 +116,6 @@ struct MaterialHome: View {
                                 } label: {
                                     Label("Materialmangel melden", systemImage: "plus.circle.fill")
                                 }.buttonStyle(FleetActionStyle())
-                                NavigationLink {
-                                    ChecklistOverview()
-                                } label: {
-                                    HStack {
-                                        Label("Checklisten", systemImage: "checklist.checked")
-                                        if store.checklistAttention > 0 {
-                                            Text("\(store.checklistAttention)").font(.caption.bold()).foregroundStyle(.white)
-                                                .padding(.horizontal, 7).padding(.vertical, 2)
-                                                .background(FleetTheme.red, in: Capsule())
-                                                .accessibilityLabel("\(store.checklistAttention) offen")
-                                        }
-                                    }
-                                }.buttonStyle(FleetActionStyle())
-                                if FleetFeatures.handover {
-                                    NavigationLink {
-                                        HandoverVehicleList(role: "material")
-                                    } label: {
-                                        Label("Fahrzeugübergaben", systemImage: "checklist")
-                                    }.buttonStyle(FleetActionStyle())
-                                }
                                 SectionHeading(title: "Materialmeldungen", detail: "\(visible.count) angezeigt")
                                 FilterChips(options: ["Alle", "Offen", "Neu", "In Bearbeitung", "Gesperrt", "Behoben"],
                                             selection: $filter)
@@ -139,21 +174,9 @@ struct MaterialHome: View {
             .background(FleetTheme.canvas.ignoresSafeArea())
             .navigationTitle(store.signedIn ? "Materialwart" : "")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: changeArea) {
-                        Label("Bereich wechseln", systemImage: "arrow.left.arrow.right")
-                    }
-                }
                 if store.signedIn {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Aktualisieren", systemImage: "arrow.clockwise") { Task { await load() } }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink {
-                            SettingsPage(mail: false, accountOnly: true)
-                        } label: {
-                            Label("Einstellungen", systemImage: "gearshape")
-                        }
                     }
                 }
             }
