@@ -83,6 +83,9 @@ struct Maintenance: View {
         }
         .background(FleetTheme.canvas)
         .navigationTitle("Instandhaltung")
+        // Wer die Instandhaltung offen hat, hat neue Meldungen gesehen; auch solche, die währenddessen eintreffen.
+        .onAppear { store.markDefectsSeen() }
+        .onChange(of: store.unseenDefectCount) { _, count in if count > 0 { store.markDefectsSeen() } }
         .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -129,7 +129,7 @@ struct Root: View {
             .badge(openRequestCount)
           NavigationStack { Agenda() }.tabItem { Label("Plan", systemImage: "calendar") }.tag(2)
           NavigationStack { More(changeArea: changeArea) }.tabItem { Label("Mehr", systemImage: "ellipsis.circle") }.tag(3)
-            .badge(newDefectCount)
+            .badge(store.unseenDefectCount)
         }
         .task(id: FleetNotifications.shared.destination?.id) {
           guard let destination = FleetNotifications.shared.destination else { return }
@@ -171,10 +171,6 @@ struct Root: View {
     // Gleiche Zählung wie „Offene Anfragen“ auf der Fahrzeugtafel.
     return store.data.rows("requests").filter { $0.text("status") == "Offen" }.count
   }
-  private var newDefectCount: Int {
-    guard store.access?.canEditFleet != false else { return 0 }
-    return store.data.rows("defects").filter { $0.text("status") == "Neu" }.count
-  }
 }
 
 struct More: View {
@@ -182,9 +178,7 @@ struct More: View {
     @Environment(FleetStore.self) private var store
     private var settingsAllowed: Bool { store.access?.canManageSettings ?? false }
     /// Gleiche Zahl wie der Zähler am Tab „Mehr“: hier liegt sie.
-    private var newDefects: Int {
-        store.access?.canEditFleet == false ? 0 : store.data.rows("defects").filter { $0.text("status") == "Neu" }.count
-    }
+    private var newDefects: Int { store.unseenDefectCount }
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
         ScrollView {

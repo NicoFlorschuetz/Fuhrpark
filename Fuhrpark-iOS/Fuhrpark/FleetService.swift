@@ -169,6 +169,25 @@ final class FleetStore {
   }
   var signedIn: Bool { token != nil }
   var data = Record()
+  /// Neue Mängel, die auf diesem Gerät schon in der Instandhaltung angezeigt wurden (je Organisation).
+  private var seenDefects: Set<String> = Set(UserDefaults.standard.stringArray(forKey: FleetStore.seenDefectsKey) ?? [])
+  private nonisolated static var seenDefectsKey: String { "seenDefects." + organisation }
+  private var newDefectIDs: [String] {
+    data.rows("defects").filter { $0.text("status") == "Neu" }.map(\.id)
+  }
+  /// Zähler für Tab und Kachel: neue Mängel, die noch niemand auf diesem Gerät angesehen hat.
+  var unseenDefectCount: Int {
+    guard access?.canEditFleet != false else { return 0 }
+    return newDefectIDs.filter { !seenDefects.contains($0) }.count
+  }
+  /// Beim Öffnen der Instandhaltung: alle aktuell neuen Mängel gelten als gesehen.
+  func markDefectsSeen() {
+    let current = Set(newDefectIDs)
+    guard !current.isSubset(of: seenDefects) || seenDefects.count > current.count else { return }
+    // Nur aktuelle IDs behalten, damit die Liste nicht wächst.
+    seenDefects = current
+    UserDefaults.standard.set(Array(current), forKey: Self.seenDefectsKey)
+  }
   var notice: String?
   var loading = false
   private var generation = 0
