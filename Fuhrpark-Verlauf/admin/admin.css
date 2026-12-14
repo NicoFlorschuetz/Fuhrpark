@@ -235,3 +235,17 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
   .edit-row .edit-note{flex-basis:100%}
   .edit-sub{margin-left:.8rem}
 }
+/* Durchgeführte Checks */
+.checklist-group{margin:1.6rem 0 .4rem}
+.checklist-runs h2{margin:.2rem 0 .6rem}
+.checklist-runs h2+*{margin-bottom:1.2rem}
+.run-list{display:flex;flex-direction:column;gap:.7rem}
+.run-open{border:1px solid #f0c9a8;background:#fff8f1;border-radius:10px;padding:.7rem .9rem}
+.run-open .row{display:flex;justify-content:space-between;gap:.8rem;align-items:flex-start;flex-wrap:wrap}
+.run-problems{margin:.4rem 0 0;padding-left:1.1rem}
+.run-problems li{margin:.25rem 0}
+.run-problems small{display:block;color:var(--muted)}
+.pill.warn{background:#fff1d6;color:#8a5300}
+.pill.bad{background:#fde3e1;color:#b42318}
+.run-history ul{padding-left:1.1rem}
+.run-history li{margin:.3rem 0}

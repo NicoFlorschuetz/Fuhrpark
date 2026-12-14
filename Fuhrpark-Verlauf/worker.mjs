@@ -3,7 +3,7 @@ import {rateLimited} from './rate-limit.mjs';
 import {bookingCalendarEvents,calendarChange,calendarSettings,setCalendarVisibility,setTarget,subscriptionFeed,targetOptions} from './calendar-service.mjs';
 import {addDefectObservation,defectBlock,defectCard,defectList,defectOccupancy,defectText,deleteDefect,knownDefects,materialBlock,reportDefect,reviewDefect,vehicleReady} from './defects.mjs';
 import {calendarMonth,fleet,saveVehicle,vehicleFor,vehicleTypes} from './fleet.mjs';
-import {defectPage,directBookingPage,legalPages,materialPage,page,platformPage,productImages,productPages,publicPage} from './generated/pages.mjs';
+import {checklistPage,defectPage,directBookingPage,legalPages,materialPage,page,platformPage,productImages,productPages,publicPage} from './generated/pages.mjs';
 import {route,scheduledAll} from './platform.mjs';
 import {deviceExchange,deviceHex,deviceLogin} from './ios-session.mjs';
 import {requestCode,verifyCode} from './native-login.mjs';
@@ -18,6 +18,7 @@ import {dispatchPush,registerPush} from './push.mjs';
 import {describeChange,recordChange,auditPage} from './audit.mjs';
 import {replacementAlerts} from './replacement-alerts.mjs';
 import {listChecklists,saveChecklist,deleteChecklist} from './checklists.mjs';
+import {checklistsForVehicle,submitRun,checklistOverview,resolveRun} from './checklist-runs.mjs';
 import {tenant} from './tenant.mjs';
 import {noVisitInPeriod,registerWorkshop,repairWorkshopCalendar,saveWorkshop,visitOverlaps,workshopAction,workshopCheck,workshopInput,workshopVisits} from './workshop.mjs';
 // Google-Konto der Organisation: fest für Würzburg, sonst das beim Verbinden bestätigte Konto.
@@ -751,6 +752,8 @@ async function handleRequest(request,env,ctx,audit={}) {
     if (request.method==='GET') {
       const html = body => new Response(adaptHtml(body,env,base),{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (path==='/maengelmeldung' || path==='/maengelmeldung/') return html(defectPage);
+      if (path==='/checkliste' || path==='/checkliste/') return html(checklistPage);
+      if (path==='/api/checklist-vehicle') return json(await checklistsForVehicle(db,env,url.searchParams.get('fahrzeug') || ''));
       if (path==='/api/known-defects') return await knownDefects(db,url.searchParams.get('vehicle') || '',url.searchParams.get('bereich')==='material');
       if (path==='/api/defect-vehicles') return json((await db.prepare('SELECT id,name,type FROM fleet_assets AS vehicles ORDER BY name COLLATE NOCASE').all()).results);
       if ((path==='/verwaltung/meldekarte' || path==='/ios/verwaltung/meldekarte') && can.fleetRead) {
@@ -819,7 +822,7 @@ async function handleRequest(request,env,ctx,audit={}) {
       return Response.redirect(url.origin+signInUrl(env,url.pathname+url.search),302);
     }
     const revise=request.method==='POST' && path==='/api/status/revise';
-    const report=request.method==='POST' && path==='/api/defect-report';
+    const report=request.method==='POST' && (path==='/api/defect-report' || path==='/api/checklist-run');
     const observe=request.method==='POST' && path==='/api/defect-observation';
     if (!can.fleetRead && !submit && !revise && !report && !observe) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
     // Rechte je Funktion: Einsicht nur lesen, Disposition ohne Einstellungen, Verwaltung alles.
@@ -843,6 +846,7 @@ async function handleRequest(request,env,ctx,audit={}) {
     if(request.method==='GET' && path==='/api/calendar/settings')return json(await calendarSettings(db));
     if(request.method==='GET' && path==='/api/replacement-alerts')return json(await replacementAlerts(db));
     if(request.method==='GET' && path==='/api/checklists')return json(await listChecklists(db,env));
+    if(request.method==='GET' && path==='/api/checklist-overview')return json(await checklistOverview(db,env));
     if (request.method==='GET' && path==='/api/defect-occupancy') return json(await defectOccupancy(db));
     if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month'),url.searchParams.get('week'),url.searchParams.get('view')==='display'));
     if (request.method==='GET' && path==='/oauth/callback') {
@@ -890,6 +894,7 @@ async function handleRequest(request,env,ctx,audit={}) {
     const input=JSON.parse(raw);
     Object.assign(audit,{db,actor:email,entry:await describeChange(db,path,input,{submit,revise,report}).catch(()=>null)});
     if (observe) return await addDefectObservation(db,input,input.area==='material');
+    if (path==='/api/checklist-run') return json(await submitRun(db,env,input),201);
     if (report) {const response=await reportDefect(env,input,false,input.area==='material');if(response.ok) await flush();return response}
     if(path==='/api/direct-booking/options') {
       if (!vehicleTypes.includes(input.type)) throw Error('Bitte einen Fahrzeugtyp wählen.');
@@ -898,6 +903,7 @@ async function handleRequest(request,env,ctx,audit={}) {
     if(path==='/api/direct-booking') return json(await directBooking(db,input));
     if(path==='/api/checklists/save') return json(await saveChecklist(db,env,input,email));
     if(path==='/api/checklists/delete') return json(await deleteChecklist(db,env,input));
+    if(path==='/api/checklist-runs/resolve') {await resolveRun(db,input,email);return json(await checklistOverview(db,env))}
     if(path==='/api/users/save') {await saveUser(db,input);return await state()}
     if(path==='/api/users/delete') {
       if (String(input.email || '').trim().toLowerCase()===email) throw Error('Du kannst dich nicht selbst entfernen.');

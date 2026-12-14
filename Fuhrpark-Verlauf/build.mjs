@@ -70,9 +70,10 @@ const html = (await readPage('index.html')).replace('/* admin-css */',()=>adminC
 const defectPhoto=asScript(await readFile('defect-photo.js','utf8'));
 const publicHtml = await readPage('request.html');
 const defectPage=(await readPage('defect.html')).replace('/* defect-photo */',()=>defectPhoto);
+const checklistPage=await readPage('checkliste.html');
 
 // Generierte Seiten als echtes Modul; die Server-Logik importiert sie wie jede andere Datei.
-const pages={platformPage,productPages,productImages,directBookingPage,materialPage,page:html,publicPage:publicHtml,legalPages,defectPage};
+const pages={platformPage,productPages,productImages,directBookingPage,materialPage,page:html,publicPage:publicHtml,legalPages,defectPage,checklistPage};
 await mkdir('generated',{recursive:true});
 await writeFile('generated/migrations.mjs','export const migrations = '+JSON.stringify(migrations)+';\n');
 await writeFile('generated/pages.mjs',Object.entries(pages).map(([name,value])=>'export const '+name+' = '+JSON.stringify(value)+';').join('\n')+'\n');

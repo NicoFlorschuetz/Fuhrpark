@@ -32,7 +32,7 @@ const renamedOrgs={wue:homeSlug};
 const rootPaths=/^\/(?:$|#|\?|produkt\/|produktbilder\/|datenschutz|impressum|nutzungsbedingungen|support|logo\.png)/;
 // Kürzel, die mit Pfaden der Plattform kollidieren würden.
 const reserved=new Set(['plattform','produkt','produktbilder','login','los','api','ios','oauth','anfrage','status',
-  'maengelmeldung','verwaltung','materialverwaltung','datenschutz','impressum','nutzungsbedingungen','support',
+  'maengelmeldung','checkliste','verwaltung','materialverwaltung','datenschutz','impressum','nutzungsbedingungen','support',
   'kalender','admin','app','hilfe','www','anmelden','abmelden','static','assets',...Object.keys(renamedOrgs)]);
 // Ziele, für die die Startseite erst nach dem Kürzel fragt.
 const chooserTargets={login:'Anmelden',anfrage:'Fahrzeug anfragen',maengelmeldung:'Mangel melden',status:'Anfrage-Status',
@@ -382,10 +382,10 @@ async function route(request,env,ctx,handle,pages) {
   if (rootPaths.test(path)) return withTenant({},()=>handle(request,{...env,CODE_LOGIN:true},ctx));
   if (path==='/plattform' || path.startsWith('/plattform/')) return platformApi(request,url,env,ctx,pages.platform);
   const target=path.replace(/^\/|\/$/g,'');
-  if (target==='maengelmeldung' && url.searchParams.get('fahrzeug')) {
+  if ((target==='maengelmeldung' || target==='checkliste') && url.searchParams.get('fahrzeug')) {
     // Meldekarten ohne Kürzel (Druckfehler bis Dezember 2026): Organisation über das Fahrzeug finden.
     const org=await orgOfVehicle(env,url.searchParams.get('fahrzeug'));
-    if (org) return Response.redirect(rootOrigin+'/'+org.slug+'/maengelmeldung'+url.search,302);
+    if (org) return Response.redirect(rootOrigin+'/'+org.slug+'/'+target+url.search,302);
   }
   if (Object.hasOwn(chooserTargets,target)) return chooserPage(pages.login,target);
   if (path==='/los') {

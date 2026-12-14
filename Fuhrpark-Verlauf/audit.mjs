@@ -33,6 +33,11 @@ async function describeChange(db,path,input,flags={}) {
     return {area:'Anfragen',action:'Anfrage eingegangen',target:text(input.purpose),detail:slots>1?slots+' Termine':'',public:true};
   }
   if (flags.revise) return {area:'Anfragen',action:'Änderungswunsch über Bearbeitungslink',target:'',detail:'',public:true};
+  if (path==='/api/checklist-run') {
+    const problems=Array.isArray(input.problems)?input.problems.length:0;
+    return {area:'Checklisten',action:'Check durchgeführt',target:await vehicleName(db,input.vehicleId),
+      detail:text(input.checker,80)+(problems?' · '+problems+' Abweichungen':' · alles in Ordnung'),public:true};
+  }
   if (flags.report) {
     const material=input.area==='material';
     return {area:material?'Material':'Instandhaltung',action:material?'Materialmangel gemeldet':'Mangel gemeldet',
@@ -69,6 +74,10 @@ async function describeChange(db,path,input,flags={}) {
     }
     case '/api/checklists/save':
       return {area:'Checklisten',action:input.template?.id?'Checkliste geändert':'Checkliste angelegt',target:text(input.template?.title)};
+    case '/api/checklist-runs/resolve': {
+      const row=await db.prepare('SELECT vehicle_name,template_title FROM checklist_runs WHERE id=?').bind(input.id || '').first();
+      return row?{area:'Checklisten',action:'Abweichungen erledigt',target:row.vehicle_name,detail:row.template_title}:null;
+    }
     case '/api/checklists/delete':
       return {area:'Checklisten',action:'Checkliste gelöscht',target:text(input.title)};
     case '/api/vehicles/delete':

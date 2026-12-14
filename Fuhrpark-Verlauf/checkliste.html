@@ -1,0 +1,213 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fahrzeugcheck | Fuhrpark Würzburg</title>
+<style>/* shared-theme */
+main{max-width:44rem;margin:0 auto;padding:clamp(1rem,4vw,3rem) clamp(.7rem,3vw,3rem) 7rem}
+h1{margin:.45rem 0}label{display:grid;gap:.4rem;font-weight:650}
+.choices{display:grid;gap:.6rem}.choices button{text-align:left;display:grid;gap:.2rem;padding:.9rem 1rem}.choices small{font-weight:400;opacity:.85}
+.progress{position:sticky;top:0;z-index:3;background:var(--paper,#fff);padding:.6rem 0;border-bottom:1px solid var(--line)}
+.bar{height:.5rem;border-radius:1rem;background:var(--wash);overflow:hidden;margin-top:.35rem}.bar span{display:block;height:100%;background:#2f8f4e;width:0;transition:width .2s}
+.section{border:1px solid var(--line);border-radius:.7rem;margin:.7rem 0;background:var(--paper,#fff)}
+.section>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:.6rem;align-items:center;padding:.85rem 1rem;font-weight:700}
+.section>summary::-webkit-details-marker{display:none}
+.section>summary small{font-weight:600;color:var(--muted);white-space:nowrap}
+.section.done>summary small{color:#1d6b33}.section.done>summary small::before{content:"✓ "}
+.section.issue>summary small{color:#a1401a}
+.section-body{padding:0 .7rem .8rem}
+.heading{font-weight:700;background:var(--wash);margin:.5rem -.7rem .2rem;padding:.4rem .9rem;font-size:.92rem}
+.pos{display:grid;grid-template-columns:2.6rem 1fr auto;gap:.5rem;align-items:center;padding:.45rem 0;border-top:1px solid var(--line)}
+.pos:first-child{border-top:0}
+.pos .qty{color:var(--muted);font-variant-numeric:tabular-nums;font-size:.92rem}
+.pos .what small{display:block;color:var(--muted);font-size:.82rem}
+.pos .acts{display:flex;gap:.35rem}
+.pos button{min-width:2.8rem;min-height:2.6rem;padding:.3rem .5rem;font-size:1.05rem;background:#fff;color:var(--strong);border:1.5px solid var(--line)}
+.pos.ok button.yes{background:#2f8f4e;border-color:#2f8f4e;color:#fff}
+.pos.bad button.no{background:#c2410c;border-color:#c2410c;color:#fff}
+.pos.ok .what{color:var(--muted)}
+.problem{grid-column:1/-1;display:grid;grid-template-columns:minmax(9rem,auto) 1fr;gap:.4rem;margin:.1rem 0 .3rem}
+.problem select,.problem input{padding:.45rem;font-size:.95rem}
+.bag{margin:.3rem 0;padding:.2rem 0 .2rem .7rem;border-left:4px solid var(--bag,#999)}
+.bag>.bag-title{font-weight:650;padding:.35rem 0 .1rem}
+.section-actions{margin-top:.6rem}
+.footer{position:fixed;left:0;right:0;bottom:0;background:var(--paper,#fff);border-top:1px solid var(--line);padding:.7rem clamp(.7rem,3vw,1rem) calc(.7rem + env(safe-area-inset-bottom));z-index:4}
+.footer div{max-width:44rem;margin:0 auto;display:flex;gap:.7rem;align-items:center;justify-content:space-between}
+.footer span{font-size:.9rem;color:var(--muted)}
+.summary li{margin:.25rem 0}
+@media (max-width:420px){.pos{grid-template-columns:2.2rem 1fr}.pos .acts{grid-column:2}.problem{grid-template-columns:1fr}}
+</style></head><body class="public-page"><main><header class="public-mast"><span class="site-name">Fuhrpark Würzburg</span></header>
+<h1 id="title">Fahrzeugcheck</h1><p id="lead" class="description">Checkliste für die Beladung abhaken. Fehlt etwas, wird es an die Fuhrparkverwaltung gemeldet.</p>
+<section id="pickVehicle" class="card" hidden><label>Fahrzeug<select id="vehicle"><option value="">Funkrufnamen wählen</option></select></label></section>
+<section id="pickList" hidden><h2>Welche Checkliste?</h2><div class="choices" id="lists"></div></section>
+<p id="message" class="feedback" role="status" aria-live="polite"></p>
+<section id="check" hidden>
+<div class="progress"><strong id="progressText"></strong><div class="bar"><span id="progressBar"></span></div></div>
+<p id="intro"></p>
+<label class="card">Dein Name<input id="checker" maxlength="80" autocomplete="name" required><small style="font-weight:400">Damit die Verwaltung bei Rückfragen weiß, wer geprüft hat.</small></label>
+<p class="description">Pro Position: <strong>✓</strong> = vorhanden und in Ordnung, <strong>!</strong> = fehlt, zu wenig, abgelaufen oder defekt. Am Ende jedes Abschnitts kannst du den Rest auf einmal bestätigen.</p>
+<div id="sections"></div>
+<label class="card">Bemerkung (optional)<textarea id="remark" maxlength="1000" rows="3" placeholder="z. B. Sauerstoff nachgefüllt, Fach 3 gereinigt"></textarea></label>
+</section>
+<section id="success" class="card" hidden><h2>Check gespeichert</h2><div id="receipt"></div><p><a href="" id="again">Weiteren Check durchführen</a> · <a href="" id="defectLink">Mangel melden</a></p></section>
+<footer style="display:flex;gap:1rem;margin-top:2rem"><a href="/datenschutz">Datenschutz</a><a href="/impressum">Impressum</a></footer></main>
+<div class="footer" id="footer" hidden><div><span id="remaining"></span><button id="send" type="button">Check abschließen</button></div></div>
+<script>
+const byId=id=>document.getElementById(id);
+const message=byId('message');
+const bagColors={rot:'#d93a2b',grün:'#4fa95c',lila:'#6b3a98',blau:'#3a5a99',schwarz:'#1c1c1c',gelb:'#f2df3a',orange:'#e8732f',magenta:'#b8288f',grau:'#b9b9b9',dunkelgrün:'#3f5b2c'};
+const params=new URLSearchParams(location.search);
+let vehicleId=params.get('fahrzeug') || '', data=null, template=null, state=null, storeKey='';
+function el(tag,props={},...children){
+  const node=document.createElement(tag);
+  for(const [k,v] of Object.entries(props)){if(v==null||v===false)continue;if(k==='class')node.className=v;else if(k==='text')node.textContent=v;else if(k.startsWith('on'))node.addEventListener(k.slice(2),v);else node.setAttribute(k,v)}
+  for(const c of children)if(c!=null&&c!==false)node.append(c);
+  return node;
+}
+function fail(text){message.dataset.tone='error';message.textContent=text}
+const day=ms=>new Date(ms).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
+
+// Positionen wie auf dem Server (checklist-runs.mjs): Unterpunkte einzeln, Modultasche selbst nicht.
+function positions(t){
+  const list=[];
+  t.sections.forEach((section,s)=>section.items.forEach((item,i)=>{
+    if(item.heading!==undefined)return;
+    if(item.items?.length)item.items.forEach((_,c)=>list.push({key:s+'.'+i+'.'+c,section:s}));
+    else list.push({key:s+'.'+i,section:s});
+  }));
+  return list;
+}
+
+async function loadVehicles(){
+  const response=await fetch('/api/defect-vehicles');
+  if(!response.ok)throw Error('Fahrzeuge konnten nicht geladen werden.');
+  for(const v of await response.json())byId('vehicle').add(new Option(v.name+' · '+v.type,v.id));
+  byId('pickVehicle').hidden=false;
+  byId('vehicle').onchange=()=>{vehicleId=byId('vehicle').value;history.replaceState(null,'',location.pathname+(vehicleId?'?fahrzeug='+encodeURIComponent(vehicleId):''));if(vehicleId)void loadLists()};
+}
+
+async function loadLists(){
+  message.textContent='';delete message.dataset.tone;
+  const response=await fetch('/api/checklist-vehicle?fahrzeug='+encodeURIComponent(vehicleId));
+  if(!response.ok)return fail('Checklisten konnten nicht geladen werden. Bitte erneut laden.');
+  data=await response.json();
+  if(!data.vehicle){if(byId('vehicle').options.length<2)await loadVehicles();return fail('Dieses Fahrzeug ist nicht mehr angelegt. Bitte einen Funkrufnamen wählen.')}
+  byId('title').textContent='Fahrzeugcheck '+data.vehicle.name;
+  byId('defectLink').href='/maengelmeldung?fahrzeug='+encodeURIComponent(vehicleId);
+  byId('again').href=location.pathname+'?fahrzeug='+encodeURIComponent(vehicleId);
+  if(!data.templates.length){
+    byId('pickList').hidden=true;
+    message.replaceChildren('Für dieses Fahrzeug ist zurzeit keine Checkliste freigegeben. ',el('a',{href:'/maengelmeldung?fahrzeug='+encodeURIComponent(vehicleId),text:'Mangel melden'}));
+    return;
+  }
+  const wanted=params.get('liste');
+  if(data.templates.length===1 || data.templates.some(t=>t.id===wanted))return start(data.templates.find(t=>t.id===wanted) || data.templates[0]);
+  byId('lists').replaceChildren(...data.templates.map(t=>el('button',{type:'button',class:'secondary',onclick:()=>start(t)},
+    el('strong',{text:t.title}),el('small',{text:t.interval+' · '+(t.lastCheck?'zuletzt am '+day(t.lastCheck):'noch nie digital geprüft')}))));
+  byId('pickList').hidden=false;
+}
+
+function start(t){
+  template=t;byId('pickList').hidden=true;byId('pickVehicle').hidden=true;
+  storeKey='check:'+vehicleId+':'+t.id+':'+t.revision;
+  state=JSON.parse(localStorage.getItem(storeKey) || 'null') || {runKey:crypto.randomUUID().replaceAll('-',''),marks:{},open:[0]};
+  byId('checker').value=localStorage.getItem('checkName') || '';
+  byId('title').textContent=t.title+' · '+data.vehicle.name;
+  byId('intro').textContent=t.intro || '';
+  byId('lead').textContent=t.lastCheck?'Zuletzt digital geprüft am '+day(t.lastCheck)+'.':'Checkliste für die Beladung abhaken.';
+  byId('check').hidden=false;byId('footer').hidden=false;
+  render();
+}
+const save=()=>{try{localStorage.setItem(storeKey,JSON.stringify(state))}catch{}};
+
+function positionRow(key,qty,text,note){
+  const mark=state.marks[key];
+  const row=el('div',{class:'pos'+(mark==='ok'?' ok':mark?' bad':'')});
+  const set=value=>{if(value)state.marks[key]=value;else delete state.marks[key];save();render()};
+  row.append(el('span',{class:'qty',text:qty || ''}),el('div',{class:'what'},el('span',{text}),note?el('small',{text:note}):null),
+    el('div',{class:'acts'},
+      el('button',{type:'button',class:'yes','aria-label':'In Ordnung: '+text,'aria-pressed':String(mark==='ok'),text:'✓',onclick:()=>set(mark==='ok'?null:'ok')}),
+      el('button',{type:'button',class:'no','aria-label':'Abweichung: '+text,'aria-pressed':String(!!mark && mark!=='ok'),text:'!',onclick:()=>set(mark && mark!=='ok'?null:{kind:'fehlt',note:''})})));
+  if(mark && mark!=='ok'){
+    const kind=el('select',{'aria-label':'Art der Abweichung',onchange:e=>{mark.kind=e.target.value;save()}},
+      ...Object.entries(data.problemKinds).map(([value,label])=>el('option',{value,text:label})));
+    kind.value=mark.kind;
+    const note=el('input',{maxlength:'300',placeholder:'Was genau? z. B. nur 1 statt 2, Verfall 03/2027','aria-label':'Hinweis zur Abweichung'});
+    note.value=mark.note || '';note.oninput=e=>{mark.note=e.target.value;save()};
+    row.append(el('div',{class:'problem'},kind,note));
+  }
+  return row;
+}
+
+function render(){
+  const all=positions(template), marked=all.filter(p=>state.marks[p.key]).length, issues=all.filter(p=>state.marks[p.key] && state.marks[p.key]!=='ok').length;
+  byId('progressText').textContent=marked+' von '+all.length+' geprüft'+(issues?' · '+issues+' Abweichung'+(issues===1?'':'en'):'');
+  byId('progressBar').style.width=(all.length?marked/all.length*100:0)+'%';
+  const open=all.length-marked;
+  byId('remaining').textContent=open?'Noch '+open+' offen':'Alles geprüft';
+  const scroll=scrollY;
+  byId('sections').replaceChildren(...template.sections.map((section,s)=>{
+    const mine=all.filter(p=>p.section===s), done=mine.filter(p=>state.marks[p.key]).length, bad=mine.filter(p=>state.marks[p.key] && state.marks[p.key]!=='ok').length;
+    const box=el('details',{class:'section'+(done===mine.length?' done':'')+(bad?' issue':'')});
+    box.open=state.open.includes(s);
+    box.addEventListener('toggle',()=>{state.open=state.open.filter(x=>x!==s);if(box.open)state.open.push(s);save()});
+    box.append(el('summary',{},el('span',{text:section.title}),el('small',{text:mine.length?done+'/'+mine.length+(bad?' · '+bad+' !':''):'—'})));
+    const body=el('div',{class:'section-body'});
+    if(section.note)body.append(el('p',{class:'description',text:section.note}));
+    section.items.forEach((item,i)=>{
+      if(item.heading!==undefined){body.append(el('div',{class:'heading',text:item.heading}));return}
+      if(item.items?.length){
+        const bag=el('div',{class:'bag',style:'--bag:'+(bagColors[item.color] || '#999')},el('div',{class:'bag-title',text:(item.qty?item.qty+' ':'')+item.text+(item.note?' · '+item.note:'')}));
+        item.items.forEach((child,c)=>bag.append(positionRow(s+'.'+i+'.'+c,child.qty,child.text,child.note)));
+        body.append(bag);
+      } else body.append(positionRow(s+'.'+i,item.qty,item.text,item.note));
+    });
+    const rest=mine.filter(p=>!state.marks[p.key]);
+    if(rest.length)body.append(el('div',{class:'section-actions'},el('button',{type:'button',text:'Rest geprüft und in Ordnung ('+rest.length+')',onclick:()=>{
+      for(const p of rest)state.marks[p.key]='ok';
+      state.open=state.open.filter(x=>x!==s);
+      const next=template.sections.findIndex((_,x)=>x>s && all.some(p=>p.section===x && !state.marks[p.key]));
+      if(next>=0 && !state.open.includes(next))state.open.push(next);
+      save();render();
+      if(next>=0)document.querySelectorAll('#sections .section')[next]?.scrollIntoView({block:'start',behavior:'smooth'});
+    }})));
+    box.append(body);
+    return box;
+  }));
+  scrollTo(0,scroll);
+}
+
+byId('send').onclick=async()=>{
+  const all=positions(template), first=all.find(p=>!state.marks[p.key]);
+  if(first){
+    if(!state.open.includes(first.section))state.open.push(first.section);
+    render();document.querySelectorAll('#sections .section')[first.section].scrollIntoView({block:'start',behavior:'smooth'});
+    return fail('Bitte zuerst alle Positionen prüfen. Noch offen: '+template.sections[first.section].title+'.');
+  }
+  const checker=byId('checker').value.trim();
+  if(!checker){byId('checker').focus();return fail('Bitte deinen Namen eintragen.')}
+  localStorage.setItem('checkName',checker);
+  const problems=all.filter(p=>state.marks[p.key]!=='ok').map(p=>({key:p.key,kind:state.marks[p.key].kind,note:state.marks[p.key].note || ''}));
+  const send=byId('send');send.disabled=true;send.textContent='Wird gespeichert …';
+  try{
+    const response=await fetch('/api/checklist-run',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},
+      body:JSON.stringify({runKey:state.runKey,vehicleId,templateId:template.id,revision:template.revision,checker,remark:byId('remark').value,confirmed:all.length-problems.length,problems})});
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error || 'Speichern fehlgeschlagen.');
+    localStorage.removeItem(storeKey);
+    byId('check').hidden=true;byId('footer').hidden=true;message.textContent='';delete message.dataset.tone;
+    const lines=problems.map(p=>{const pos=lookup(p.key);return el('li',{text:(pos.qty?pos.qty+' ':'')+pos.text+' – '+data.problemKinds[p.kind]+(p.note?' ('+p.note+')':'')})});
+    byId('receipt').replaceChildren(
+      el('p',{text:problems.length?'Danke! '+problems.length+' Abweichung'+(problems.length===1?'':'en')+' ging'+(problems.length===1?'':'en')+' an die Fuhrparkverwaltung zum Auffüllen:':'Danke! Alles vollständig und in Ordnung.'}),
+      problems.length?el('ul',{class:'summary'},...lines):null);
+    byId('success').hidden=false;scrollTo(0,0);
+  }catch(error){fail(error.message);send.disabled=false;send.textContent='Check abschließen'}
+};
+function lookup(key){
+  const [s,i,c]=key.split('.').map(Number), item=template.sections[s].items[i];
+  return c===undefined?item:item.items[c];
+}
+
+(async()=>{
+  try{
+    if(vehicleId)await loadLists();
+    else await loadVehicles();
+  }catch(error){fail(error.message)}
+})();
+</script></body></html>

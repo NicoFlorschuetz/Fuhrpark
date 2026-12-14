@@ -4,8 +4,10 @@ main{max-width:42rem;margin:0 auto;padding:clamp(1rem,4vw,3rem)}header{margin:1r
 form{display:grid;gap:1.15rem}label{display:grid;gap:.4rem;font-weight:650}fieldset{border:0;padding:0;margin:0}legend{font-weight:650;margin-bottom:.5rem}.answers{display:flex;flex-wrap:wrap;gap:.5rem}.answers label{display:flex;align-items:center;border:1px solid var(--line);border-radius:.5rem;padding:.55rem .8rem}small{font-weight:400}footer{margin-top:1rem}textarea{resize:vertical}#message{margin:0}button{min-height:44px}
 #newDetails{display:grid;gap:1.15rem;min-width:0}#knownList{list-style:none;padding:0;margin:0}#knownList li{border-top:1px solid var(--line);padding:.7rem 0;display:grid;gap:.45rem;justify-items:start;overflow-wrap:anywhere}
 #known h2,#followUp h2{font-size:1.15rem;margin:0 0 .45rem}#known p,#followUp p{margin:.4rem 0}
+#checkHint{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between;padding:.8rem 1rem;margin:0 0 1rem;border:1px solid var(--line);border-radius:.6rem;background:var(--wash)}#checkHint[hidden]{display:none}#checkHint a{font-weight:700}
 #followUp{padding:.8rem;background:var(--wash);border-radius:.5rem}#followUp button{margin-top:.65rem}
 </style></head><body class="public-page"><main><header class="public-mast"><span class="site-name">Fuhrpark Würzburg</span></header><h1>Mangel melden</h1><p class="description">Was ist dir am Fahrzeug oder an der Beladung aufgefallen?</p>
+<p id="checkHint" hidden><span id="checkText"></span><a id="checkLink" class="button" href="/checkliste">Check starten</a></p>
 <form class="card" id="report"><label>Fahrzeug<select id="vehicle" required><option value="">Funkrufnamen wählen</option></select></label>
 <fieldset id="area"><legend>Was möchtest du melden?</legend><div class="answers"><label><input type="radio" name="area" value="vehicle" checked>Fahrzeug</label><label><input type="radio" name="area" value="material">Material / Beladung</label></div><small id="recipient">Geht an die Fuhrparkverwaltung.</small></fieldset>
 <section id="known" aria-labelledby="knownHeading" hidden>
@@ -34,7 +36,7 @@ async function load(){
     const vehicles=await response.json();
     for (const v of vehicles) select.add(new Option(v.name+' · '+v.type,v.id));
     const preset=new URLSearchParams(location.search).get('fahrzeug');
-    if (preset && vehicles.some(v=>v.id===preset)) {select.value=preset;void loadKnown()}
+    if (preset && vehicles.some(v=>v.id===preset)) {select.value=preset;void loadKnown();void loadChecks()}
     else if (preset) message.textContent='Dieses Fahrzeug ist nicht mehr angelegt. Bitte einen Funkrufnamen wählen.';
     if (vehicles.length) send.disabled=false;
     else message.textContent='Zurzeit sind keine Fahrzeuge hinterlegt.';
@@ -81,7 +83,21 @@ byId('area').onchange=()=>{
   byId('recipient').textContent=isMaterial()?'Geht an den Materialwart.':'Geht an die Fuhrparkverwaltung.';
   select.onchange();
 };
-select.onchange=()=>{byId('observation').value='';message.textContent='';void loadKnown()};
+select.onchange=()=>{byId('observation').value='';message.textContent='';void loadKnown();void loadChecks()};
+// Freigegebene Checklisten (z. B. Monatscheck) für das gewählte Fahrzeug anbieten.
+let checkTurn=0;
+async function loadChecks(){
+  const turn=++checkTurn,vehicle=select.value;byId('checkHint').hidden=true;
+  if(!vehicle)return;
+  try{
+    const response=await fetch('/api/checklist-vehicle?fahrzeug='+encodeURIComponent(vehicle));
+    const result=response.ok?await response.json():{templates:[]};
+    if(turn!==checkTurn || !result.templates.length)return;
+    byId('checkText').textContent=result.templates.length===1?result.templates[0].title+' für dieses Fahrzeug durchführen?':'Fahrzeugcheck durchführen?';
+    byId('checkLink').href='/checkliste?fahrzeug='+encodeURIComponent(vehicle);
+    byId('checkHint').hidden=false;
+  }catch{}
+}
 byId('backToReport').onclick=()=>{chooseReport(null);byId('description').focus()};
 /* defect-photo */
 form.onsubmit=async event=>{

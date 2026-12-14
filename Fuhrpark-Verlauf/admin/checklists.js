@@ -14,6 +14,8 @@ let templates=[], intervals=['monatlich'], loaded=false, loading=null;
 let editing=null;
 
 const isAdmin=()=>Boolean(connection?.me?.roles?.includes('admin'));
+const canWrite=()=>Boolean(connection?.me?.roles?.some(role=>role==='admin' || role==='dispatch'));
+let overview=null;
 const clone=value=>JSON.parse(JSON.stringify(value));
 const plural=(count,one,many)=>count+' '+(count===1?one:many);
 
@@ -245,7 +247,7 @@ async function saveEdit(button) {
   button.disabled=true;
   try {
     const result=await call('/api/checklists/save',{template:draft,revision:editing.revision});
-    templates=result.templates;editing=null;render();
+    templates=result.templates;editing=null;render();void loadOverview();
     toast('Checkliste „'+draft.title.trim()+'“ gespeichert.');
   } catch (error) {
     toast(error.message,'error');button.disabled=false;
@@ -258,6 +260,57 @@ async function removeTemplate(template) {
     templates=(await call('/api/checklists/delete',{id:template.id,revision:template.revision,title:template.title})).templates;
     render();toast('Checkliste gelöscht.');
   } catch (error) {toast(error.message,'error')}
+}
+
+// ---------- Durchgeführte Checks: Auffüllen, Fälligkeit, Verlauf ----------
+const when=ms=>new Date(ms).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const dateOnly=ms=>new Date(ms).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
+const dueLabels={nie:['noch nie geprüft','warn'],faellig:['überfällig','bad'],bald:['bald fällig','warn'],ok:['erledigt','ok'],ohne:['ohne Rhythmus','']};
+
+function problemList(run) {
+  return el('ul',{class:'run-problems'},...run.problems.map(p=>el('li',{},
+    el('strong',{text:(p.qty?p.qty+' ':'')+p.text}),' – '+(overview.problemKinds[p.kind] || p.kind)+(p.note?': '+p.note:''),
+    el('small',{text:[p.section,p.bag].filter(Boolean).join(' · ')}))));
+}
+
+function runsCard() {
+  if (!overview) return null;
+  const write=canWrite();
+  const openRuns=overview.open.map(run=>el('article',{class:'run-open'},
+    el('div',{class:'row'},el('div',{},el('strong',{text:run.vehicleName}),' · '+run.templateTitle,
+      el('p',{class:'checklist-source',text:when(run.submittedAt)+' · geprüft von '+run.checker+' · '+run.problemCount+' von '+run.total+' Positionen mit Abweichung'})),
+      write?el('button',{type:'button',class:'secondary',text:'Aufgefüllt / erledigt',onclick:event=>resolve(run,event.target)}):null),
+    problemList(run),run.remark?el('p',{class:'checklist-note',text:'Bemerkung: '+run.remark}):null));
+  const dueRows=overview.due.filter(d=>d.state!=='ohne').sort((a,b)=>['faellig','nie','bald','ok'].indexOf(a.state)-['faellig','nie','bald','ok'].indexOf(b.state) || a.vehicleName.localeCompare(b.vehicleName));
+  const table=el('div',{class:'tablewrap'},el('table',{},el('thead',{},el('tr',{},...['Fahrzeug','Checkliste','Zuletzt','Nächster Check',''].map(t=>el('th',{text:t})))),
+    el('tbody',{},...dueRows.map(d=>el('tr',{},el('td',{text:d.vehicleName}),el('td',{text:d.templateTitle}),el('td',{text:d.lastCheck?dateOnly(d.lastCheck):'–'}),
+      el('td',{},el('span',{class:'pill '+dueLabels[d.state][1],text:d.dueAt?(d.state==='faellig'?'seit ':'')+dateOnly(d.dueAt):dueLabels[d.state][0]})),
+      el('td',{},el('a',{href:'/checkliste?fahrzeug='+encodeURIComponent(d.vehicleId)+'&liste='+encodeURIComponent(d.templateId),target:'_blank',rel:'noopener',text:'Check öffnen'})))))));
+  const recent=overview.recent.length?el('details',{class:'run-history'},el('summary',{text:'Letzte Checks ('+overview.recent.length+')'}),
+    el('ul',{},...overview.recent.map(run=>el('li',{},el('strong',{text:run.vehicleName}),' · '+run.templateTitle+' · '+when(run.submittedAt)+' · '+run.checker+' · ',
+      el('span',{class:'pill '+(run.problemCount?(run.resolvedAt?'':'warn'):'ok'),text:run.problemCount?run.problemCount+' Abweichungen'+(run.resolvedAt?' · erledigt':''):'alles in Ordnung'}))))):null;
+  return el('section',{class:'card checklist-runs'},
+    el('h2',{text:'Zum Auffüllen'}),
+    openRuns.length?el('div',{class:'run-list'},...openRuns):el('p',{class:'checklist-source',text:'Keine offenen Abweichungen.'}),
+    el('h2',{text:'Fälligkeit'}),
+    dueRows.length?table:el('p',{class:'checklist-source',text:'Noch keine aktive Checkliste mit Rhythmus. Setze eine Vorlage unten auf „Aktiv“, damit Helfer sie über den QR-Code des Fahrzeugs abhaken können.'}),
+    recent);
+}
+
+async function resolve(run,button) {
+  button.disabled=true;
+  try {
+    overview=await call('/api/checklist-runs/resolve',{id:run.id});
+    renderRuns();toast('Als erledigt markiert: '+run.vehicleName+'.');
+  } catch (error) {toast(error.message,'error');button.disabled=false}
+}
+function renderRuns() {
+  const target=$('checklistRuns');
+  if (target) target.replaceChildren(...[runsCard()].filter(Boolean));
+}
+async function loadOverview() {
+  try {overview=await call('/api/checklist-overview');renderRuns()}
+  catch (error) {toast('Checks konnten nicht geladen werden: '+error.message,'error')}
 }
 
 // ---------- Laden und Anzeigen ----------
@@ -273,6 +326,7 @@ function render() {
 }
 
 async function loadChecklists(force=false) {
+  void loadOverview();
   if (editing) {render();return}
   if (loading) return loading;
   if (loaded && !force) {render();return}

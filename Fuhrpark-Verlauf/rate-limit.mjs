@@ -7,7 +7,8 @@ const publicLimits = {
   '/api/requests': 10,
   '/api/status/revise': 20,
   '/api/defect-report': 10,
-  '/api/defect-observation': 30
+  '/api/defect-observation': 30,
+  '/api/checklist-run': 10
 };
 // Ohne erkennbare IP-Adresse teilen sich alle Absender einen gemeinsamen, entsprechend größeren Topf.
 const sharedFactor = 10;
