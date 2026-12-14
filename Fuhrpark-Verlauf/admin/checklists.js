@@ -1,68 +1,296 @@
-// Reiter „Checklisten“: zeigt die Entwürfe aus checklist-drafts.js zum Abgleichen mit den Papierlisten.
+// Reiter „Checklisten“: Vorlagen für Fahrzeugchecks ansehen und (Rolle Verwaltung) bearbeiten.
+// Gespeichert wird je Vorlage über /api/checklists/save; die Revision schützt vor gleichzeitigen Änderungen.
 import {$} from './dom.js';
-import {checklistDrafts,countItems} from './checklist-drafts.js';
+import {call,connection,toast,vehicles} from './main.js';
 
 // Farben der Modultaschen wie auf den Papierlisten.
 const bagColors={rot:'#d93a2b',grün:'#4fa95c',lila:'#6b3a98',blau:'#3a5a99',schwarz:'#1c1c1c',gelb:'#f2df3a',
   orange:'#e8732f',magenta:'#b8288f',grau:'#b9b9b9',dunkelgrün:'#3f5b2c'};
+const fleetTypes=['KTW','RTW','MTW','ELW','GW','Kommandowagen','Anhänger'];
+const statusLabels={entwurf:'Entwurf',aktiv:'Aktiv'};
+
+let templates=[], intervals=['monatlich'], loaded=false, loading=null;
+// Bearbeitung: Kopie der Vorlage, Revision beim Öffnen, offene Abschnitte, ungespeicherte Änderungen.
+let editing=null;
+
+const isAdmin=()=>Boolean(connection?.me?.roles?.includes('admin'));
+const clone=value=>JSON.parse(JSON.stringify(value));
+const plural=(count,one,many)=>count+' '+(count===1?one:many);
 
 function el(tag,props={},...children) {
   const node=document.createElement(tag);
   for (const [key,value] of Object.entries(props)) {
-    if (key==='class') node.className=value; else if (key==='text') node.textContent=value; else node.setAttribute(key,value);
+    if (value===undefined || value===null || value===false) continue;
+    if (key==='class') node.className=value;
+    else if (key==='text') node.textContent=value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2),value);
+    else if (key==='value') node.value=value;
+    else node.setAttribute(key,value===true?'':value);
   }
-  for (const child of children) if (child) node.append(child);
+  for (const child of children) if (child!==null && child!==undefined && child!==false) node.append(child);
   return node;
 }
 
+// Abzuhakende Positionen: Unterpunkte zählen einzeln, Zwischenüberschriften nicht.
+function countItems(items) {
+  return items.reduce((sum,item)=>sum+(item.heading!==undefined?0:item.items?.length?countItems(item.items):1),0);
+}
+const totalItems=template=>template.sections.reduce((sum,section)=>sum+countItems(section.items),0);
+
+// ---------- Ansicht ----------
 function itemList(items) {
   const list=el('ul',{class:'check-items'});
   for (const item of items) {
-    if (item.heading) {list.append(el('li',{class:'check-heading',text:item.heading}));continue}
-    const row=el('li',{class:'check-item'});
-    row.append(el('span',{class:'check-qty',text:item.qty}));
-    const body=el('div',{class:'check-text'});
+    if (item.heading!==undefined) {list.append(el('li',{class:'check-heading',text:item.heading}));continue}
     const title=el('span',{text:item.text});
     if (item.color) title.prepend(el('span',{class:'bag-color',title:'Modultasche '+item.color,style:'background:'+(bagColors[item.color] || '#999')}));
-    body.append(title);
-    if (item.note) body.append(el('small',{text:item.note}));
-    if (item.items.length) body.append(itemList(item.items));
-    row.append(body);
-    list.append(row);
+    list.append(el('li',{class:'check-item'},el('span',{class:'check-qty',text:item.qty}),
+      el('div',{class:'check-text'},title,item.note?el('small',{text:item.note}):null,item.items?.length?itemList(item.items):null)));
   }
   return list;
 }
 
-function draftCard(draft) {
-  const total=draft.sections.reduce((sum,section)=>sum+countItems(section.items),0);
-  const card=el('article',{class:'card checklist-draft'});
-  const head=el('div',{class:'row'},el('h2',{text:draft.title}),el('span',{class:'pill',text:'Entwurf'}));
-  const scope=[...draft.types,...draft.vehicles].join(', ') || 'noch keine Fahrzeuge zugeordnet';
-  const meta=el('p',{class:'checklist-meta',text:'Rhythmus: '+draft.interval+' · '+total+' Positionen in '+draft.sections.length+' Abschnitten · gilt für '+scope});
-  const toggle=el('button',{type:'button',class:'link',text:'Alle Abschnitte aufklappen'});
+function scopeText(template) {
+  return [...template.types,...template.vehicles].join(', ') || 'noch keine Fahrzeuge zugeordnet';
+}
+
+function viewCard(template) {
+  const total=totalItems(template);
   const sections=el('div',{class:'checklist-sections'});
-  for (const section of draft.sections) {
+  for (const section of template.sections) {
     const count=countItems(section.items);
-    const details=el('details',{},el('summary',{},el('strong',{text:section.title}),el('span',{text:count?count+(count===1?' Position':' Positionen'):(section.note || 'leer')})));
+    const details=el('details',{},el('summary',{},el('strong',{text:section.title}),
+      el('span',{text:count?plural(count,'Position','Positionen'):(section.note || 'leer')})));
     if (section.note && count) details.append(el('p',{class:'checklist-note',text:section.note}));
     if (section.items.length) details.append(itemList(section.items));
     details.append(el('p',{class:'checklist-confirm',text:'Abschluss: „Geprüft und in Ordnung“'}));
     sections.append(details);
   }
-  toggle.addEventListener('click',()=>{
+  const toggle=el('button',{type:'button',class:'link',text:'Alle Abschnitte aufklappen',onclick:()=>{
     const all=[...sections.querySelectorAll('details')], open=!all.every(d=>d.open);
     for (const d of all) d.open=open;
     toggle.textContent=open?'Alle Abschnitte zuklappen':'Alle Abschnitte aufklappen';
-  });
-  card.append(head,el('p',{text:draft.intro}),meta,el('p',{class:'checklist-source',text:'Quelle: '+draft.source}),toggle,sections);
-  return card;
+  }});
+  const actions=isAdmin()?el('div',{class:'toolbar checklist-actions'},
+    el('button',{type:'button',class:'secondary',text:'Bearbeiten',onclick:()=>startEdit(template)}),
+    el('button',{type:'button',class:'secondary',text:'Kopieren',onclick:()=>startEdit({...clone(template),id:'',title:template.title+' (Kopie)',status:'entwurf',revision:0})}),
+    el('button',{type:'button',class:'link danger',text:'Löschen',onclick:()=>removeTemplate(template)})):null;
+  const changed=template.updatedAt?'Zuletzt geändert '+new Date(template.updatedAt).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})+(template.updatedBy?' von '+template.updatedBy:''):'';
+  return el('article',{class:'card checklist-draft'},
+    el('div',{class:'row'},el('h2',{text:template.title}),el('span',{class:'pill'+(template.status==='aktiv'?' ok':''),text:statusLabels[template.status] || 'Entwurf'})),
+    template.intro?el('p',{text:template.intro}):null,
+    el('p',{class:'checklist-meta',text:'Rhythmus: '+template.interval+' · '+plural(total,'Position','Positionen')+' in '+plural(template.sections.length,'Abschnitt','Abschnitten')+' · gilt für '+scopeText(template)}),
+    template.source?el('p',{class:'checklist-source',text:'Quelle: '+template.source}):null,
+    changed?el('p',{class:'checklist-source',text:changed}):null,
+    actions,toggle,sections);
 }
 
-function renderChecklists() {
+// ---------- Bearbeiten ----------
+function startEdit(template) {
+  if (editing?.dirty && !confirm('Deine ungespeicherten Änderungen an „'+(editing.draft.title || 'der neuen Checkliste')+'“ gehen verloren. Trotzdem wechseln?')) return;
+  editing={draft:clone(template),revision:template.revision ?? 0,open:new Set(),dirty:false};
+  render();
+  $('checklistDrafts').querySelector('.checklist-editor')?.scrollIntoView({block:'start'});
+}
+function cancelEdit() {
+  if (editing?.dirty && !confirm('Änderungen verwerfen?')) return;
+  editing=null;render();
+}
+const touch=()=>{if(editing)editing.dirty=true};
+
+function input(value,onchange,props={}) {
+  return el('input',{type:'text',value:value ?? '',oninput:event=>{onchange(event.target.value);touch()},...props});
+}
+function iconButton(label,title,action,props={}) {
+  return el('button',{type:'button',class:'icon-button','aria-label':title,title,text:label,onclick:action,...props});
+}
+function move(list,index,delta) {
+  const target=index+delta;
+  if (target<0 || target>=list.length) return;
+  [list[index],list[target]]=[list[target],list[index]];
+  touch();render();
+}
+function removeAt(list,index,label) {
+  if (label && !confirm(label+' wirklich entfernen?')) return;
+  list.splice(index,1);touch();render();
+}
+const newItem=()=>({qty:'1x',text:'',note:'',color:'',items:[]});
+
+function colorSelect(item) {
+  const select=el('select',{'aria-label':'Farbe der Modultasche',onchange:event=>{item.color=event.target.value;touch()}},
+    el('option',{value:'',text:'– keine Farbe –'}),...Object.keys(bagColors).map(name=>el('option',{value:name,text:name})));
+  select.value=item.color || '';
+  return select;
+}
+
+function itemEditor(list,index,nested) {
+  const item=list[index];
+  const controls=[iconButton('↑','Nach oben',()=>move(list,index,-1),{disabled:index===0}),
+    iconButton('↓','Nach unten',()=>move(list,index,1),{disabled:index===list.length-1})];
+  if (item.heading!==undefined) {
+    return el('div',{class:'edit-row edit-heading'},
+      input(item.heading,value=>{item.heading=value},{'aria-label':'Zwischenüberschrift',placeholder:'Zwischenüberschrift, z. B. Kleines Seitenfach oben'}),
+      ...controls,iconButton('✕','Zwischenüberschrift entfernen',()=>removeAt(list,index)));
+  }
+  item.items=item.items || [];
+  const row=el('div',{class:'edit-row'+(nested?' edit-sub':'')},
+    input(item.qty,value=>{item.qty=value},{'aria-label':'Menge',class:'edit-qty',placeholder:'1x'}),
+    input(item.text,value=>{item.text=value},{'aria-label':'Bezeichnung',class:'edit-text',placeholder:'Bezeichnung'}),
+    input(item.note,value=>{item.note=value},{'aria-label':'Hinweis',class:'edit-note',placeholder:'Hinweis (optional)'}),
+    nested?null:colorSelect(item),
+    ...controls,
+    nested?null:iconButton('⤷','Unterpunkt hinzufügen (z. B. Inhalt einer Modultasche)',()=>{item.items.push(newItem());touch();render()}),
+    iconButton('✕','Position entfernen',()=>removeAt(list,index,item.items.length?'„'+(item.text || 'Position')+'“ mit '+plural(item.items.length,'Unterpunkt','Unterpunkten'):null)));
+  if (nested || !item.items.length) return row;
+  return el('div',{class:'edit-group'},row,...item.items.map((_,at)=>itemEditor(item.items,at,true)));
+}
+
+function sectionEditor(sections,index) {
+  const section=sections[index];
+  const details=el('details',{class:'edit-section'});
+  details.open=editing.open.has(index);
+  const count=countItems(section.items);
+  details.append(el('summary',{},el('strong',{text:section.title || 'Neuer Abschnitt'}),el('span',{text:plural(count,'Position','Positionen')})));
+  const fill=()=>{
+    if (details.dataset.filled) return;
+    details.dataset.filled='1';
+    details.append(
+      el('div',{class:'edit-row edit-section-head'},
+        input(section.title,value=>{section.title=value;details.querySelector('summary strong').textContent=value || 'Neuer Abschnitt'},{'aria-label':'Abschnittstitel',placeholder:'Abschnitt, z. B. Fach 3'}),
+        input(section.note,value=>{section.note=value},{'aria-label':'Abschnittshinweis',placeholder:'Hinweis (optional)'}),
+        iconButton('↑','Abschnitt nach oben',()=>moveSection(index,-1),{disabled:index===0}),
+        iconButton('↓','Abschnitt nach unten',()=>moveSection(index,1),{disabled:index===sections.length-1}),
+        iconButton('✕','Abschnitt entfernen',()=>{
+          if (!confirm('Abschnitt „'+(section.title || 'Neuer Abschnitt')+'“ mit '+plural(count,'Position','Positionen')+' wirklich entfernen?')) return;
+          editing.open=new Set([...editing.open].filter(at=>at!==index).map(at=>at>index?at-1:at));
+          sections.splice(index,1);touch();render();
+        })),
+      el('div',{class:'edit-items'},...section.items.map((_,at)=>itemEditor(section.items,at,false))),
+      el('div',{class:'toolbar'},
+        el('button',{type:'button',class:'secondary',text:'+ Position',onclick:()=>{section.items.push(newItem());touch();render()}}),
+        el('button',{type:'button',class:'secondary',text:'+ Zwischenüberschrift',onclick:()=>{section.items.push({heading:''});touch();render()}})));
+  };
+  details.addEventListener('toggle',()=>{if(details.open){editing.open.add(index);fill()}else editing.open.delete(index)});
+  if (details.open) fill();
+  return details;
+}
+function moveSection(index,delta) {
+  const target=index+delta, sections=editing.draft.sections;
+  if (target<0 || target>=sections.length) return;
+  const wasOpen=editing.open.has(index), otherOpen=editing.open.has(target);
+  editing.open.delete(index);editing.open.delete(target);
+  if (wasOpen) editing.open.add(target);
+  if (otherOpen) editing.open.add(index);
+  move(sections,index,delta);
+}
+
+function scopeEditor(draft) {
+  const known=new Set(vehicles.map(vehicle=>vehicle.name.toLowerCase()));
+  const chosen=new Set(draft.vehicles.map(name=>name.toLowerCase()));
+  const box=(label,checked,onchange,hint)=>el('label',{class:'check-choice'},
+    el('input',{type:'checkbox',checked,onchange:event=>{onchange(event.target.checked);touch()}}),label,hint?el('small',{text:hint}):null);
+  const toggleVehicle=(name,on)=>{
+    draft.vehicles=draft.vehicles.filter(entry=>entry.toLowerCase()!==name.toLowerCase());
+    if (on) draft.vehicles.push(name);
+  };
+  const unknown=draft.vehicles.filter(name=>!known.has(name.toLowerCase()));
+  return el('fieldset',{class:'checklist-scope'},el('legend',{text:'Gilt für'}),
+    el('p',{class:'checklist-source',text:'Fahrzeugtypen gelten für alle Fahrzeuge dieses Typs; einzelne Fahrzeuge zusätzlich.'}),
+    el('div',{class:'choice-grid'},...fleetTypes.map(type=>box(type,draft.types.includes(type),on=>{
+      draft.types=draft.types.filter(entry=>entry!==type);if(on)draft.types.push(type);
+    }))),
+    el('div',{class:'choice-grid'},
+      ...vehicles.map(vehicle=>box(vehicle.name,chosen.has(vehicle.name.toLowerCase()),on=>toggleVehicle(vehicle.name,on),vehicle.type)),
+      ...unknown.map(name=>box(name,true,on=>toggleVehicle(name,on),'nicht in der Fahrzeugliste'))));
+}
+
+function editorCard() {
+  const draft=editing.draft;
+  const field=(label,control)=>el('label',{class:'edit-field'},el('span',{text:label}),control);
+  const intervalSelect=el('select',{onchange:event=>{draft.interval=event.target.value;touch()}},...intervals.map(value=>el('option',{value,text:value})));
+  intervalSelect.value=draft.interval || 'monatlich';
+  const statusSelect=el('select',{onchange:event=>{draft.status=event.target.value;touch()}},
+    el('option',{value:'entwurf',text:'Entwurf (für Helfer noch nicht sichtbar)'}),el('option',{value:'aktiv',text:'Aktiv'}));
+  statusSelect.value=draft.status || 'entwurf';
+  const save=el('button',{type:'button',text:'Speichern',onclick:()=>saveEdit(save)});
+  return el('article',{class:'card checklist-editor'},
+    el('div',{class:'row'},el('h2',{text:draft.id?'Checkliste bearbeiten':'Neue Checkliste'}),el('span',{class:'pill',text:'Bearbeitung'})),
+    el('div',{class:'edit-grid'},
+      field('Titel',input(draft.title,value=>{draft.title=value},{required:true,maxlength:80})),
+      field('Rhythmus',intervalSelect),
+      field('Status',statusSelect),
+      field('Hinweis oben',input(draft.intro,value=>{draft.intro=value},{maxlength:300,placeholder:'z. B. Auf Sauberkeit, Funktion, Vollständigkeit und Verfall prüfen.'})),
+      field('Quelle / Stand',input(draft.source,value=>{draft.source=value},{maxlength:300}))),
+    scopeEditor(draft),
+    el('h3',{text:'Abschnitte'}),
+    el('p',{class:'checklist-source',text:'Abschnitt aufklappen zum Bearbeiten. ⤷ fügt einer Position Unterpunkte hinzu, z. B. den Inhalt einer Modultasche.'}),
+    el('div',{class:'checklist-sections'},...draft.sections.map((_,index)=>sectionEditor(draft.sections,index))),
+    el('div',{class:'toolbar'},el('button',{type:'button',class:'secondary',text:'+ Abschnitt',onclick:()=>{
+      draft.sections.push({title:'',note:'',items:[]});editing.open.add(draft.sections.length-1);touch();render();
+    }})),
+    el('div',{class:'toolbar edit-footer'},save,el('button',{type:'button',class:'secondary',text:'Abbrechen',onclick:cancelEdit})));
+}
+
+// Leere Zeilen (z. B. versehentlich angelegt) fallen beim Speichern weg, statt den Server abzuweisen.
+function prune(draft) {
+  const keep=item=>item.heading!==undefined?item.heading.trim():item.text.trim();
+  return {...draft,sections:draft.sections.map(section=>({...section,items:section.items.filter(keep)
+    .map(item=>item.heading!==undefined?item:{...item,items:(item.items || []).filter(keep)})}))};
+}
+
+async function saveEdit(button) {
+  const draft=prune(editing.draft);
+  if (!draft.title.trim()) {toast('Bitte einen Titel eintragen.','error');return}
+  if (draft.sections.some(section=>!section.title.trim())) {toast('Jeder Abschnitt braucht einen Titel.','error');return}
+  button.disabled=true;
+  try {
+    const result=await call('/api/checklists/save',{template:draft,revision:editing.revision});
+    templates=result.templates;editing=null;render();
+    toast('Checkliste „'+draft.title.trim()+'“ gespeichert.');
+  } catch (error) {
+    toast(error.message,'error');button.disabled=false;
+  }
+}
+
+async function removeTemplate(template) {
+  if (!confirm('Checkliste „'+template.title+'“ löschen? Das lässt sich nicht rückgängig machen.')) return;
+  try {
+    templates=(await call('/api/checklists/delete',{id:template.id,revision:template.revision,title:template.title})).templates;
+    render();toast('Checkliste gelöscht.');
+  } catch (error) {toast(error.message,'error')}
+}
+
+// ---------- Laden und Anzeigen ----------
+function render() {
   const target=$('checklistDrafts');
   if (!target) return;
-  target.replaceChildren(...checklistDrafts.map(draftCard));
+  const top=isAdmin() && !editing?el('div',{class:'toolbar'},el('button',{type:'button',text:'+ Neue Checkliste',onclick:()=>startEdit({
+    id:'',title:'',interval:'monatlich',status:'entwurf',intro:'',source:'',types:[],vehicles:[],sections:[{title:'',note:'',items:[]}],revision:0})})):null;
+  const cards=templates.map(template=>editing && template.id && editing.draft.id===template.id?editorCard():viewCard(template));
+  if (editing && !editing.draft.id) cards.unshift(editorCard());
+  if (!cards.length) cards.push(el('p',{class:'notice',text:loaded?'Noch keine Checklisten angelegt.':'Checklisten werden geladen …'}));
+  target.replaceChildren(...[top,...cards].filter(Boolean));
 }
-renderChecklists();
 
-export {renderChecklists};
+async function loadChecklists(force=false) {
+  if (editing) {render();return}
+  if (loading) return loading;
+  if (loaded && !force) {render();return}
+  loading=(async()=>{
+    try {
+      const result=await call('/api/checklists');
+      templates=result.templates;intervals=result.intervals || intervals;loaded=true;
+    } catch (error) {
+      toast('Checklisten konnten nicht geladen werden: '+error.message,'error');
+    } finally {loading=null;render()}
+  })();
+  return loading;
+}
+
+const onPage=()=>location.hash==='#checklisten';
+window.addEventListener('hashchange',()=>{if(onPage())void loadChecklists(true)});
+window.addEventListener('beforeunload',event=>{if(editing?.dirty){event.preventDefault();event.returnValue=''}});
+// Rollen kennt die Seite erst nach dem ersten Zustand; bis dahin nicht laden.
+const waitForState=setInterval(()=>{if(connection){clearInterval(waitForState);if(onPage())void loadChecklists()}},200);
+
+export {loadChecklists};

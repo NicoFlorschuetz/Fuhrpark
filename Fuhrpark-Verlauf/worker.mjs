@@ -17,6 +17,7 @@ import {mobileAccess,mobileHandover} from './mobile.mjs';
 import {dispatchPush,registerPush} from './push.mjs';
 import {describeChange,recordChange,auditPage} from './audit.mjs';
 import {replacementAlerts} from './replacement-alerts.mjs';
+import {listChecklists,saveChecklist,deleteChecklist} from './checklists.mjs';
 import {tenant} from './tenant.mjs';
 import {noVisitInPeriod,registerWorkshop,repairWorkshopCalendar,saveWorkshop,visitOverlaps,workshopAction,workshopCheck,workshopInput,workshopVisits} from './workshop.mjs';
 // Google-Konto der Organisation: fest für Würzburg, sonst das beim Verbinden bestätigte Konto.
@@ -662,7 +663,8 @@ const readPosts=new Set(['/api/vehicle-suggestions','/api/vehicle-suggestions/ba
 // Funktionen, die nur die Rolle Verwaltung nutzen darf.
 const settingsPaths=new Set(['/api/users/save','/api/users/delete','/api/mail/preferences','/api/mail/test','/api/mail/retry',
   '/api/config','/api/migration/activate','/api/connect','/api/mail/connect','/api/migration/calendar','/api/migration/mail',
-  '/api/calendar/check','/api/calendar/targets','/api/calendar/display','/api/calendar/sources','/api/calendar/links']);
+  '/api/calendar/check','/api/calendar/targets','/api/calendar/display','/api/calendar/sources','/api/calendar/links',
+  '/api/checklists/save','/api/checklists/delete']);
 const iosAdminSections=new Set(['dashboard','aufgaben','woche','anfragen','calendar','fleet','instandhaltung','defects','werkstatt','mail','settings']);
 function iosAdminPage(template) {
   return template.replace(/<!-- web-only -->[\s\S]*?<!-- \/web-only -->/g,'')
@@ -840,6 +842,7 @@ async function handleRequest(request,env,ctx,audit={}) {
     }
     if(request.method==='GET' && path==='/api/calendar/settings')return json(await calendarSettings(db));
     if(request.method==='GET' && path==='/api/replacement-alerts')return json(await replacementAlerts(db));
+    if(request.method==='GET' && path==='/api/checklists')return json(await listChecklists(db,env));
     if (request.method==='GET' && path==='/api/defect-occupancy') return json(await defectOccupancy(db));
     if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month'),url.searchParams.get('week'),url.searchParams.get('view')==='display'));
     if (request.method==='GET' && path==='/oauth/callback') {
@@ -893,6 +896,8 @@ async function handleRequest(request,env,ctx,audit={}) {
       return json(await availableOptions(db,{start:input.start,end:input.end},input.type));
     }
     if(path==='/api/direct-booking') return json(await directBooking(db,input));
+    if(path==='/api/checklists/save') return json(await saveChecklist(db,env,input,email));
+    if(path==='/api/checklists/delete') return json(await deleteChecklist(db,env,input));
     if(path==='/api/users/save') {await saveUser(db,input);return await state()}
     if(path==='/api/users/delete') {
       if (String(input.email || '').trim().toLowerCase()===email) throw Error('Du kannst dich nicht selbst entfernen.');

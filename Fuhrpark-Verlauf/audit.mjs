@@ -67,6 +67,10 @@ async function describeChange(db,path,input,flags={}) {
       const existing=await vehicleName(db,input.id);
       return {area:'Fahrzeuge',action:existing?'Fahrzeug geändert':'Fahrzeug angelegt',target:text(input.name) || existing};
     }
+    case '/api/checklists/save':
+      return {area:'Checklisten',action:input.template?.id?'Checkliste geändert':'Checkliste angelegt',target:text(input.template?.title)};
+    case '/api/checklists/delete':
+      return {area:'Checklisten',action:'Checkliste gelöscht',target:text(input.title)};
     case '/api/vehicles/delete':
       return {area:'Fahrzeuge',action:'Fahrzeug gelöscht',target:await vehicleName(db,input.id)};
     case '/api/users/save': {

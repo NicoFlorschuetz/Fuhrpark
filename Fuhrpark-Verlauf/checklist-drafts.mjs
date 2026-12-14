@@ -1,5 +1,5 @@
 // Entwürfe für Fahrzeug-Checklisten, abgetippt aus den Papierlisten der JUH Würzburg (BVS).
-// Noch nicht freigeschaltet: dient zum Abgleichen, bevor Helfer die Listen über den QR-Code abhaken.
+// Startbestand für Würzburg, solange dort noch keine Checkliste gespeichert wurde (siehe checklists.mjs).
 // i(Menge, Bezeichnung, Unterpunkte, Hinweis, Farbe der Modultasche) · h(Zwischenüberschrift)
 const i=(qty,text,items=null,note='',color='')=>({qty,text,items:items || [],note:note || '',color:color || ''});
 const h=text=>({heading:text});
@@ -245,9 +245,4 @@ const checklistDrafts=[
   }
 ];
 
-// Abzuhakende Positionen: Unterpunkte zählen einzeln, Zwischenüberschriften nicht.
-function countItems(items) {
-  return items.reduce((sum,item)=>sum+(item.heading?0:item.items.length?countItems(item.items):1),0);
-}
-
-export {checklistDrafts,countItems};
+export {checklistDrafts};
