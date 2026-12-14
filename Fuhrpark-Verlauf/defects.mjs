@@ -85,17 +85,24 @@ function publicDefectTitle(row) {
     [/fahrtrage|krankentrage|\btrage\b/i,'Trage'],[/blaulicht|martinshorn/i,'Sondersignalanlage'],[/motor/i,'Motor']
   ];
   const match=components.find(([pattern])=>pattern.test(row.description));
-  const day=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',dateStyle:'short'}).format(row.created_at);
-  return (match?match[1]:'Fahrzeugmangel')+' · Meldung vom '+day;
+  // Ohne erkennbares Bauteil gibt es keinen sinnvollen öffentlichen Titel (die Beschreibung bleibt intern).
+  if (!match) return null;
+  const day=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',day:'2-digit',month:'2-digit'}).format(row.created_at);
+  return match[1]+' · gemeldet am '+day+'.';
 }
 const publicOpenDefect="status IN ('Neu','Bekannt','In Prüfung')";
 function openReportCondition(material) {
   return material?"status IN ('Neu','In Bearbeitung')":publicOpenDefect;
 }
 async function knownDefects(db,vehicle,material=false) {
-  const {results}=await db.prepare(`SELECT id,description,public_title,created_at FROM ${reportTable(material)}
+  const columns=material?'id,item,issue,public_title,created_at':'id,description,public_title,created_at';
+  const {results}=await db.prepare(`SELECT ${columns} FROM ${reportTable(material)}
     WHERE vehicle_id=? AND ${openReportCondition(material)} ORDER BY created_at DESC,id`).bind(vehicle).all();
-  return json(results.map(row=>({id:row.id,title:material?(row.public_title || 'Materialmeldung vom '+new Date(row.created_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin',dateStyle:'short',timeStyle:'short'})):publicDefectTitle(row)})));
+  // Nur Mängel mit erkennbarem Titel lassen sich auswählen; die übrigen zählt die Seite nur mit.
+  return json(results.map(row=>{
+    const title=material?(row.public_title || String(row.item || '').slice(0,60)+' · '+row.issue):publicDefectTitle(row);
+    return {id:row.id,title:title || 'Weiterer gemeldeter Mangel',named:Boolean(title)};
+  }));
 }
 async function addDefectObservation(db,input,material=false) {
   const table=reportTable(material);

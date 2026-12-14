@@ -36,7 +36,7 @@ test('Material reporting, role isolation and independent vehicle locks',async t=
   assert.equal(await available(),false);
   const known='/api/known-defects?vehicle='+encodeURIComponent(vehicleId);
   assert.deepEqual(await (await call(known)).json(),[]);
-  assert.deepEqual(await (await call(known+'&bereich=material')).json(),[{id:r.id,title:review.publicTitle}]);
+  assert.deepEqual(await (await call(known+'&bereich=material')).json(),[{id:r.id,title:review.publicTitle,named:true}]);
   assert.equal((await call('/api/defect-observation',null,{...input,reportId:r.id})).status,201);
   assert.equal((await list())[0].history.at(-1).kind,'observation');
   const otherInput={...input,requestKey:'b'.repeat(32),item:'Tragetasche',issue:'Fehlt'};
@@ -61,7 +61,7 @@ test('Material reporting, role isolation and independent vehicle locks',async t=
   const releaseOther={...otherReview,version:otherReview.version+1,status:'Behoben',blocked:false,note:'Tasche wieder da'};
   assert.equal((await call('/api/material/review',manager,releaseOther)).status,200);
   assert.equal(await available(),true);
-  assert.deepEqual(await (await call(known+'&bereich=material')).json(),[{id:r.id,title:review.publicTitle}]);
+  assert.deepEqual(await (await call(known+'&bereich=material')).json(),[{id:r.id,title:review.publicTitle,named:true}]);
   query("UPDATE vehicles SET workshop=1 WHERE id=?",[vehicleId]);
   const finish={...review,status:'Behoben',blocked:false,note:'Reparatur abgeschlossen',version:replaced.version};
   assert.equal((await call('/api/material/review',manager,finish)).status,200);

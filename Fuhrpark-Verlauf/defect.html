@@ -66,8 +66,13 @@ async function loadKnown() {
     if (!response.ok) throw Error();
     const rows=await response.json();
     if (turn!==lookup) return;
-    status.textContent=rows.length?'Passt einer dieser Mängel zu deiner Beobachtung?':'Für dieses Fahrzeug sind keine offenen Mängel gemeldet.';
-    for (const row of rows) {
+    const named=rows.filter(row=>row.named!==false),others=rows.length-named.length;
+    const more=others===1?'ein weiterer Mangel':others+' weitere Mängel';
+    status.textContent=named.length
+      ?'Passt einer dieser Mängel zu deiner Beobachtung?'+(others?' Außerdem '+(others===1?'ist ':'sind ')+more+' gemeldet.':'')
+      :others?'Für dieses Fahrzeug '+(others===1?'ist bereits ein Mangel':'sind bereits '+others+' Mängel')+' gemeldet. Melde einfach, was dir auffällt – die Verwaltung führt doppelte Meldungen zusammen.'
+      :'Für dieses Fahrzeug sind keine offenen Mängel gemeldet.';
+    for (const row of named) {
       const item=document.createElement('li'),title=document.createElement('strong'),button=document.createElement('button');
       title.textContent=row.title;
       button.type='button';button.className='secondary';button.textContent='Weitere Beobachtung ergänzen';

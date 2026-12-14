@@ -127,6 +127,8 @@ struct ReportDraftEditor: View {
     @State private var photoLoading = false
     @State private var error = ""
     @State private var savedLocally = true
+    /// Aktive Checklisten des gewählten Fahrzeugs (z. B. nach dem QR-Scan).
+    @State private var checks: [Record] = []
 
     init(vault: DraftVault, draft: ReportDraft) {
         self.vault = vault
@@ -138,6 +140,17 @@ struct ReportDraftEditor: View {
             VStack(alignment: .leading, spacing: 18) {
                 Label(draft.status.rawValue, systemImage: draft.status == .reported ? "checkmark.circle" : "doc")
                 if !draft.message.isEmpty { Text(draft.message).font(.footnote) }
+                if !checks.isEmpty && draft.status != .reported {
+                    ContentCard(title: "Fahrzeugcheck", symbol: "checklist.checked") {
+                        Text("Für dieses Fahrzeug gibt es eine Checkliste. Fehlt etwas, landet es beim Check direkt bei Verwaltung und Materialwart.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        ForEach(checks) { template in
+                            Button("Check starten: " + template.text("title"), systemImage: "checklist") {
+                                if let url = checkURL(template.id) { openURL(url) }
+                            }.buttonStyle(FleetActionStyle())
+                        }
+                    }
+                }
                 ContentCard(title: "Meldung", symbol: "exclamationmark.bubble") {
                     Button("Fahrzeug-QR scannen", systemImage: "qrcode.viewfinder") {
                         Task { if await ReportCameraPermission.available() { scanner = true } else { cameraDenied = true } }
@@ -202,6 +215,7 @@ struct ReportDraftEditor: View {
             draft.vehicleName = vault.vehicles.first(where: { $0.id == value })?.name ?? ""
         }
         .onChange(of: draft) { _, _ in persist() }
+        .task(id: draft.vehicleID) { await loadChecks() }
         .task(id: selection) {
             guard let selection else { return }
             photoLoading = true
@@ -238,6 +252,24 @@ struct ReportDraftEditor: View {
         guard store.access?.accountID == vault.accountID, store.signedIn else { return }
         do { try vault.save(draft); savedLocally = true }
         catch { savedLocally = false; self.error = error.localizedDescription }
+    }
+
+    private func checkURL(_ templateID: String) -> URL? {
+        var parts = URLComponents(string: FleetStore.origin + "/checkliste")
+        parts?.queryItems = [URLQueryItem(name: "fahrzeug", value: draft.vehicleID), URLQueryItem(name: "liste", value: templateID)]
+        return parts?.url
+    }
+
+    private func loadChecks() async {
+        let vehicle = draft.vehicleID
+        checks = []
+        guard !vehicle.isEmpty, store.signedIn else { return }
+        var query = URLComponents()
+        query.queryItems = [URLQueryItem(name: "fahrzeug", value: vehicle)]
+        // Ohne Netz bleibt die Karte einfach weg; das Melden funktioniert trotzdem.
+        guard let value = try? await store.result("/api/checklist-vehicle?" + (query.percentEncodedQuery ?? "")) as? Fields,
+              let rows = value["templates"] as? [Fields], vehicle == draft.vehicleID, !Task.isCancelled else { return }
+        checks = rows.map(Record.init)
     }
 
     private func acceptQR(_ text: String) async {
