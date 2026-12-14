@@ -16,9 +16,11 @@ enum VehicleQR {
               }),
               link.user == nil, link.password == nil, link.fragment == nil else { return nil }
         let items = link.queryItems ?? []
-        guard items.allSatisfy({ ["fahrzeug", "bereich"].contains($0.name) }),
+        // k: geheimer Fahrzeugschlüssel neuer Meldekarten (ab Dezember 2026).
+        guard items.allSatisfy({ ["fahrzeug", "bereich", "k"].contains($0.name) }),
               items.filter({ $0.name == "fahrzeug" }).count == 1,
               items.filter({ $0.name == "bereich" }).count <= 1,
+              items.filter({ $0.name == "k" }).count <= 1,
               let id = items.first(where: { $0.name == "fahrzeug" })?.value,
               !id.isEmpty, id.count <= 200 else { return nil }
         return id

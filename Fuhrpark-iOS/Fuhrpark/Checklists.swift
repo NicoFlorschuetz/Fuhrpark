@@ -197,6 +197,8 @@ struct ChecklistOverview: View {
         var parts = URLComponents(string: FleetStore.origin + "/checkliste")
         parts?.queryItems = [URLQueryItem(name: "fahrzeug", value: row.text("vehicleId")),
                              URLQueryItem(name: "liste", value: row.text("templateId"))]
+            // Schlüssel des Fahrzeugs: Safari ist nicht angemeldet und braucht ihn für den Check.
+            + (row.text("key").isEmpty ? [] : [URLQueryItem(name: "k", value: row.text("key"))])
         return parts?.url
     }
 

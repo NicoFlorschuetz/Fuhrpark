@@ -72,6 +72,7 @@
   <div class="card">
     <button id="addVehicle" type="button" aria-haspopup="dialog">Fahrzeug hinzufügen</button>
     <div class="toolbar" id="fleetInventory"><label>Fahrzeugliste<select id="fleetFilter"><option value="">Alle Fahrzeuge</option><option value="ready">Einsatzklar</option><option value="limited">Bedingt einsetzbar oder Prüfung offen</option><option value="blocked">Gesperrt oder in der Werkstatt</option></select></label></div>
+    <p id="qrNotice" class="notice" hidden></p>
     <div class="tablewrap"><table id="fleetTable">
       <thead><tr><th>Name</th><th>Kennzeichen</th><th>Typ</th><th>Status</th><th>Nächster TÜV-Termin</th><th>Aktion</th></tr></thead>
       <tbody id="vehicleRows"></tbody>

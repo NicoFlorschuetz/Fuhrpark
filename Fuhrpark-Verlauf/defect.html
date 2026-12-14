@@ -35,7 +35,7 @@ async function load(){
     if(!response.ok) throw Error('Fahrzeuge konnten nicht geladen werden. Bitte erneut laden.');
     const vehicles=await response.json();
     for (const v of vehicles) select.add(new Option(v.name+' · '+v.type,v.id));
-    const preset=new URLSearchParams(location.search).get('fahrzeug');
+    const preset=new URLSearchParams(location.search).get('fahrzeug');presetVehicle=preset || '';
     if (preset && vehicles.some(v=>v.id===preset)) {select.value=preset;void loadKnown();void loadChecks()}
     else if (preset) message.textContent='Dieses Fahrzeug ist nicht mehr angelegt. Bitte einen Funkrufnamen wählen.';
     if (vehicles.length) send.disabled=false;
@@ -91,16 +91,29 @@ byId('area').onchange=()=>{
 select.onchange=()=>{byId('observation').value='';message.textContent='';void loadKnown();void loadChecks()};
 // Freigegebene Checklisten (z. B. Monatscheck) für das gewählte Fahrzeug anbieten.
 let checkTurn=0;
+// Schlüssel aus dem QR-Code am Fahrzeug; gilt nur für das Fahrzeug, zu dem die Karte gehört.
+let presetVehicle='';
+const qrKey=new URLSearchParams(location.search).get('k') || '';
+const keyFor=vehicle=>vehicle && vehicle===presetVehicle?qrKey:'';
+const keyParam=vehicle=>keyFor(vehicle)?'&k='+encodeURIComponent(keyFor(vehicle)):'';
 async function loadChecks(){
   const turn=++checkTurn,vehicle=select.value;byId('checkHint').hidden=true;
   if(!vehicle)return;
   try{
-    const response=await fetch('/api/checklist-vehicle?fahrzeug='+encodeURIComponent(vehicle));
+    const response=await fetch('/api/checklist-vehicle?fahrzeug='+encodeURIComponent(vehicle)+keyParam(vehicle));
     const result=response.ok?await response.json():{templates:[]};
     const open=(result.refill || []).reduce((sum,run)=>sum+run.problems.length,0);
     if(turn!==checkTurn || (!result.templates.length && !open))return;
+    // Ohne gültigen QR-Code: Check und Auffüllen nur am Fahrzeug.
+    if(result.accessMessage){
+      byId('checkText').textContent=result.accessMessage;
+      byId('checkLink').hidden=true;byId('refillLink').hidden=true;
+      byId('checkHint').hidden=false;
+      return;
+    }
+    byId('refillLink').hidden=false;
     byId('checkText').textContent=result.templates.length===1?result.templates[0].title+' für dieses Fahrzeug durchführen?':'Fahrzeugcheck durchführen?';
-    byId('checkLink').onclick=()=>{location.href='/checkliste?fahrzeug='+encodeURIComponent(vehicle)};
+    byId('checkLink').onclick=()=>{location.href='/checkliste?fahrzeug='+encodeURIComponent(vehicle)+keyParam(vehicle)};
     byId('checkLink').hidden=!result.templates.length;
     if(!result.templates.length)byId('checkText').textContent='Beim letzten Check hat etwas gefehlt.';
     // Auffüllen nur, wenn ein Check offene Abweichungen hat.
@@ -108,7 +121,7 @@ async function loadChecks(){
     refill.disabled=!open;
     refill.textContent=open?'Material auffüllen ('+open+')':'Material auffüllen';
     refill.title=open?'':'Beim letzten Check hat nichts gefehlt.';
-    refill.onclick=()=>{location.href='/checkliste?fahrzeug='+encodeURIComponent(vehicle)+'&auffuellen=1'};
+    refill.onclick=()=>{location.href='/checkliste?fahrzeug='+encodeURIComponent(vehicle)+keyParam(vehicle)+'&auffuellen=1'};
     byId('checkHint').hidden=false;
   }catch{}
 }
@@ -120,7 +133,7 @@ form.onsubmit=async event=>{
   byId('area').disabled=select.disabled=send.disabled=byId('backToReport').disabled=true;
   message.dataset.tone='muted';message.textContent=target?'Beobachtung wird übertragen …':'Meldung wird übertragen …';
   try {
-    const payload={area:isMaterial()?'material':'vehicle',requestKey:key,vehicleId,contact:byId('contact').value};
+    const payload={area:isMaterial()?'material':'vehicle',requestKey:key,vehicleId,contact:byId('contact').value,key:keyFor(vehicleId)};
     if (target) {
       payload.reportId=target.id;payload.description=byId('observation').value;
     } else {

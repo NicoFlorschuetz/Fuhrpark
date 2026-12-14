@@ -19,6 +19,7 @@ import {describeChange,recordChange,auditPage} from './audit.mjs';
 import {replacementAlerts} from './replacement-alerts.mjs';
 import {listChecklists,saveChecklist,deleteChecklist} from './checklists.mjs';
 import {rightCatalog,configurableRoles,defaultRights,rightForPath,deniedMessage,roleRights,rightsFor,saveRoleRights} from './rights.mjs';
+import {vehicleKeys,vehicleKey,rotateVehicleKey,vehicleAccess,accessMessage,qrStatus} from './vehicle-keys.mjs';
 import {checklistsForVehicle,submitRun,checklistOverview,resolveRun,refillRun,deleteRun} from './checklist-runs.mjs';
 import {tenant} from './tenant.mjs';
 import {noVisitInPeriod,registerWorkshop,repairWorkshopCalendar,saveWorkshop,visitOverlaps,workshopAction,workshopCheck,workshopInput,workshopVisits} from './workshop.mjs';
@@ -735,9 +736,15 @@ async function handleRequest(request,env,ctx,audit={}) {
     // Checklisten: Fuhrparkrollen und Materialwart teilen dieselben Vorlagen und Ergebnisse.
     if (checklistPaths.has(path)) {
       if (!user || !email || (!can.fleetRead && !can.material)) return json({error:'Nur für Fuhrpark- und Materialverwaltung.'},403);
+      // Fälligkeit mit Schlüssel je Fahrzeug, damit „Check öffnen“ auch nach der Übergangszeit klappt.
+      const overview=async()=>{
+        const result=await checklistOverview(db,env), keys=await vehicleKeys(db,[...new Set(result.due.map(d=>d.vehicleId))]);
+        for (const row of result.due) row.key=keys[row.vehicleId];
+        return result;
+      };
       const rights=await rightsFor(db,roles), may={templates:rights.has('checklistenVorlagen'),resolve:rights.has('checklistenErledigen'),delete:rights.has('checklistenVorlagen')};
       if (request.method==='GET' && path==='/api/checklists') return json({...await listChecklists(db,env),may});
-      if (request.method==='GET' && path==='/api/checklist-overview') return json({...await checklistOverview(db,env),may});
+      if (request.method==='GET' && path==='/api/checklist-overview') return json({...await overview(),may});
       if (request.method!=='POST' || path==='/api/checklists' || path==='/api/checklist-overview') return json({error:'Nicht gefunden.'},404);
       if (!validPost(request,url)) return json({error:'Seite bitte neu laden.'},403);
       const needed=rightForPath(path);
@@ -750,7 +757,7 @@ async function handleRequest(request,env,ctx,audit={}) {
       if (path==='/api/checklists/delete') return json({...await deleteChecklist(db,env,input),may});
       if (path==='/api/checklist-runs/delete') await deleteRun(db,input);
       else await resolveRun(db,input,email);
-      return json({...await checklistOverview(db,env),may});
+      return json({...await overview(),may});
     }
     const materialPageRoute=path==='/materialverwaltung' || path==='/materialverwaltung/';
     const materialApi=path==='/api/material/list' || path==='/api/material/review' || path.startsWith('/api/material/photo/');
@@ -774,13 +781,19 @@ async function handleRequest(request,env,ctx,audit={}) {
       const html = body => new Response(adaptHtml(body,env,base),{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
       if (path==='/maengelmeldung' || path==='/maengelmeldung/') return html(defectPage);
       if (path==='/checkliste' || path==='/checkliste/') return html(checklistPage);
-      if (path==='/api/checklist-vehicle') return json(await checklistsForVehicle(db,env,url.searchParams.get('fahrzeug') || ''));
+      if (path==='/api/checklist-vehicle') {
+        const vehicle=url.searchParams.get('fahrzeug') || '';
+        // Angemeldete Fuhrpark- und Materialrollen brauchen keinen Schlüssel aus dem QR-Code.
+        const access=user && (can.fleetRead || can.material)?'staff':await vehicleAccess(db,vehicle,url.searchParams.get('k') || '');
+        return json({...await checklistsForVehicle(db,env,vehicle),access,accessMessage:accessMessage[access] || '',
+          ...(access==='staff' && vehicle?{key:(await vehicleKeys(db,[vehicle]))[vehicle]}:{})});
+      }
       if (path==='/api/known-defects') return await knownDefects(db,url.searchParams.get('vehicle') || '',url.searchParams.get('bereich')==='material');
       if (path==='/api/defect-vehicles') return json((await db.prepare('SELECT id,name,type FROM fleet_assets AS vehicles ORDER BY name COLLATE NOCASE').all()).results);
       if ((path==='/verwaltung/meldekarte' || path==='/ios/verwaltung/meldekarte') && can.fleetRead) {
         const vehicle=await db.prepare('SELECT id,name FROM fleet_assets AS vehicles WHERE id=?').bind(url.searchParams.get('fahrzeug') || '').first();
         if (!vehicle) return json({error:'Fahrzeug nicht gefunden.'},404);
-        return html(defectCard(base,vehicle,path.startsWith('/ios/')));
+        return html(defectCard(base,vehicle,path.startsWith('/ios/'),await vehicleKey(db,vehicle.id)));
       }
       if (path.startsWith('/api/defect-photo/') && can.fleetRead) {
         return await reportPhoto(env,path.split('/').pop(),false);
@@ -864,6 +877,7 @@ async function handleRequest(request,env,ctx,audit={}) {
       const checkmarks=(await db.prepare('SELECT task_key,revision FROM task_checkmarks').all()).results;
       return json({adminEmail,me:{email,roles:[...roles],rights:[...await rightsFor(db,roles)]},users:admin?await listUsers(db):undefined,
         roleRights:admin?{catalog:rightCatalog,roles:configurableRoles,defaults:defaultRights,config:await roleRights(db)}:undefined,
+        qr:await qrStatus(db),
         platformDashboard:Boolean(email) && email===String(env.PLATFORM_ADMIN_EMAIL || env.FUHRPARK_ADMIN_EMAIL || '').trim().toLowerCase(),checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar:calendarAccount() || await setting(db,'googleAccount') || '',redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
@@ -920,9 +934,22 @@ async function handleRequest(request,env,ctx,audit={}) {
     const input=JSON.parse(raw);
     Object.assign(audit,{db,actor:email,entry:await describeChange(db,path,input,{submit,revise,report}).catch(()=>null)});
     if (observe) return await addDefectObservation(db,input,input.area==='material');
-    if (path==='/api/checklist-run') return json(await submitRun(db,env,input),201);
-    if (path==='/api/checklist-refill') return json(await refillRun(db,input));
-    if (report) {const response=await reportDefect(env,input,false,input.area==='material');if(response.ok) await flush();return response}
+    // Ohne Anmeldung: Check und Auffüllen nur mit dem Schlüssel aus dem QR-Code am Fahrzeug.
+    const staff=Boolean(user) && (can.fleetRead || can.material);
+    const onSite=async vehicleId=>staff?'staff':await vehicleAccess(db,String(vehicleId || ''),typeof input.key==='string'?input.key:'');
+    if (path==='/api/checklist-run' || path==='/api/checklist-refill') {
+      const vehicleId=path==='/api/checklist-run'?input.vehicleId
+        :(await db.prepare('SELECT vehicle_id FROM checklist_runs WHERE id=?').bind(typeof input.id==='string'?input.id:'').first())?.vehicle_id;
+      const access=await onSite(vehicleId);
+      if (accessMessage[access]) return json({error:accessMessage[access],qr:true},403);
+      if (path==='/api/checklist-run') return json(await submitRun(db,env,input),201);
+      return json(await refillRun(db,input));
+    }
+    if (report) {
+      // Mängel gehen auch ohne Schlüssel – dann aber als „nicht am Fahrzeug bestätigt“ markiert.
+      const offSite=['none','wrong'].includes(await onSite(input.vehicleId));
+      const response=await reportDefect(env,input,false,input.area==='material',{offSite});if(response.ok) await flush();return response;
+    }
     if(path==='/api/direct-booking/options') {
       if (!vehicleTypes.includes(input.type)) throw Error('Bitte einen Fahrzeugtyp wählen.');
       return json(await availableOptions(db,{start:input.start,end:input.end},input.type));
@@ -1025,6 +1052,9 @@ async function handleRequest(request,env,ctx,audit={}) {
       await check(db);
     } else if(path==='/api/vehicles') {
       await saveVehicle(db,input);
+    } else if(path==='/api/vehicles/qr-key') {
+      // Neuer Schlüssel: die bisherige Meldekarte des Fahrzeugs gilt sofort nicht mehr.
+      await rotateVehicleKey(db,typeof input.id==='string'?input.id:'');
     } else if(path==='/api/vehicles/delete') {
       if (typeof input.id !== 'string' || !input.id || input.id.length>100) throw Error('Ungültiges Fahrzeug.');
       const trailer=await db.prepare('SELECT 1 FROM trailers WHERE id=?').bind(input.id).first();

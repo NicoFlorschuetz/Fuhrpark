@@ -129,6 +129,7 @@ struct ReportDraftEditor: View {
     @State private var savedLocally = true
     /// Aktive Checklisten des gewählten Fahrzeugs (z. B. nach dem QR-Scan).
     @State private var checks: [Record] = []
+    @State private var checkKey = ""
 
     init(vault: DraftVault, draft: ReportDraft) {
         self.vault = vault
@@ -257,12 +258,14 @@ struct ReportDraftEditor: View {
     private func checkURL(_ templateID: String) -> URL? {
         var parts = URLComponents(string: FleetStore.origin + "/checkliste")
         parts?.queryItems = [URLQueryItem(name: "fahrzeug", value: draft.vehicleID), URLQueryItem(name: "liste", value: templateID)]
+            + (checkKey.isEmpty ? [] : [URLQueryItem(name: "k", value: checkKey)])
         return parts?.url
     }
 
     private func loadChecks() async {
         let vehicle = draft.vehicleID
         checks = []
+        checkKey = ""
         guard !vehicle.isEmpty, store.signedIn else { return }
         var query = URLComponents()
         query.queryItems = [URLQueryItem(name: "fahrzeug", value: vehicle)]
@@ -270,6 +273,7 @@ struct ReportDraftEditor: View {
         guard let value = try? await store.result("/api/checklist-vehicle?" + (query.percentEncodedQuery ?? "")) as? Fields,
               let rows = value["templates"] as? [Fields], vehicle == draft.vehicleID, !Task.isCancelled else { return }
         checks = rows.map(Record.init)
+        checkKey = value["key"] as? String ?? ""
     }
 
     private func acceptQR(_ text: String) async {

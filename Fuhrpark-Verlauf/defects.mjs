@@ -29,7 +29,7 @@ function readWorkshopDecision(input,previous=0) {
   if (input.workshopRequired===false && previous===1) return -1;
   return previous;
 }
-async function reportDefect(env,input,fromAdmin=false,material=false) {
+async function reportDefect(env,input,fromAdmin=false,material=false,{offSite=false}={}) {
   const {vehicleId,assessment,requestKey}=input;
   if (!/^[a-f0-9]{32}$/.test(requestKey) || !['Ja','Bedingt','Nein','Unsicher'].includes(assessment)) throw Error('Bitte Fahrzeug und Einschätzung prüfen.');
   const description=defectText(input.description,2000,true),contact=defectText(input.contact ?? '',150);
@@ -61,10 +61,11 @@ async function reportDefect(env,input,fromAdmin=false,material=false) {
     await env.BUCKET.put(photoKey,bytes,{httpMetadata:{contentType:'image/jpeg'}});
   }
   const createdAt=Date.now();
-  const history=fromAdmin?[{at:createdAt,status,blocked,note:'In der Verwaltung angelegt.'}]:[];
+  const history=fromAdmin?[{at:createdAt,status,blocked,note:'In der Verwaltung angelegt.'}]
+    :offSite?[{at:createdAt,kind:'offsite',note:'Ohne gültigen QR-Code des Fahrzeugs gemeldet – nicht am Fahrzeug bestätigt.'}]:[];
   if (material) {
-    await db.prepare(`INSERT OR IGNORE INTO material_reports(id,vehicle_id,callsign,item,issue,description,assessment,contact,photo_key,created_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(id,vehicleId,vehicle.name,item,input.issue,description,assessment,contact,photoKey,createdAt).run();
+    await db.prepare(`INSERT OR IGNORE INTO material_reports(id,vehicle_id,callsign,item,issue,description,assessment,contact,photo_key,created_at,history)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(id,vehicleId,vehicle.name,item,input.issue,description,assessment,contact,photoKey,createdAt,JSON.stringify(history)).run();
     return json({received:true},201);
   }
   await db.prepare(`INSERT OR IGNORE INTO vehicle_defects(id,vehicle_id,callsign,description,assessment,contact,photo_key,created_at,status,blocked,history,workshop_required)
@@ -175,10 +176,11 @@ async function deleteDefect(env,{id,version}) {
   await db.prepare("DELETE FROM vehicle_defects WHERE id=? AND version=? AND status='Wird gelöscht'").bind(id,version).run();
 }
 
-function defectCard(origin,vehicle,ios=false) {
+function defectCard(origin,vehicle,ios=false,key='') {
   // origin enthält das Kürzel (…/juhw); new URL('/…',origin) würde es verwerfen.
   const link=new URL(String(origin).replace(/\/$/,'')+'/maengelmeldung');
   link.searchParams.set('fahrzeug',vehicle.id);
+  if (key) link.searchParams.set('k',key);
   const qr=new QRCode(0,0);
   qr.addData(link.href);qr.make();
   const n=qr.getModuleCount();

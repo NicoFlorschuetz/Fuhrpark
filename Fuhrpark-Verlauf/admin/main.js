@@ -666,7 +666,7 @@ function renderFleet() {
     const readiness=vehicleReadiness(vehicle,now);
     const inspection = vehicle.inspectionDate?.split('-').reverse().join('.') || 'Offen';
     return `<tr data-tile="button[data-edit-vehicle]"><td class="fleet-name">${esc(vehicle.name)}</td><td data-label="Kennzeichen">${esc(vehicle.licensePlate || '–')}</td><td data-label="Typ">${esc(vehicle.type)}</td><td data-label="Status">${fleetStatusBadges(vehicle,readiness)}</td><td data-label="Nächster TÜV-Termin">${esc(inspection)}<br>${inspectionVisitButton(vehicle.id)}</td>
-      <td class="fleet-actions"><button class="link" data-edit-vehicle data-vehicle-id="${esc(vehicle.id)}" aria-haspopup="dialog">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> ${defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r))?'<button class="link" data-readiness data-vehicle-id="'+esc(vehicle.id)+'">Einsatzfähigkeit bearbeiten</button>':''} <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
+      <td class="fleet-actions"><button class="link" data-edit-vehicle data-vehicle-id="${esc(vehicle.id)}" aria-haspopup="dialog">Bearbeiten</button> <a href="/verwaltung/meldekarte?fahrzeug=${encodeURIComponent(vehicle.id)}" target="_blank" rel="noopener">QR-Meldekarte</a> <button class="link" data-qr-key data-vehicle-id="${esc(vehicle.id)}" data-vehicle-name="${esc(vehicle.name)}">Neuer QR-Schlüssel</button> ${defects.some(r=>r.vehicleId===vehicle.id && openDefectReport(r))?'<button class="link" data-readiness data-vehicle-id="'+esc(vehicle.id)+'">Einsatzfähigkeit bearbeiten</button>':''} <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-history>Mängelhistorie</button> <button class="link" data-vehicle-id="${esc(vehicle.id)}" data-delete>Löschen</button></td></tr>`;
   }).join('') || '<tr><td colspan="6">Keine passenden Fahrzeuge.</td></tr>';
 }
 
@@ -706,6 +706,17 @@ $('vehicleRows').addEventListener('click', async event => {
     const reports=defects.filter(r=>r.vehicleId===vehicle.id && openDefectReport(r));
     if (reports.length===1) {openDefect(reports[0].id);$('reviewedAssessment').focus();return}
     if (reports.length) {location.hash='defects';$('defectVehicle').value=vehicle.id;$('defectStatus').value='offen';renderDefects();return}
+  }
+  if (button.hasAttribute('data-qr-key')) {
+    if (!confirm('Neuen QR-Schlüssel für „'+vehicle.name+'“ erzeugen?\n\nDie bisherige Meldekarte im Fahrzeug gilt danach sofort nicht mehr für Check und Auffüllen. Drucke anschließend die neue QR-Meldekarte aus und tausche sie aus.')) return;
+    button.disabled=true;
+    try {
+      applyState(await call('/api/vehicles/qr-key',{id:vehicle.id}));
+      toast('Neuer QR-Schlüssel erzeugt. Bitte die Meldekarte neu drucken.');
+      window.open('/verwaltung/meldekarte?fahrzeug='+encodeURIComponent(vehicle.id),'_blank','noopener');
+    } catch (error) {toast(error.message,'error')}
+    finally {button.disabled=false}
+    return;
   }
   if (button.hasAttribute('data-history')) {location.hash='defects';$('defectVehicle').value=vehicle.id;$('defectStatus').value='alle';renderDefects();return}
   if (button.hasAttribute('data-delete')) {

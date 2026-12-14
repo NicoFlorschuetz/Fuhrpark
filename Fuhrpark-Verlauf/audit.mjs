@@ -90,6 +90,8 @@ async function describeChange(db,path,input,flags={}) {
     }
     case '/api/checklists/delete':
       return {area:'Checklisten',action:'Checkliste gelöscht',target:text(input.title)};
+    case '/api/vehicles/qr-key':
+      return {area:'Fahrzeuge',action:'Neuer QR-Schlüssel (alte Meldekarte ungültig)',target:await vehicleName(db,input.id)};
     case '/api/vehicles/delete':
       return {area:'Fahrzeuge',action:'Fahrzeug gelöscht',target:await vehicleName(db,input.id)};
     case '/api/role-rights': {

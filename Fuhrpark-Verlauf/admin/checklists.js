@@ -298,7 +298,7 @@ function runsCard() {
   const table=el('div',{class:'tablewrap'},el('table',{},el('thead',{},el('tr',{},...['Fahrzeug','Checkliste','Zuletzt','Nächster Check',''].map(t=>el('th',{text:t})))),
     el('tbody',{},...dueRows.map(d=>el('tr',{},el('td',{text:d.vehicleName}),el('td',{text:d.templateTitle}),el('td',{text:d.lastCheck?dateOnly(d.lastCheck):'–'}),
       el('td',{},el('span',{class:'pill '+dueLabels[d.state][1],text:d.dueAt?(d.state==='faellig'?'seit ':'')+dateOnly(d.dueAt):dueLabels[d.state][0]})),
-      el('td',{},el('a',{href:'/checkliste?fahrzeug='+encodeURIComponent(d.vehicleId)+'&liste='+encodeURIComponent(d.templateId),target:'_blank',rel:'noopener',text:'Check öffnen'})))))));
+      el('td',{},el('a',{href:'/checkliste?fahrzeug='+encodeURIComponent(d.vehicleId)+'&liste='+encodeURIComponent(d.templateId)+(d.key?'&k='+encodeURIComponent(d.key):''),target:'_blank',rel:'noopener',text:'Check öffnen'})))))));
   const recent=overview.recent.length?el('details',{class:'run-history'},el('summary',{text:'Letzte Checks ('+overview.recent.length+')'}),
     el('ul',{},...overview.recent.map(historyItem))):null;
   return el('section',{class:'card checklist-runs'},

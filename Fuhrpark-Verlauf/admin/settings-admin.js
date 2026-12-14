@@ -88,5 +88,12 @@ document.addEventListener('admin-state',event=>{
     $('platformLink').href=location.origin+'/plattform';
   }
   if ($('redirectHint') && state.redirect) $('redirectHint').textContent=state.redirect;
+  // Hinweis zur Umstellung der Meldekarten auf QR-Codes mit Fahrzeugschlüssel.
+  if ($('qrNotice') && state.qr?.transitionUntil) {
+    const until=state.qr.transitionUntil, running=until>Date.now();
+    const day=new Date(until).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
+    $('qrNotice').hidden=!running;
+    $('qrNotice').textContent='Neue QR-Meldekarten: Jede Karte enthält jetzt einen geheimen Schlüssel des Fahrzeugs. Ohne Anmeldung gehen Check und Auffüllen nur noch damit. Alte Karten funktionieren noch bis '+day+' – bitte bis dahin alle Meldekarten über „QR-Meldekarte“ neu drucken und austauschen.';
+  }
   showSettingsTab(document.querySelector('[data-settings-tab][aria-selected="true"]')?.dataset.settingsTab || initialTab);
 });

@@ -118,7 +118,7 @@ function renderList(){
   if(!items.length)$('list').append(element('p',rows.length?'Keine Meldung passt zu dieser Auswahl.':'Noch keine Materialmeldungen.','empty'));
   for(const r of items){
     const row=element('button','','row-grid report'),item=element('span','','item');
-    item.append(element('strong',r.item),element('small',date(r.createdAt)));
+    item.append(element('strong',r.item),element('small',date(r.createdAt)+(r.history.some(h=>h.kind==='offsite')?' · nicht am Fahrzeug bestätigt':'')));
     const badge=element('span',r.status,'state-badge');
     badge.dataset.tone=r.status==='Behoben'?'success':r.status==='Neu'?'pending':'planned';
     row.append(item,element('span',r.callsign),element('span',r.issue,'issue'),badge);
@@ -146,6 +146,7 @@ function openReport(r){
     let title=entry.status+' · '+(entry.blocked?'Materialsperre aktiv':'Keine Sperre durch diesen Mangel');
     if(entry.kind==='replacement')title='Ersatz verlastet';
     if(entry.kind==='observation')title='Weitere Beobachtung';
+    if(entry.kind==='offsite')title='Ohne QR-Code gemeldet';
     const li=element('li','');li.append(element('strong',title),element('small',date(entry.at)));
     if(entry.note)li.append(element('p',entry.note));
     if(entry.contact)li.append(element('small','Rückfragen: '+entry.contact));

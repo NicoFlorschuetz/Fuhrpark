@@ -59,6 +59,10 @@ const byId=id=>document.getElementById(id);
 const message=byId('message');
 const bagColors={rot:'#d93a2b',grün:'#4fa95c',lila:'#6b3a98',blau:'#3a5a99',schwarz:'#1c1c1c',gelb:'#f2df3a',orange:'#e8732f',magenta:'#b8288f',grau:'#b9b9b9',dunkelgrün:'#3f5b2c'};
 const params=new URLSearchParams(location.search);
+// Schlüssel aus dem QR-Code am Fahrzeug (ohne Anmeldung nötig für Check und Auffüllen).
+const qrVehicle=params.get('fahrzeug') || '', qrKey=params.get('k') || '';
+const currentKey=()=>vehicleId && vehicleId===qrVehicle?qrKey:'';
+const keyParam=()=>currentKey()?'&k='+encodeURIComponent(currentKey()):'';
 let vehicleId=params.get('fahrzeug') || '', data=null, template=null, state=null, storeKey='';
 function el(tag,props={},...children){
   const node=document.createElement(tag);
@@ -90,13 +94,14 @@ async function loadVehicles(){
 
 async function loadLists(){
   message.textContent='';delete message.dataset.tone;
-  const response=await fetch('/api/checklist-vehicle?fahrzeug='+encodeURIComponent(vehicleId));
+  const response=await fetch('/api/checklist-vehicle?fahrzeug='+encodeURIComponent(vehicleId)+keyParam());
   if(!response.ok)return fail('Checklisten konnten nicht geladen werden. Bitte erneut laden.');
   data=await response.json();
   if(!data.vehicle){if(byId('vehicle').options.length<2)await loadVehicles();return fail('Dieses Fahrzeug ist nicht mehr angelegt. Bitte einen Funkrufnamen wählen.')}
   byId('title').textContent='Fahrzeugcheck '+data.vehicle.name;
-  byId('defectLink').href='/maengelmeldung?fahrzeug='+encodeURIComponent(vehicleId);
-  byId('again').href=location.pathname+'?fahrzeug='+encodeURIComponent(vehicleId);
+  byId('defectLink').href='/maengelmeldung?fahrzeug='+encodeURIComponent(vehicleId)+keyParam();
+  byId('again').href=location.pathname+'?fahrzeug='+encodeURIComponent(vehicleId)+keyParam();
+  if(data.accessMessage){byId('pickList').hidden=true;byId('refillCard').hidden=true;return fail(data.accessMessage)}
   // Nur auffüllen (Knopf „Material auffüllen“ auf der QR-Seite): keine Checkliste, nur was wirklich fehlt.
   if(params.get('auffuellen')){
     byId('title').textContent='Material auffüllen · '+data.vehicle.name;
@@ -213,7 +218,7 @@ byId('send').onclick=async()=>{
   const send=byId('send');send.disabled=true;send.textContent='Wird gespeichert …';
   try{
     const response=await fetch('/api/checklist-run',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},
-      body:JSON.stringify({runKey:state.runKey,vehicleId,templateId:template.id,revision:template.revision,checker,remark:byId('remark').value,confirmed:all.length-problems.length,problems})});
+      body:JSON.stringify({key:currentKey(),runKey:state.runKey,vehicleId,templateId:template.id,revision:template.revision,checker,remark:byId('remark').value,confirmed:all.length-problems.length,problems})});
     const result=await response.json();
     if(!response.ok)throw Error(result.error || 'Speichern fehlgeschlagen.');
     localStorage.removeItem(storeKey);
@@ -246,7 +251,7 @@ function renderRefill(){
     button.disabled=true;
     try{
       const response=await fetch('/api/checklist-refill',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},
-        body:JSON.stringify({id:run.id,name:who,keys:list.map(p=>p.key)})});
+        body:JSON.stringify({id:run.id,name:who,key:currentKey(),keys:list.map(p=>p.key)})});
       const result=await response.json();
       if(!response.ok)throw Error(result.error || 'Speichern fehlgeschlagen.');
       for(const p of list)p.done=true;

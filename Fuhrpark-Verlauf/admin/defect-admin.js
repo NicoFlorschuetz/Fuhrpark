@@ -49,7 +49,7 @@ function renderDefects() {
     return `<article class="record-item"><div class="record-row" data-tile="button[data-report]">
       <div class="record-identity"><h3>${esc(names.get(r.vehicleId) || r.callsign)}</h3><small>${esc(defectDate(r.createdAt))}</small></div>
       <div class="record-subject"><p class="record-title">${esc(r.description)}</p><div class="record-meta">${open?badge(reportWorkshopLabel(r),reportWorkshopTone(r)):''}${observations?'<small>'+observations+(observations===1?' Beobachtung':' Beobachtungen')+'</small>':''}</div></div>
-      <div class="record-status">${badge(r.status,statusTone(r.status))}${readiness}</div>
+      <div class="record-status">${badge(r.status,statusTone(r.status))}${readiness}${r.history.some(h=>h.kind==='offsite')?badge('Nicht am Fahrzeug bestätigt','pending'):''}</div>
       <div class="defect-actions">
         <button type="button" class="link" data-defect-history="${esc(r.id)}" aria-haspopup="dialog" aria-label="Verlauf für ${esc(r.callsign)} ansehen">Verlauf</button>
       <button type="button" class="link record-action" data-report="${esc(r.id)}" aria-label="Meldung für ${esc(r.callsign)} bearbeiten">Bearbeiten</button>
@@ -64,12 +64,12 @@ function renderDefects() {
 function defectHistory(history, {expanded=false}={}) {
   if (!history.length) return '<p>Noch keine Einträge.</p>';
   const items=history.slice().reverse().map(entry=>{
-    const observation=entry.kind==='observation';
-    const title=observation?'Weitere Beobachtung':'Bearbeitungsvermerk';
-    const status=observation?'':badge(entry.status,statusTone(entry.status));
+    const observation=entry.kind==='observation', offsite=entry.kind==='offsite';
+    const title=observation?'Weitere Beobachtung':offsite?'Ohne QR-Code gemeldet':'Bearbeitungsvermerk';
+    const status=observation || offsite?'':badge(entry.status,statusTone(entry.status));
     const details=[];
     if (observation && entry.contact) details.push('Rückfragen: '+entry.contact);
-    if (!observation) {
+    if (!observation && !offsite) {
       if (Object.hasOwn(entry,'reviewedAssessment')) details.push(assessmentText(entry.reviewedAssessment));
       details.push(entry.blocked?'Sperre aktiv':'Keine Sperre durch diesen Mangel');
     }
