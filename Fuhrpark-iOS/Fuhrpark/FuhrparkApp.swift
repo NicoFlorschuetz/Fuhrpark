@@ -206,7 +206,7 @@ struct More: View {
                         }
                     }
                     NavigationLink { Maintenance() } label: {
-                        NavigationTile(title: "Instandhaltung", detail: newDefects > 0 ? "\(newDefects) neue Meldung\(newDefects == 1 ? "" : "en")" : "Mängel und Werkstatt", symbol: "wrench.and.screwdriver", color: FleetTheme.amber)
+                        NavigationTile(title: "Instandhaltung", detail: newDefects > 0 ? "\(newDefects) neue Meldung\(newDefects == 1 ? "" : "en")" : "Mängel und Werkstatt", symbol: "wrench.and.screwdriver", color: FleetTheme.amber, badge: newDefects)
                     }
                     NavigationLink { Vehicles(board: false) } label: {
                         NavigationTile(title: "Fahrzeuge", detail: "Stammdaten und Akten", symbol: "car.2.fill")
@@ -315,6 +315,17 @@ struct Vehicles: View {
     @Environment(\.fleetReadOnly) private var readOnly
     @State private var query = ""
     @State private var type = ""
+    @State private var replacementCount = 0
+    /// Ändert sich, sobald Buchungen, Werkstatttermine oder Mängel sich ändern; dann neu prüfen.
+    private var replacementInputs: String {
+        ["requests", "visits", "defects", "vehicles"].map { table in
+            store.data.rows(table).map { $0.id + $0.text("status") + $0.text("version") }.joined()
+        }.joined(separator: "|")
+    }
+    private func loadReplacements() async {
+        guard board, let result = try? await store.result("/api/replacement-alerts") as? Fields else { return }
+        replacementCount = Record(result).rows("alerts").count
+    }
     var body: some View {
         let vehicles = store.data.rows("vehicles")
         let visible = vehicles.filter {
@@ -332,13 +343,25 @@ struct Vehicles: View {
                     if readOnly { ReadOnlyNotice() }
                     FleetOverview(vehicles: vehicles, data: store.data)
                     if !readOnly { NavigationLink { BookingEditor() } label: { BookingShortcut() } }
-                    NavigationLink { ReplacementList() } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(FleetTheme.accent)
-                            Text("Ersatzfahrzeuge prüfen").font(.subheadline.weight(.medium))
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                        }.padding(.vertical, 8)
+                    // Nur sichtbar, wenn eine Buchung wegen eines Ausfalls wirklich Ersatz braucht.
+                    if replacementCount > 0 {
+                        NavigationLink { ReplacementList() } label: {
+                            HStack(spacing: 12) {
+                                FleetIcon(symbol: "arrow.triangle.2.circlepath", color: FleetTheme.amber)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Ersatzfahrzeug nötig").font(.headline)
+                                    Text(replacementCount == 1 ? "1 Buchung ist von einem Ausfall betroffen"
+                                                               : "\(replacementCount) Buchungen sind von einem Ausfall betroffen")
+                                        .font(.subheadline).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+                            }
+                            .padding(16)
+                            .background(FleetTheme.amber.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(FleetTheme.amber.opacity(0.35)))
+                        }
                     }
                     if !due.isEmpty {
                         ContentCard(title: "TÜV im Blick", symbol: "exclamationmark.shield") {
@@ -368,6 +391,7 @@ struct Vehicles: View {
         }
         .background(FleetTheme.canvas)
         .navigationTitle(board ? "Fuhrpark" : "Fahrzeuge")
+        .task(id: replacementInputs) { await loadReplacements() }
         .searchable(text: $query, prompt: "Funkrufname oder Kennzeichen")
         .toolbar {
             // The board already shows the large booking card, so only the list gets a toolbar action.

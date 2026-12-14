@@ -278,39 +278,109 @@ struct VehicleSummary: View {
     let data: Record
     var showSchedule = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            HStack(spacing: 13) {
-                FleetIcon(symbol: car.text("type") == "Anhänger" ? "truck.box" : "car.side.fill")
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(car.text("name")).font(.headline)
-                    Text([car.text("type"), car.text("licensePlate")].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.subheadline).foregroundStyle(.secondary)
+        let status = readiness(car, data)
+        let tone = StatusTone(status)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 13) {
+                // Symbol nach Fahrzeugart, Farbe nach Einsatzstatus: so ist der Zustand auf einen Blick klar.
+                FleetIcon(symbol: vehicleSymbol(car.text("type")), color: tone.color)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(car.text("name")).font(.headline)
+                            // „KTW“ unter „KTW 2“ wäre doppelt; nur zeigen, wenn der Name die Art nicht schon nennt.
+                            if !car.text("type").isEmpty && !car.text("name").localizedCaseInsensitiveContains(car.text("type")) {
+                                Text(car.text("type")).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        if !car.text("licensePlate").isEmpty { LicensePlate(text: car.text("licensePlate")) }
+                    }
+                    StatusBadge(title: status)
                 }
             }
-            StatusBadge(title: readiness(car, data))
             if showSchedule {
-                if let next = bookings(car, data).first(where: { $0.text("end") > timestamp(Date()) }) {
-                    Divider()
-                    Label {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Nächste Buchung · " + readable(next.text("start")))
-                                .font(.caption.weight(.medium))
-                            Text(next.text("purpose")).font(.subheadline)
-                        }
-                    } icon: {
-                        Image(systemName: "calendar").foregroundStyle(FleetTheme.accent)
-                    }
-                }
-                if let visit = data.rows("visits").first(where: {
+                let next = bookings(car, data).first(where: { $0.text("end") > timestamp(Date()) })
+                let visit = data.rows("visits").first(where: {
                     $0.text("vehicle_id") == car.id && ["Geplant", "In der Werkstatt"].contains($0.text("status"))
-                }) {
-                    Label(visit.text("shop") + " · " + readable(visit.text("start")),
-                          systemImage: "wrench.and.screwdriver")
-                        .font(.caption).foregroundStyle(.secondary)
+                })
+                if next != nil || visit != nil {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let next {
+                            ScheduleLine(symbol: "calendar", color: FleetTheme.accent,
+                                         when: relativeMoment(next.text("start")), what: next.text("purpose"))
+                        }
+                        if let visit {
+                            ScheduleLine(symbol: "wrench.and.screwdriver", color: FleetTheme.slate,
+                                         when: relativeMoment(visit.text("start")), what: visit.text("shop"))
+                        }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(FleetTheme.canvas, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 6)
+    }
+}
+
+/// Fahrzeugart als Symbol; unbekannte Arten bekommen das allgemeine Auto.
+func vehicleSymbol(_ type: String) -> String {
+    switch type {
+    case "KTW", "RTW": "cross.case.fill"
+    case "MTW": "bus.fill"
+    case "ELW", "Kommandowagen": "antenna.radiowaves.left.and.right"
+    case "GW": "shippingbox.fill"
+    case "Anhänger": "truck.box.fill"
+    default: "car.side.fill"
+    }
+}
+
+/// „Heute, 08:00“, „Morgen, 14:00“ oder „Do, 24.12., 14:00“.
+func relativeMoment(_ text: String) -> String {
+    guard let date = parseDate(text) else { return readable(text) }
+    let time = text.count == 10 ? "" : ", " + dateFormat("HH:mm").string(from: date)
+    if fleetCalendar.isDateInToday(date) { return "Heute" + time }
+    if fleetCalendar.isDateInTomorrow(date) { return "Morgen" + time }
+    let days = fleetCalendar.dateComponents([.day], from: Date(), to: date).day ?? 99
+    let format = dateFormat(days < 300 ? "EE, dd.MM." : "EE, dd.MM.yyyy")
+    format.locale = Locale(identifier: "de_DE")
+    return format.string(from: date).replacingOccurrences(of: ".,", with: ",") + time
+}
+
+private struct ScheduleLine: View {
+    let symbol: String, color: Color, when: String, what: String
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol).font(.subheadline).foregroundStyle(color).frame(width: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(when).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(what).font(.subheadline).lineLimit(2)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Kennzeichen im Stil eines Nummernschilds.
+struct LicensePlate: View {
+    let text: String
+    var body: some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(Color(red: 0.0, green: 0.2, blue: 0.6)).frame(width: 6)
+            Text(text)
+                .font(.caption.weight(.semibold).monospaced())
+                .foregroundStyle(Color.black)
+                .lineLimit(1)
+                .padding(.horizontal, 7).padding(.vertical, 4)
+        }
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.black.opacity(0.55), lineWidth: 1))
+        .fixedSize()
+        .accessibilityLabel("Kennzeichen " + text)
     }
 }
 
@@ -870,17 +940,29 @@ struct NavigationTile: View {
     let detail: String
     let symbol: String
     var color = FleetTheme.accent
+    /// Neue Einträge: dieselbe Zahl wie am Tab, damit klar ist, woher der Zähler kommt.
+    var badge = 0
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 FleetIcon(symbol: symbol, color: color)
                 Spacer()
-                Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+                if badge > 0 {
+                    Text("\(badge)")
+                        .font(.subheadline.weight(.bold)).monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9).frame(minWidth: 28, minHeight: 28)
+                        .background(FleetTheme.red, in: Capsule())
+                        .accessibilityLabel("\(badge) neu")
+                } else {
+                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+                }
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.headline).foregroundStyle(.primary)
                 // Reserve two lines so neighbouring tiles keep their titles aligned.
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+                Text(detail).font(.caption.weight(badge > 0 ? .semibold : .regular))
+                    .foregroundStyle(badge > 0 ? FleetTheme.red : .secondary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 6 : 2,
                                reservesSpace: !dynamicTypeSize.isAccessibilitySize)
             }
