@@ -5,6 +5,8 @@ struct AppEntry: View {
     @Environment(\.scenePhase) private var phase
     @State private var area: AppArea?
     @State private var showingLaunch = true
+    /// Startbildschirm blendet gerade aus; er bleibt dabei im Baum, damit die Animation sicher läuft.
+    @State private var launchFading = false
     @State private var lock = AppLock.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -36,6 +38,10 @@ struct AppEntry: View {
             }
             }
             .id(store.sessionEpoch)
+            // Nacheinander statt übereinander: erst geht der Startbildschirm, dann kommt der Inhalt.
+            .opacity(showingLaunch && !launchFading ? 0 : 1)
+            .offset(y: showingLaunch && !launchFading && !reduceMotion ? 14 : 0)
+            .animation(reduceMotion ? .easeOut(duration: 0.2) : .easeOut(duration: 0.6).delay(0.35), value: launchFading)
             .allowsHitTesting(!showingLaunch && !(store.signedIn && lock.locked))
             .accessibilityHidden(showingLaunch || (store.signedIn && lock.locked))
             if store.signedIn && lock.locked && !showingLaunch {
@@ -44,20 +50,26 @@ struct AppEntry: View {
                     .zIndex(0.5)
             }
             if showingLaunch {
+                // Ruhiger Abgang: leicht vergrößern und langsam ausblenden, danach entfernen.
                 LaunchScreen()
-                    .transition(.opacity)
+                    .opacity(launchFading ? 0 : 1)
+                    .scaleEffect(launchFading && !reduceMotion ? 1.04 : 1)
+                    .allowsHitTesting(false)
                     .zIndex(1)
             }
         }
+        .environment(\.launchScreenVisible, showingLaunch)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: area)
         .tint(FleetTheme.accent)
         .task {
             guard showingLaunch else { return }
-            do { try await Task.sleep(for: .milliseconds(650)) }
+            do { try await Task.sleep(for: .milliseconds(900)) }
             catch { return }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) {
-                showingLaunch = false
+            withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.6)) {
+                launchFading = true
             }
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 250 : 1000))
+            showingLaunch = false
         }
         .task(id: store.signedIn) { if store.signedIn { await store.validateAccess() } }
         .onChange(of: store.rolesConfirmed) { _, confirmed in
@@ -90,6 +102,15 @@ struct AppEntry: View {
                 area = .fleet
             }
         }
+    }
+}
+
+/// Solange der Startbildschirm liegt, holt sich kein Feld den Fokus (sonst fährt die Tastatur darunter hoch).
+private struct LaunchScreenVisibleKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var launchScreenVisible: Bool {
+        get { self[LaunchScreenVisibleKey.self] }
+        set { self[LaunchScreenVisibleKey.self] = newValue }
     }
 }
 

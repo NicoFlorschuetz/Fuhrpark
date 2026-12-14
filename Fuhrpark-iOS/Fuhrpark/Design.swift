@@ -365,6 +365,7 @@ private struct CodeSignIn: View {
     @State private var code = ""
     @State private var codeSent = false
     @FocusState private var focus: Field?
+    @Environment(\.launchScreenVisible) private var launchScreenVisible
     private enum Field { case organisation, email, code }
     private var slug: String { organisation.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
 
@@ -445,14 +446,21 @@ private struct CodeSignIn: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .onAppear {
-            // Ein gemerktes Kürzel ist vorausgefüllt; dann geht es direkt mit der Adresse weiter.
-            if !codeSent && focus == nil { focus = slug.isEmpty ? .organisation : .email }
+        .onAppear { if !launchScreenVisible { focusFirstField() } }
+        .onChange(of: launchScreenVisible) { _, visible in
+            guard !visible else { return }
+            // Erst wenn der Startbildschirm weg ist, kurz warten, dann kommt die Tastatur.
+            Task { try? await Task.sleep(for: .milliseconds(350)); focusFirstField() }
         }
         .onSubmit {
             if focus == .organisation { focus = .email }
             else if focus == .email && validEmail && FleetStore.validOrganisation(slug) { Task { try? await send() } }
         }
+    }
+
+    /// Ein gemerktes Kürzel ist vorausgefüllt; dann geht es direkt mit der Adresse weiter.
+    private func focusFirstField() {
+        if !codeSent && focus == nil { focus = slug.isEmpty ? .organisation : .email }
     }
 
     private func send() async throws {
