@@ -91,6 +91,20 @@ struct ChecklistOverview: View {
                                                 : "\(run.number("problemCount")) Abweichung\(run.number("problemCount") == 1 ? "" : "en")"
                                                   + (run.number("resolvedAt") > 0 ? ", erledigt" : "")))
                                             .font(.caption).foregroundStyle(.secondary)
+                                        // Wann was von wem aufgefüllt wurde.
+                                        ForEach(Array(run.rows("problems").enumerated()), id: \.offset) { _, problem in
+                                            Label {
+                                                Text([problem.text("qty"), problem.text("text")].filter { !$0.isEmpty }.joined(separator: " ")
+                                                     + (problem.flag("fixed")
+                                                        ? " – aufgefüllt" + (problem.text("fixedBy").isEmpty ? "" : " von " + problem.text("fixedBy"))
+                                                          + (problem.number("fixedAt") > 0 ? ", " + moment(problem.number("fixedAt")) : "")
+                                                        : run.number("resolvedAt") > 0 ? " – erledigt" : " – offen"))
+                                            } icon: {
+                                                Image(systemName: problem.flag("fixed") || run.number("resolvedAt") > 0 ? "checkmark.circle.fill" : "exclamationmark.circle")
+                                                    .foregroundStyle(problem.flag("fixed") || run.number("resolvedAt") > 0 ? FleetTheme.green : FleetTheme.amber)
+                                            }
+                                            .font(.caption)
+                                        }
                                     }
                                 }
                             }.padding(.top, 8)

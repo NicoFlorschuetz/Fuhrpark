@@ -83,3 +83,5 @@
 .run-problems li .pill{margin-left:.4rem}
 .run-open .toolbar{display:flex;gap:.4rem;flex-wrap:wrap}
 .run-delete{padding:.15rem .55rem;font-size:.8rem;min-height:0}
+.run-history li>details>summary{cursor:pointer}
+.run-history li>details .run-problems{margin-left:.6rem}

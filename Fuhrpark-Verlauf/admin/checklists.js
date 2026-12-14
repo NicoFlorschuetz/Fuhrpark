@@ -300,9 +300,7 @@ function runsCard() {
       el('td',{},el('span',{class:'pill '+dueLabels[d.state][1],text:d.dueAt?(d.state==='faellig'?'seit ':'')+dateOnly(d.dueAt):dueLabels[d.state][0]})),
       el('td',{},el('a',{href:'/checkliste?fahrzeug='+encodeURIComponent(d.vehicleId)+'&liste='+encodeURIComponent(d.templateId),target:'_blank',rel:'noopener',text:'Check öffnen'})))))));
   const recent=overview.recent.length?el('details',{class:'run-history'},el('summary',{text:'Letzte Checks ('+overview.recent.length+')'}),
-    el('ul',{},...overview.recent.map(run=>el('li',{},el('strong',{text:run.vehicleName}),' · '+run.templateTitle+' · '+when(run.submittedAt)+' · '+run.checker+' · ',
-      el('span',{class:'pill '+(run.problemCount?(run.resolvedAt?'':'warn'):'ok'),text:run.problemCount?run.problemCount+' Abweichungen'+(run.resolvedAt?' · erledigt'+(run.resolvedBy?' ('+run.resolvedBy+')':''):''):'alles in Ordnung'}),
-      ' ',deleteButton(run,true))))):null;
+    el('ul',{},...overview.recent.map(historyItem))):null;
   return el('section',{class:'card checklist-runs'},
     el('h2',{text:'Zum Auffüllen'}),
     openRuns.length?el('div',{class:'run-list'},...openRuns):el('p',{class:'checklist-source',text:'Keine offenen Abweichungen.'}),
@@ -312,6 +310,17 @@ function runsCard() {
 }
 
 const openCount=run=>run.problems.filter(p=>!p.fixed).length;
+// Verlauf: je Check, was gefehlt hat und wann es von wem aufgefüllt wurde (für Verwaltung und Materialwart gleich).
+function historyItem(run) {
+  const fixed=run.problems.filter(p=>p.fixed).length, open=run.problems.length-fixed;
+  const status=!run.problemCount?'alles in Ordnung'
+    :run.problemCount+' Abweichung'+(run.problemCount===1?'':'en')+(fixed?' · '+fixed+' aufgefüllt':'')+(run.resolvedAt?' · erledigt':open?' · '+open+' offen':'');
+  const head=[el('strong',{text:run.vehicleName}),' · '+run.templateTitle+' · '+when(run.submittedAt)+' · '+run.checker+' · ',
+    el('span',{class:'pill '+(run.problemCount?(run.resolvedAt?'':'warn'):'ok'),text:status}),' ',deleteButton(run,true)];
+  if (!run.problemCount) return el('li',{},...head);
+  const closing=run.resolvedAt && open?el('p',{class:'checklist-source',text:'Als erledigt markiert '+when(run.resolvedAt)+(run.resolvedBy?' von '+run.resolvedBy:'')}):null;
+  return el('li',{},el('details',{},el('summary',{},...head),problemList(run),closing));
+}
 function deleteButton(run,small) {
   if (!may.delete) return null;
   return el('button',{type:'button',class:'secondary'+(small?' run-delete':''),text:'Löschen',
