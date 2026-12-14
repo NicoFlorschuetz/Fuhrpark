@@ -33,9 +33,12 @@ summary{cursor:pointer;font-weight:650}.block{display:flex;align-items:center;ga
 .report-group{border-top:1px solid var(--line)}.report-group .report{border-top:0}
 .resolve-action{background:#e5f1eb;color:#205539;border:1px solid #b4cfbf;padding:.4rem .65rem;font-size:.9rem}
 .report-group>.resolve-action{margin:0 1rem .65rem}.drawer-body>.resolve-action{justify-self:start}
+/* checklists-css */
 </style></head>
 <body><header class="mast"><div class="mast-inner"><span class="site-name">Fuhrpark Würzburg</span><div class="account-actions"><a href="/maengelmeldung">Mangel melden</a><a class="sign-out" href="/signout-with-chatgpt?return_to=%2F" target="_top">Abmelden</a></div></div></header>
 <main><div class="heading"><h1>Materialverwaltung</h1><button class="secondary" id="refresh">Aktualisieren</button></div>
+<nav class="material-tabs" aria-label="Bereiche"><button type="button" data-tab="meldungen" aria-selected="true">Materialmeldungen</button><button type="button" data-tab="checklisten" aria-selected="false">Checklisten</button></nav>
+<div id="tabMeldungen">
 <p role="status" id="message">Meldungen werden geladen …</p>
 <section id="lockSection" hidden><div class="section-heading"><h2>Fahrzeuge mit Materialsperre</h2><span class="count" id="lockCount"></span></div><div class="lock-grid" id="locks"></div></section>
 <section><div class="section-heading"><h2>Materialmeldungen</h2><span class="count" id="count" role="status"></span></div>
@@ -43,7 +46,9 @@ summary{cursor:pointer;font-weight:650}.block{display:flex;align-items:center;ga
 <label>Fahrzeug<select id="vehicle"><option value="">Alle Fahrzeuge</option></select></label>
 <label>Bearbeitungsstand<select id="filter"><option value="all">Alle Meldungen</option><option value="open">Offen</option><option value="new">Neu</option><option value="working">In Bearbeitung</option><option value="blocked">Mit Materialsperre</option><option value="closed">Behoben</option></select></label></div>
 <div aria-hidden="true" class="row-grid columns"><span>Material / Meldedatum</span><span>Fahrzeug</span><span>Mangelart</span><span>Bearbeitungsstand</span></div>
-<div id="list"></div></div></section></main>
+<div id="list"></div></div></section></div>
+<div id="tabChecklisten" class="material-checklists" hidden><div id="checklistRuns"></div><h2 class="checklist-group">Vorlagen</h2><p class="notice">Checklisten mit Status <strong>Aktiv</strong> bieten sich Helfern an, sobald sie den QR-Code eines passenden Fahrzeugs scannen (auf der Seite „Mangel melden“). Änderungen hier gelten sofort auch in der Webverwaltung.</p><div id="checklistDrafts"></div></div>
+<p class="checklist-toast" id="checklistToast" role="status" aria-live="polite"></p></main>
 <dialog id="editor" aria-labelledby="heading"><div class="drawer-head"><h2 id="heading"></h2><button class="secondary" type="button" id="close">Schließen</button></div>
 <div class="drawer-body"><div id="detail"></div><button id="resolve" type="button" class="resolve-action">Als behoben melden</button><details id="timeline" open><summary>Verlauf</summary><ol id="history" class="history"></ol></details>
 <details id="replacement" class="replacement"><summary>Ersatz verlastet</summary><form id="replacementForm"><p>Die Meldung bleibt in Bearbeitung. Eine Sperre durch diesen Mangel wird aufgehoben.</p><label>Welcher Ersatz wurde verlastet?<input id="replacementItem" required maxlength="200" placeholder="z. B. Absaugpumpe aus dem Lager"></label><button id="confirmReplacement">Ersatz dokumentieren</button></form></details>
@@ -202,4 +207,5 @@ $('search').oninput=renderList;$('vehicle').onchange=$('filter').onchange=render
 $('refresh').onclick=()=>load();$('close').onclick=()=>$('editor').close();$('status').onchange=syncStatus;
 $('editor').oncancel=event=>{if(saving)event.preventDefault()};
 load();
-</script></body></html>
+</script>
+<script>/* checklists-js */</script></body></html>

@@ -65,7 +65,13 @@ await build({entryPoints:['admin/index.js'],outfile:'generated/admin.js',bundle:
   legalComments:'none',logLevel:'warning'});
 await checkGlobals('generated/admin.js',{browser:true,sourceType:'script'});
 const adminScript=(await readFile('generated/admin.js','utf8')).replaceAll('</script','<\\/script');
-const adminCss=await readFile('admin/admin.css','utf8')+'\n'+await readFile('admin/operations.css','utf8');
+const checklistCss=await readFile('admin/checklists.css','utf8');
+const adminCss=await readFile('admin/admin.css','utf8')+'\n'+await readFile('admin/operations.css','utf8')+'\n'+checklistCss;
+// Materialverwaltung: eigener kleiner Bundle mit dem Checklisten-Reiter.
+await build({entryPoints:['admin/material-checklists.js'],outfile:'generated/material-checklists.js',bundle:true,format:'iife',platform:'browser',target:'es2020',legalComments:'none',logLevel:'warning'});
+await checkGlobals('generated/material-checklists.js',{browser:true,sourceType:'script'});
+const materialChecklists=(await readFile('generated/material-checklists.js','utf8')).replaceAll('</script','<\\/script');
+const materialPageFull=materialPage.replace('/* checklists-css */',()=>checklistCss).replace('/* checklists-js */',()=>materialChecklists);
 const html = (await readPage('index.html')).replace('/* admin-css */',()=>adminCss).replace('/* admin-js */',()=>adminScript);
 const defectPhoto=asScript(await readFile('defect-photo.js','utf8'));
 const publicHtml = await readPage('request.html');
@@ -73,7 +79,7 @@ const defectPage=(await readPage('defect.html')).replace('/* defect-photo */',()
 const checklistPage=await readPage('checkliste.html');
 
 // Generierte Seiten als echtes Modul; die Server-Logik importiert sie wie jede andere Datei.
-const pages={platformPage,productPages,productImages,directBookingPage,materialPage,page:html,publicPage:publicHtml,legalPages,defectPage,checklistPage};
+const pages={platformPage,productPages,productImages,directBookingPage,materialPage:materialPageFull,page:html,publicPage:publicHtml,legalPages,defectPage,checklistPage};
 await mkdir('generated',{recursive:true});
 await writeFile('generated/migrations.mjs','export const migrations = '+JSON.stringify(migrations)+';\n');
 await writeFile('generated/pages.mjs',Object.entries(pages).map(([name,value])=>'export const '+name+' = '+JSON.stringify(value)+';').join('\n')+'\n');

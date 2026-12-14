@@ -104,3 +104,43 @@ test('Checklisten: Helfer prüfen über den QR-Code, Verwaltung sieht Abweichung
   const actions=((await (await call('/api/audit?area=Checklisten',admin)).json()).entries || []).map(e=>e.action);
   assert.ok(actions.includes('Check durchgeführt') && actions.includes('Abweichungen erledigt'),actions.join());
 });
+
+test('Checklisten: Materialwart sieht und bearbeitet dieselben Listen wie die Verwaltung',async t=>{
+  const DB=testDatabase(t);
+  const origin='https://test.invalid',admin='fleet@test.invalid',material='material@test.invalid',dispatch='dispo@test.invalid';
+  function call(path,email,body) {
+    const headers=email?{'oai-authenticated-user-id':email,'oai-authenticated-user-email':email}:{};
+    if(body)Object.assign(headers,{Origin:origin,'X-CSRF-Token':'same-origin','Content-Type':'application/json'});
+    return worker.fetch(new Request(origin+path,{headers,method:body?'POST':'GET',body:body && JSON.stringify(body)}),{DB,FUHRPARK_ADMIN_EMAIL:admin});
+  }
+  assert.equal((await call('/api/users/save',admin,{email:material,roles:['material']})).status,200);
+  assert.equal((await call('/api/users/save',admin,{email:dispatch,roles:['dispatch']})).status,200);
+  const page=await (await call('/materialverwaltung',material)).text();
+  assert.match(page,/data-tab="checklisten"/);assert.match(page,/id="checklistDrafts"/);assert.doesNotMatch(page,/checklists-js|checklists-css/);
+
+  const list=async email=>(await (await call('/api/checklists',email)).json()).templates;
+  const [ktw]=await list(material);
+  assert.equal((await call('/api/checklists/save',material,{template:{...ktw,title:'KTW-Check Materialwart',status:'aktiv'},revision:0})).status,200);
+  // Die Verwaltung sieht sofort die Fassung des Materialwarts und kann darauf weiterarbeiten.
+  const seen=(await list(admin)).find(x=>x.id===ktw.id);
+  assert.equal(seen.title,'KTW-Check Materialwart');assert.equal(seen.updatedBy,material);
+  assert.equal((await call('/api/checklists/save',admin,{template:{...seen,title:'KTW-Check'},revision:seen.revision})).status,200);
+  assert.equal((await list(material)).find(x=>x.id===ktw.id).title,'KTW-Check');
+  // Veraltete Fassung des Materialwarts wird abgewiesen.
+  assert.equal((await call('/api/checklists/save',material,{template:{...ktw,title:'Alt'},revision:1})).status,400);
+  // Disposition darf ansehen, aber keine Vorlagen ändern.
+  assert.equal((await list(dispatch)).length,3);
+  assert.equal((await call('/api/checklists/save',dispatch,{template:{...seen},revision:2})).status,403);
+  assert.equal((await call('/api/checklists',null)).status,403);
+
+  const vehicle=(await (await call('/api/defect-vehicles')).json()).find(v=>v.type==='KTW');
+  const t2=(await list(admin)).find(x=>x.id===ktw.id);
+  const total=t2.sections.reduce((n,s)=>n+s.items.reduce((m,i)=>m+(i.heading!==undefined?0:i.items?.length||1),0),0);
+  assert.equal((await call('/api/checklist-run',null,{runKey:'e'.repeat(32),vehicleId:vehicle.id,templateId:ktw.id,revision:t2.revision,checker:'Max',confirmed:total-1,problems:[{key:'0.0',kind:'fehlt'}]})).status,201);
+  const open=(await (await call('/api/checklist-overview',material)).json()).open;
+  assert.equal(open.length,1);
+  assert.equal((await call('/api/checklist-runs/resolve',material,{id:open[0].id})).status,200);
+  assert.equal((await (await call('/api/checklist-overview',admin)).json()).open.length,0);
+  // Materialmeldungen bleiben für die Verwaltung gesperrt.
+  assert.equal((await call('/api/material/list',admin)).status,403);
+});

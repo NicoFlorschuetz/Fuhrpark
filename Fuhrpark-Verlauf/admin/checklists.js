@@ -1,7 +1,8 @@
 // Reiter „Checklisten“: Vorlagen für Fahrzeugchecks ansehen und (Rolle Verwaltung) bearbeiten.
 // Gespeichert wird je Vorlage über /api/checklists/save; die Revision schützt vor gleichzeitigen Änderungen.
 import {$} from './dom.js';
-import {call,connection,toast,vehicles} from './main.js';
+import {checklistEnv} from './checklist-env.js';
+const call=(...args)=>checklistEnv.call(...args), toast=(...args)=>checklistEnv.toast(...args);
 
 // Farben der Modultaschen wie auf den Papierlisten.
 const bagColors={rot:'#d93a2b',grün:'#4fa95c',lila:'#6b3a98',blau:'#3a5a99',schwarz:'#1c1c1c',gelb:'#f2df3a',
@@ -13,9 +14,13 @@ let templates=[], intervals=['monatlich'], loaded=false, loading=null;
 // Bearbeitung: Kopie der Vorlage, Revision beim Öffnen, offene Abschnitte, ungespeicherte Änderungen.
 let editing=null;
 
-const isAdmin=()=>Boolean(connection?.me?.roles?.includes('admin'));
-const canWrite=()=>Boolean(connection?.me?.roles?.some(role=>role==='admin' || role==='dispatch'));
+// Vorlagen bearbeiten: Verwaltung und Materialwart. Abweichungen erledigen: zusätzlich Disposition.
+const roles=()=>checklistEnv.roles() || [];
+const isAdmin=()=>roles().some(role=>role==='admin' || role==='material');
+const canWrite=()=>roles().some(role=>role==='admin' || role==='dispatch' || role==='material');
 let overview=null;
+// Aufgeklappte Abschnitte der Ansicht bleiben beim automatischen Aktualisieren offen.
+const openViews=new Set();
 const clone=value=>JSON.parse(JSON.stringify(value));
 const plural=(count,one,many)=>count+' '+(count===1?one:many);
 
@@ -61,11 +66,14 @@ function viewCard(template) {
   const sections=el('div',{class:'checklist-sections'});
   for (const section of template.sections) {
     const count=countItems(section.items);
+    const openKey=template.id+'\n'+section.title;
     const details=el('details',{},el('summary',{},el('strong',{text:section.title}),
       el('span',{text:count?plural(count,'Position','Positionen'):(section.note || 'leer')})));
     if (section.note && count) details.append(el('p',{class:'checklist-note',text:section.note}));
     if (section.items.length) details.append(itemList(section.items));
     details.append(el('p',{class:'checklist-confirm',text:'Abschluss: „Geprüft und in Ordnung“'}));
+    details.open=openViews.has(openKey);
+    details.addEventListener('toggle',()=>{if(details.open)openViews.add(openKey);else openViews.delete(openKey)});
     sections.append(details);
   }
   const toggle=el('button',{type:'button',class:'link',text:'Alle Abschnitte aufklappen',onclick:()=>{
@@ -187,6 +195,7 @@ function moveSection(index,delta) {
 }
 
 function scopeEditor(draft) {
+  const vehicles=checklistEnv.vehicles() || [];
   const known=new Set(vehicles.map(vehicle=>vehicle.name.toLowerCase()));
   const chosen=new Set(draft.vehicles.map(name=>name.toLowerCase()));
   const box=(label,checked,onchange,hint)=>el('label',{class:'check-choice'},
@@ -309,8 +318,11 @@ function renderRuns() {
   if (target) target.replaceChildren(...[runsCard()].filter(Boolean));
 }
 async function loadOverview() {
-  try {overview=await call('/api/checklist-overview');renderRuns()}
-  catch (error) {toast('Checks konnten nicht geladen werden: '+error.message,'error')}
+  try {
+    const next=await call('/api/checklist-overview');
+    if (overview && JSON.stringify(next)===JSON.stringify(overview)) return;
+    overview=next;renderRuns();
+  } catch (error) {if(!overview)toast('Checks konnten nicht geladen werden: '+error.message,'error')}
 }
 
 // ---------- Laden und Anzeigen ----------
@@ -325,26 +337,41 @@ function render() {
   target.replaceChildren(...[top,...cards].filter(Boolean));
 }
 
+// Gleicher Stand für alle Rollen: beim Öffnen, beim Zurückkehren auf die Seite und jede Minute neu laden.
+// Während der Bearbeitung bleibt die eigene Fassung stehen; eine fremde Änderung wird angekündigt.
+let warnedRevision=null;
 async function loadChecklists(force=false) {
   void loadOverview();
-  if (editing) {render();return}
   if (loading) return loading;
   if (loaded && !force) {render();return}
   loading=(async()=>{
     try {
       const result=await call('/api/checklists');
-      templates=result.templates;intervals=result.intervals || intervals;loaded=true;
+      intervals=result.intervals || intervals;loaded=true;
+      if (editing) {
+        const theirs=result.templates.find(t=>t.id===editing.draft.id);
+        if (editing.draft.id && theirs && theirs.revision!==editing.revision && warnedRevision!==theirs.revision) {
+          warnedRevision=theirs.revision;
+          toast('„'+theirs.title+'“ wurde inzwischen'+(theirs.updatedBy?' von '+theirs.updatedBy:'')+' geändert. Speichern ist erst nach „Abbrechen“ und erneutem Bearbeiten möglich.','error');
+        }
+        templates=result.templates;
+        return;
+      }
+      if (JSON.stringify(result.templates)===JSON.stringify(templates)) return;
+      templates=result.templates;render();
     } catch (error) {
-      toast('Checklisten konnten nicht geladen werden: '+error.message,'error');
-    } finally {loading=null;render()}
+      if (force!=='quiet') toast('Checklisten konnten nicht geladen werden: '+error.message,'error');
+    } finally {loading=null;if(!loaded)render()}
   })();
   return loading;
 }
 
-const onPage=()=>location.hash==='#checklisten';
-window.addEventListener('hashchange',()=>{if(onPage())void loadChecklists(true)});
+const visible=()=>checklistEnv.isActive() && document.visibilityState==='visible' && checklistEnv.ready();
+window.addEventListener('hashchange',()=>{if(checklistEnv.isActive() && checklistEnv.ready())void loadChecklists(true)});
+document.addEventListener('visibilitychange',()=>{if(visible())void loadChecklists('quiet')});
+setInterval(()=>{if(visible())void loadChecklists('quiet')},60000);
 window.addEventListener('beforeunload',event=>{if(editing?.dirty){event.preventDefault();event.returnValue=''}});
 // Rollen kennt die Seite erst nach dem ersten Zustand; bis dahin nicht laden.
-const waitForState=setInterval(()=>{if(connection){clearInterval(waitForState);if(onPage())void loadChecklists()}},200);
+const waitForState=setInterval(()=>{if(checklistEnv.ready()){clearInterval(waitForState);if(checklistEnv.isActive())void loadChecklists()}},200);
 
 export {loadChecklists};

@@ -6,7 +6,11 @@ import '../defect-photo.js';
 import './defect-admin.js';
 import './workshop-admin.js';
 import './operations.js';
+import {call,connection,toast,vehicles} from './main.js';
+import {configureChecklists} from './checklist-env.js';
 import './checklists.js';
+
+configureChecklists({call,toast,roles:()=>connection?.me?.roles,vehicles:()=>vehicles,ready:()=>Boolean(connection)});
 
 wireStaticControls();
 boot();

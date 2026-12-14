@@ -660,12 +660,12 @@ function adaptHtml(body,env,origin) {
   return text;
 }
 // Lesende Abfragen, die als POST gesendet werden; auch mit der Rolle Einsicht erlaubt.
+const checklistPaths=new Set(['/api/checklists','/api/checklist-overview','/api/checklists/save','/api/checklists/delete','/api/checklist-runs/resolve']);
 const readPosts=new Set(['/api/vehicle-suggestions','/api/vehicle-suggestions/batch','/api/workshop/check','/api/direct-booking/options']);
 // Funktionen, die nur die Rolle Verwaltung nutzen darf.
 const settingsPaths=new Set(['/api/users/save','/api/users/delete','/api/mail/preferences','/api/mail/test','/api/mail/retry',
   '/api/config','/api/migration/activate','/api/connect','/api/mail/connect','/api/migration/calendar','/api/migration/mail',
-  '/api/calendar/check','/api/calendar/targets','/api/calendar/display','/api/calendar/sources','/api/calendar/links',
-  '/api/checklists/save','/api/checklists/delete']);
+  '/api/calendar/check','/api/calendar/targets','/api/calendar/display','/api/calendar/sources','/api/calendar/links']);
 const iosAdminSections=new Set(['dashboard','aufgaben','woche','anfragen','calendar','fleet','instandhaltung','defects','werkstatt','mail','settings']);
 function iosAdminPage(template) {
   return template.replace(/<!-- web-only -->[\s\S]*?<!-- \/web-only -->/g,'')
@@ -730,6 +730,25 @@ async function handleRequest(request,env,ctx,audit={}) {
     if(path==='/api/push/device') {
       if((!can.fleetRead && !can.material) || !deviceToken) return json({error:'Zugang erforderlich.'},403);
       return await registerPush(request,url,db,env,'device-session:'+await digest(deviceToken),roles);
+    }
+    // Checklisten: Fuhrparkrollen und Materialwart teilen dieselben Vorlagen und Ergebnisse.
+    if (checklistPaths.has(path)) {
+      if (!user || !email || (!can.fleetRead && !can.material)) return json({error:'Nur für Fuhrpark- und Materialverwaltung.'},403);
+      if (request.method==='GET' && path==='/api/checklists') return json(await listChecklists(db,env));
+      if (request.method==='GET' && path==='/api/checklist-overview') return json(await checklistOverview(db,env));
+      if (request.method!=='POST' || path==='/api/checklists' || path==='/api/checklist-overview') return json({error:'Nicht gefunden.'},404);
+      if (!validPost(request,url)) return json({error:'Seite bitte neu laden.'},403);
+      const resolving=path==='/api/checklist-runs/resolve';
+      if (resolving?!(can.fleetWrite || can.material):!(can.admin || can.material))
+        return json({error:resolving?'Mit der Rolle Einsicht kannst du nur ansehen, nicht ändern.':'Checklisten bearbeiten dürfen Verwaltung und Materialwart.',permission:true},403);
+      const raw=await request.text();
+      if (raw.length>400000) return json({error:'Checkliste zu groß.'},413);
+      const input=JSON.parse(raw);
+      Object.assign(audit,{db,actor:email,entry:await describeChange(db,path,input).catch(()=>null)});
+      if (path==='/api/checklists/save') return json(await saveChecklist(db,env,input,email));
+      if (path==='/api/checklists/delete') return json(await deleteChecklist(db,env,input));
+      await resolveRun(db,input,email);
+      return json(await checklistOverview(db,env));
     }
     const materialPageRoute=path==='/materialverwaltung' || path==='/materialverwaltung/';
     const materialApi=path==='/api/material/list' || path==='/api/material/review' || path.startsWith('/api/material/photo/');
@@ -845,8 +864,6 @@ async function handleRequest(request,env,ctx,audit={}) {
     }
     if(request.method==='GET' && path==='/api/calendar/settings')return json(await calendarSettings(db));
     if(request.method==='GET' && path==='/api/replacement-alerts')return json(await replacementAlerts(db));
-    if(request.method==='GET' && path==='/api/checklists')return json(await listChecklists(db,env));
-    if(request.method==='GET' && path==='/api/checklist-overview')return json(await checklistOverview(db,env));
     if (request.method==='GET' && path==='/api/defect-occupancy') return json(await defectOccupancy(db));
     if (request.method==='GET' && path==='/api/calendar') return json(await calendarMonth(db,url.searchParams.get('month'),url.searchParams.get('week'),url.searchParams.get('view')==='display'));
     if (request.method==='GET' && path==='/oauth/callback') {
@@ -901,9 +918,6 @@ async function handleRequest(request,env,ctx,audit={}) {
       return json(await availableOptions(db,{start:input.start,end:input.end},input.type));
     }
     if(path==='/api/direct-booking') return json(await directBooking(db,input));
-    if(path==='/api/checklists/save') return json(await saveChecklist(db,env,input,email));
-    if(path==='/api/checklists/delete') return json(await deleteChecklist(db,env,input));
-    if(path==='/api/checklist-runs/resolve') {await resolveRun(db,input,email);return json(await checklistOverview(db,env))}
     if(path==='/api/users/save') {await saveUser(db,input);return await state()}
     if(path==='/api/users/delete') {
       if (String(input.email || '').trim().toLowerCase()===email) throw Error('Du kannst dich nicht selbst entfernen.');
