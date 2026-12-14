@@ -329,7 +329,9 @@ if($('auditRows')){
 function applyRoles(me){
   const roles=new Set(me?.roles || []);
   const admin=roles.has('admin');
-  readOnly=!admin && !roles.has('dispatch');
+  // Nur lesen, wenn die Rollen kein einziges Recht zum Ändern im Fuhrparkbereich haben (Einstellungen → Rechte).
+  const editRights=['anfragen','kalender','fahrzeuge','instandhaltung','aufgaben'];
+  readOnly=!admin && !(me?.rights || []).some(right=>editRights.includes(right));
   for(const page of ['mail','settings'])document.querySelectorAll('nav button[data-page="'+page+'"]').forEach(button=>{button.hidden=!admin});
   document.querySelectorAll('a[href="#mail"],a[href="#settings"]').forEach(link=>{link.hidden=!admin});
   if(!admin && ['mail','settings'].includes(location.hash.slice(1)))location.hash='dashboard';
@@ -339,6 +341,7 @@ function applyRoles(me){
 function applyState(state){
   connection=state;data=state.requests;vehicles=state.vehicles;csrf=state.csrf;
   applyRoles(state.me);
+  document.dispatchEvent(new CustomEvent('admin-state',{detail:state}));
   if (state.users) {renderUsers(state.users);if(location.hash==='#settings')void loadAudit(true)}
   listSuggestions=new Map();
   setTaskChecks(new Map((state.checkmarks || []).map(x=>[x.task_key,x.revision])));setVisits(state.visits || []);loadWorkshopDirectory(state.directory || [],visits);setDefects(state.defects || []);renderWorkshop();renderMaintenanceBoard();render();renderFleet();renderInspectionNotice();renderRevisions();renderDefects();renderOperations();void refreshDefectWarning();void refreshReplacementAlerts();

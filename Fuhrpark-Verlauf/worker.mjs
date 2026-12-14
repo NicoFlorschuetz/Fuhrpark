@@ -18,6 +18,7 @@ import {dispatchPush,registerPush} from './push.mjs';
 import {describeChange,recordChange,auditPage} from './audit.mjs';
 import {replacementAlerts} from './replacement-alerts.mjs';
 import {listChecklists,saveChecklist,deleteChecklist} from './checklists.mjs';
+import {rightCatalog,configurableRoles,defaultRights,rightForPath,deniedMessage,roleRights,rightsFor,saveRoleRights} from './rights.mjs';
 import {checklistsForVehicle,submitRun,checklistOverview,resolveRun} from './checklist-runs.mjs';
 import {tenant} from './tenant.mjs';
 import {noVisitInPeriod,registerWorkshop,repairWorkshopCalendar,saveWorkshop,visitOverlaps,workshopAction,workshopCheck,workshopInput,workshopVisits} from './workshop.mjs';
@@ -663,7 +664,7 @@ function adaptHtml(body,env,origin) {
 const checklistPaths=new Set(['/api/checklists','/api/checklist-overview','/api/checklists/save','/api/checklists/delete','/api/checklist-runs/resolve']);
 const readPosts=new Set(['/api/vehicle-suggestions','/api/vehicle-suggestions/batch','/api/workshop/check','/api/direct-booking/options']);
 // Funktionen, die nur die Rolle Verwaltung nutzen darf.
-const settingsPaths=new Set(['/api/users/save','/api/users/delete','/api/mail/preferences','/api/mail/test','/api/mail/retry',
+const settingsPaths=new Set(['/api/users/save','/api/role-rights','/api/users/delete','/api/mail/preferences','/api/mail/test','/api/mail/retry',
   '/api/config','/api/migration/activate','/api/connect','/api/mail/connect','/api/migration/calendar','/api/migration/mail',
   '/api/calendar/check','/api/calendar/targets','/api/calendar/display','/api/calendar/sources','/api/calendar/links']);
 const iosAdminSections=new Set(['dashboard','aufgaben','woche','anfragen','calendar','fleet','instandhaltung','defects','werkstatt','mail','settings']);
@@ -734,21 +735,21 @@ async function handleRequest(request,env,ctx,audit={}) {
     // Checklisten: Fuhrparkrollen und Materialwart teilen dieselben Vorlagen und Ergebnisse.
     if (checklistPaths.has(path)) {
       if (!user || !email || (!can.fleetRead && !can.material)) return json({error:'Nur für Fuhrpark- und Materialverwaltung.'},403);
-      if (request.method==='GET' && path==='/api/checklists') return json(await listChecklists(db,env));
-      if (request.method==='GET' && path==='/api/checklist-overview') return json(await checklistOverview(db,env));
+      const rights=await rightsFor(db,roles), may={templates:rights.has('checklistenVorlagen'),resolve:rights.has('checklistenErledigen')};
+      if (request.method==='GET' && path==='/api/checklists') return json({...await listChecklists(db,env),may});
+      if (request.method==='GET' && path==='/api/checklist-overview') return json({...await checklistOverview(db,env),may});
       if (request.method!=='POST' || path==='/api/checklists' || path==='/api/checklist-overview') return json({error:'Nicht gefunden.'},404);
       if (!validPost(request,url)) return json({error:'Seite bitte neu laden.'},403);
-      const resolving=path==='/api/checklist-runs/resolve';
-      if (resolving?!(can.fleetWrite || can.material):!(can.admin || can.material))
-        return json({error:resolving?'Mit der Rolle Einsicht kannst du nur ansehen, nicht ändern.':'Checklisten bearbeiten dürfen Verwaltung und Materialwart.',permission:true},403);
+      const needed=rightForPath(path);
+      if (!rights.has(needed)) return json({error:deniedMessage(needed),permission:true},403);
       const raw=await request.text();
       if (raw.length>400000) return json({error:'Checkliste zu groß.'},413);
       const input=JSON.parse(raw);
       Object.assign(audit,{db,actor:email,entry:await describeChange(db,path,input).catch(()=>null)});
-      if (path==='/api/checklists/save') return json(await saveChecklist(db,env,input,email));
-      if (path==='/api/checklists/delete') return json(await deleteChecklist(db,env,input));
+      if (path==='/api/checklists/save') return json({...await saveChecklist(db,env,input,email),may});
+      if (path==='/api/checklists/delete') return json({...await deleteChecklist(db,env,input),may});
       await resolveRun(db,input,email);
-      return json(await checklistOverview(db,env));
+      return json({...await checklistOverview(db,env),may});
     }
     const materialPageRoute=path==='/materialverwaltung' || path==='/materialverwaltung/';
     const materialApi=path==='/api/material/list' || path==='/api/material/review' || path.startsWith('/api/material/photo/');
@@ -846,7 +847,12 @@ async function handleRequest(request,env,ctx,audit={}) {
     if (!can.fleetRead && !submit && !revise && !report && !observe) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
     // Rechte je Funktion: Einsicht nur lesen, Disposition ohne Einstellungen, Verwaltung alles.
     const forbidden=message=>json({error:message,permission:true},403);
-    if (request.method==='POST' && !can.fleetWrite && !submit && !revise && !report && !observe && !readPosts.has(path)) return forbidden('Mit der Rolle Einsicht kannst du nur ansehen, nicht ändern.');
+    // Änderungen: einstellbare Rechte je Rolle (rights.mjs); was dort nicht steht, regelt weiter die Rolle.
+    if (request.method==='POST' && !submit && !revise && !report && !observe && !readPosts.has(path)) {
+      const right=rightForPath(path);
+      if (right) {if (!(await rightsFor(db,roles)).has(right)) return forbidden(can.fleetWrite?deniedMessage(right):'Mit der Rolle Einsicht kannst du nur ansehen, nicht ändern. '+deniedMessage(right).split('. ').pop())}
+      else if (!can.fleetWrite) return forbidden('Mit der Rolle Einsicht kannst du nur ansehen, nicht ändern.');
+    }
     if (!admin && settingsPaths.has(path)) return forbidden('Diese Einstellung darf nur die Verwaltung ändern.');
     if (!admin && request.method==='GET' && path==='/oauth/callback') return forbidden('Diese Einstellung darf nur die Verwaltung ändern.');
     const state=async()=>{
@@ -855,7 +861,9 @@ async function handleRequest(request,env,ctx,audit={}) {
       const migration=pending?{id:pending.id,calendarReady:!!pending.tokens,mailReady:!!pending.mailTokens}:null;
       const directory=(await db.prepare('SELECT name,kind FROM workshop_directory ORDER BY name,kind').all()).results;
       const checkmarks=(await db.prepare('SELECT task_key,revision FROM task_checkmarks').all()).results;
-      return json({adminEmail,me:{email,roles:[...roles]},users:admin?await listUsers(db):undefined,checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar:calendarAccount() || await setting(db,'googleAccount') || '',redirect,csrf:'same-origin'});
+      return json({adminEmail,me:{email,roles:[...roles],rights:[...await rightsFor(db,roles)]},users:admin?await listUsers(db):undefined,
+        roleRights:admin?{catalog:rightCatalog,roles:configurableRoles,defaults:defaultRights,config:await roleRights(db)}:undefined,
+        platformDashboard:Boolean(email) && email===String(env.PLATFORM_ADMIN_EMAIL || env.FUHRPARK_ADMIN_EMAIL || '').trim().toLowerCase(),checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar:calendarAccount() || await setting(db,'googleAccount') || '',redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
     if (request.method==='GET' && path==='/api/audit') {
@@ -919,6 +927,7 @@ async function handleRequest(request,env,ctx,audit={}) {
     }
     if(path==='/api/direct-booking') return json(await directBooking(db,input));
     if(path==='/api/users/save') {await saveUser(db,input);return await state()}
+    if(path==='/api/role-rights') {await saveRoleRights(db,input);return await state()}
     if(path==='/api/users/delete') {
       if (String(input.email || '').trim().toLowerCase()===email) throw Error('Du kannst dich nicht selbst entfernen.');
       await deleteUser(db,input);

@@ -82,6 +82,11 @@ async function describeChange(db,path,input,flags={}) {
       return {area:'Checklisten',action:'Checkliste gelöscht',target:text(input.title)};
     case '/api/vehicles/delete':
       return {area:'Fahrzeuge',action:'Fahrzeug gelöscht',target:await vehicleName(db,input.id)};
+    case '/api/role-rights': {
+      const labels={dispatch:'Disposition',viewer:'Einsicht',material:'Materialwart'};
+      const detail=Object.entries(input.rights || {}).map(([role,list])=>(labels[role] || role)+': '+(Array.isArray(list)?list.length:0)).join(' · ');
+      return {area:'Benutzer',action:'Rechte der Rollen geändert',target:'',detail};
+    }
     case '/api/users/save': {
       const email=text(input.email,254).toLowerCase();
       const exists=email && await db.prepare('SELECT 1 FROM users WHERE email=?').bind(email).first();

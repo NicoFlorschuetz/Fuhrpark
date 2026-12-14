@@ -15,9 +15,10 @@ let templates=[], intervals=['monatlich'], loaded=false, loading=null;
 let editing=null;
 
 // Vorlagen bearbeiten: Verwaltung und Materialwart. Abweichungen erledigen: zusätzlich Disposition.
-const roles=()=>checklistEnv.roles() || [];
-const isAdmin=()=>roles().some(role=>role==='admin' || role==='material');
-const canWrite=()=>roles().some(role=>role==='admin' || role==='dispatch' || role==='material');
+// Die Rechte kommen vom Server (Einstellungen → Rechte der Rollen) mit jeder Antwort.
+let may={templates:false,resolve:false};
+const isAdmin=()=>may.templates;
+const canWrite=()=>may.resolve;
 let overview=null;
 // Aufgeklappte Abschnitte der Ansicht bleiben beim automatischen Aktualisieren offen.
 const openViews=new Set();
@@ -320,6 +321,7 @@ function renderRuns() {
 async function loadOverview() {
   try {
     const next=await call('/api/checklist-overview');
+    may=next.may || may;
     if (overview && JSON.stringify(next)===JSON.stringify(overview)) return;
     overview=next;renderRuns();
   } catch (error) {if(!overview)toast('Checks konnten nicht geladen werden: '+error.message,'error')}
@@ -348,6 +350,8 @@ async function loadChecklists(force=false) {
     try {
       const result=await call('/api/checklists');
       intervals=result.intervals || intervals;loaded=true;
+      const before=JSON.stringify(may);may=result.may || may;
+      if (before!==JSON.stringify(may) && !editing) {templates=result.templates;render();return}
       if (editing) {
         const theirs=result.templates.find(t=>t.id===editing.draft.id);
         if (editing.draft.id && theirs && theirs.revision!==editing.revision && warnedRevision!==theirs.revision) {

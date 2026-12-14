@@ -30,8 +30,11 @@ struct ChecklistOverview: View {
     @State private var failure: String?
     private var viewKey: String { store.sessionEpoch.uuidString }
     private var summary: ChecklistSummary { ChecklistSummary(snapshot.value) }
-    /// Erledigen dürfen alle außer der Einsicht; der Server prüft das ebenfalls.
-    private var canResolve: Bool { store.access?.canEditFleet == true || store.access?.allowsMaterial == true }
+    /// Erledigen-Recht kommt vom Server (Web: Einstellungen → Rechte der Rollen); ältere Server: nach Rolle.
+    private var canResolve: Bool {
+        if let may = snapshot.value.fields["may"] as? Fields, let resolve = may["resolve"] as? Bool { return resolve }
+        return store.access?.canEditFleet == true || store.access?.allowsMaterial == true
+    }
 
     var body: some View {
         ScrollView {

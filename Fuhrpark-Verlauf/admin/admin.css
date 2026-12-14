@@ -184,3 +184,13 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
   .tablewrap td.actions{display:flex;flex-wrap:wrap;gap:8px;padding-top:8px}
   .tablewrap td.actions::before{display:none!important}
 }
+/* Einstellungen: Unterreiter und Rechte */
+.settings-tabs{display:flex;flex-wrap:wrap;gap:.3rem;margin:0 0 1.2rem;border-bottom:1px solid var(--line)}
+.settings-tabs button{background:transparent;color:var(--muted);border:0;border-bottom:3px solid transparent;border-radius:0;padding:.6rem .9rem;font-weight:700}
+.settings-tabs button[aria-selected="true"]{color:var(--strong);border-bottom-color:var(--accent)}
+.settings-panel{max-width:62rem}.settings-panel>.card,.settings-panel>section{margin-bottom:1.25rem}
+.rights-table td{vertical-align:middle}.rights-table td small{color:var(--muted);font-weight:400}
+.rights-table th:not(:first-child),.rights-cell{text-align:center;width:7.5rem}
+.rights-cell input{width:1.2rem;height:1.2rem}.rights-na{color:var(--muted)}
+.side-links{margin-top:auto;display:grid;gap:.15rem}.side-links a{margin-top:0}
+@media(max-width:760px){.side-links{grid-column:2;grid-row:1;display:flex;gap:.8rem;flex-wrap:wrap;justify-content:flex-end}.rights-table th:not(:first-child),.rights-cell{width:auto}}
