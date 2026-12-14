@@ -116,12 +116,18 @@ struct ChecklistOverview: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(run.rows("problems").enumerated()), id: \.offset) { _, problem in
+                // Vom Helfer schon aufgefüllte Abweichungen unten, abgehakt.
+                ForEach(Array(run.rows("problems").sorted { !$0.flag("fixed") && $1.flag("fixed") }.enumerated()), id: \.offset) { _, problem in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(FleetTheme.amber)
+                        Image(systemName: problem.flag("fixed") ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                            .foregroundStyle(problem.flag("fixed") ? FleetTheme.green : FleetTheme.amber)
                         VStack(alignment: .leading, spacing: 2) {
                             Text([problem.text("qty"), problem.text("text")].filter { !$0.isEmpty }.joined(separator: " "))
                                 .font(.subheadline.weight(.semibold))
+                                .strikethrough(problem.flag("fixed"))
+                            if problem.flag("fixed") {
+                                Text(problem.text("fixedBy").isEmpty ? "Aufgefüllt" : "Aufgefüllt von " + problem.text("fixedBy")).font(.caption.weight(.semibold)).foregroundStyle(FleetTheme.green)
+                            }
                             Text(([summary.kinds[problem.text("kind")] ?? problem.text("kind"), problem.text("note")]
                                   .filter { !$0.isEmpty }).joined(separator: ": "))
                                 .font(.subheadline)

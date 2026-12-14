@@ -40,7 +40,13 @@ async function checklistsForVehicle(db,env,vehicleId) {
     const row=await db.prepare('SELECT submitted_at AS at FROM checklist_runs WHERE vehicle_id=? AND template_id=? ORDER BY submitted_at DESC LIMIT 1').bind(vehicle.id,t.id).first();
     if (row) last.set(t.id,row.at);
   }
-  return {vehicle,problemKinds,templates:templates.map(t=>({id:t.id,title:t.title,interval:t.interval,intro:t.intro,revision:t.revision,
+  // Offene Abweichungen dieses Fahrzeugs: Wer später auffüllt, hakt sie über den QR-Code ab.
+  // Ohne Namen der Prüfer – nur Position, Art und Hinweis.
+  const {results:openRuns}=await db.prepare('SELECT id,template_title AS templateTitle,submitted_at AS submittedAt,problems FROM checklist_runs WHERE vehicle_id=? AND resolved_at IS NULL ORDER BY submitted_at')
+    .bind(vehicle.id).all();
+  const refill=openRuns.map(run=>({id:run.id,templateTitle:run.templateTitle,submittedAt:run.submittedAt,
+    problems:JSON.parse(run.problems).filter(p=>!p.fixed).map(({key,section,bag,qty,text,kind,note})=>({key,section,bag,qty,text,kind,note}))})).filter(run=>run.problems.length);
+  return {vehicle,problemKinds,refill,templates:templates.map(t=>({id:t.id,title:t.title,interval:t.interval,intro:t.intro,revision:t.revision,
     sections:t.sections,lastCheck:last.get(t.id) || null}))};
 }
 
@@ -65,10 +71,10 @@ async function submitRun(db,env,input) {
   });
   // Jede Position muss bestätigt oder als Abweichung gemeldet sein.
   if (!Number.isInteger(input.confirmed) || input.confirmed+problems.length!==all.length) throw Error('Bitte alle Abschnitte abschließen.');
-  const saved=await db.prepare(`INSERT INTO checklist_runs(id,template_id,template_title,template_revision,vehicle_id,vehicle_name,checker,submitted_at,total,problem_count,problems,remark,resolved_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`)
+  const saved=await db.prepare(`INSERT INTO checklist_runs(id,template_id,template_title,template_revision,vehicle_id,vehicle_name,checker,submitted_at,total,problem_count,problems,remark,resolved_at,resolved_by)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`)
     .bind(runKey,template.id,template.title,template.revision,vehicle.id,vehicle.name,checker,Date.now(),all.length,problems.length,
-      JSON.stringify(problems),text(input.remark,1000),problems.length?null:Date.now()).run();
+      JSON.stringify(problems),text(input.remark,1000),problems.length?null:Date.now(),'').run();
   return {received:true,duplicate:!saved.meta.changes,problems:problems.length,total:all.length};
 }
 
@@ -98,4 +104,27 @@ async function resolveRun(db,input,actor) {
   if (!result.meta.changes) throw Error('Dieser Check ist schon erledigt oder nicht mehr vorhanden.');
 }
 
-export {checklistsForVehicle,submitRun,checklistOverview,resolveRun,positions,applies,problemKinds,intervalDays};
+// Auffüllen ohne Anmeldung: Wer nach dem Check Material nachlegt, hakt die Abweichung über den
+// QR-Code des Fahrzeugs ab. Sind alle Abweichungen eines Checks aufgefüllt, gilt er als erledigt.
+async function refillRun(db,input) {
+  const id=typeof input?.id==='string'?input.id:'';
+  const name=text(input?.name,80);
+  if (!name) throw Error('Bitte deinen Namen eintragen.');
+  if (!/^[a-f0-9]{32}$/.test(id) || !Array.isArray(input.keys) || !input.keys.length || input.keys.length>1000) throw Error('Ungültige Angabe. Bitte die Seite neu laden.');
+  const row=await db.prepare('SELECT problems,resolved_at FROM checklist_runs WHERE id=?').bind(id).first();
+  if (!row) throw Error('Dieser Check ist nicht mehr vorhanden. Bitte die Seite neu laden.');
+  if (row.resolved_at) return {open:0};
+  const keys=new Set(input.keys.filter(key=>typeof key==='string')), at=Date.now();
+  const problems=JSON.parse(row.problems).map(p=>keys.has(p.key) && !p.fixed?{...p,fixed:true,fixedAt:at,fixedBy:name}:p);
+  const open=problems.filter(p=>!p.fixed).length;
+  await db.prepare('UPDATE checklist_runs SET problems=?,resolved_at=?,resolved_by=? WHERE id=? AND resolved_at IS NULL')
+    .bind(JSON.stringify(problems),open?null:at,open?'':name+' (aufgefüllt)',id).run();
+  return {open};
+}
+async function deleteRun(db,input) {
+  if (typeof input?.id!=='string') throw Error('Ungültiger Check.');
+  const result=await db.prepare('DELETE FROM checklist_runs WHERE id=?').bind(input.id).run();
+  if (!result.meta.changes) throw Error('Dieser Check ist nicht mehr vorhanden.');
+}
+
+export {refillRun,deleteRun,checklistsForVehicle,submitRun,checklistOverview,resolveRun,positions,applies,problemKinds,intervalDays};

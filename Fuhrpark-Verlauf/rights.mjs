@@ -9,7 +9,7 @@ const rightCatalog=[
   {id:'instandhaltung',label:'Mängel und Werkstatt bearbeiten',detail:'Mängel prüfen, sperren, löschen; Werkstatttermine planen',roles:['dispatch','viewer']},
   {id:'aufgaben',label:'Aufgaben abhaken',detail:'Erledigte Aufgaben auf der Aufgabenliste markieren',roles:['dispatch','viewer']},
   {id:'checklistenErledigen',label:'Checklisten: Abweichungen erledigen',detail:'Aufgefüllte Abweichungen aus Fahrzeugchecks abhaken',roles:['dispatch','viewer','material']},
-  {id:'checklistenVorlagen',label:'Checklisten: Vorlagen bearbeiten',detail:'Listen anlegen, ändern, aktiv setzen und löschen',roles:['dispatch','viewer','material']}
+  {id:'checklistenVorlagen',label:'Checklisten: Vorlagen bearbeiten',detail:'Listen anlegen, ändern, aktiv setzen und löschen; durchgeführte Checks löschen',roles:['dispatch','viewer','material']}
 ];
 const configurableRoles=['dispatch','viewer','material'];
 const defaultRights={
@@ -27,7 +27,7 @@ const rightPaths={
   instandhaltung:['/api/defect-create','/api/defect-delete','/api/defect-review','/api/workshop/register','/api/workshop/save','/api/workshop/action'],
   aufgaben:['/api/task-check'],
   checklistenErledigen:['/api/checklist-runs/resolve'],
-  checklistenVorlagen:['/api/checklists/save','/api/checklists/delete']
+  checklistenVorlagen:['/api/checklists/save','/api/checklists/delete','/api/checklist-runs/delete']
 };
 const pathRight=new Map(Object.entries(rightPaths).flatMap(([right,paths])=>paths.map(path=>[path,right])));
 function rightForPath(path) {

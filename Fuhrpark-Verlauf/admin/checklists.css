@@ -79,3 +79,7 @@
 .checklist-toast{position:fixed;right:1rem;bottom:1rem;max-width:min(28rem,calc(100% - 2rem));background:#1f3b2d;color:white;padding:.75rem 1rem;border-radius:.6rem;box-shadow:0 6px 20px #0003;z-index:50}
 .checklist-toast[data-tone="error"]{background:#8a1f17}
 .checklist-toast:empty{display:none}
+.run-problems li.run-fixed>strong{text-decoration:line-through;color:var(--muted)}
+.run-problems li .pill{margin-left:.4rem}
+.run-open .toolbar{display:flex;gap:.4rem;flex-wrap:wrap}
+.run-delete{padding:.15rem .55rem;font-size:.8rem;min-height:0}

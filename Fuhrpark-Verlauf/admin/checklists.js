@@ -16,7 +16,7 @@ let editing=null;
 
 // Vorlagen bearbeiten: Verwaltung und Materialwart. Abweichungen erledigen: zusätzlich Disposition.
 // Die Rechte kommen vom Server (Einstellungen → Rechte der Rollen) mit jeder Antwort.
-let may={templates:false,resolve:false};
+let may={templates:false,resolve:false,delete:false};
 const isAdmin=()=>may.templates;
 const canWrite=()=>may.resolve;
 let overview=null;
@@ -278,8 +278,11 @@ const dateOnly=ms=>new Date(ms).toLocaleDateString('de-DE',{day:'2-digit',month:
 const dueLabels={nie:['noch nie geprüft','warn'],faellig:['überfällig','bad'],bald:['bald fällig','warn'],ok:['erledigt','ok'],ohne:['ohne Rhythmus','']};
 
 function problemList(run) {
-  return el('ul',{class:'run-problems'},...run.problems.map(p=>el('li',{},
+  // Über den QR-Code schon aufgefüllte Abweichungen stehen unten und durchgestrichen.
+  const sorted=[...run.problems].sort((a,b)=>Number(!!a.fixed)-Number(!!b.fixed));
+  return el('ul',{class:'run-problems'},...sorted.map(p=>el('li',{class:p.fixed?'run-fixed':''},
     el('strong',{text:(p.qty?p.qty+' ':'')+p.text}),' – '+(overview.problemKinds[p.kind] || p.kind)+(p.note?': '+p.note:''),
+    p.fixed?el('span',{class:'pill ok',text:'aufgefüllt'+(p.fixedBy?' von '+p.fixedBy:'')+(p.fixedAt?' · '+when(p.fixedAt):'')}):null,
     el('small',{text:[p.section,p.bag].filter(Boolean).join(' · ')}))));
 }
 
@@ -288,8 +291,8 @@ function runsCard() {
   const write=canWrite();
   const openRuns=overview.open.map(run=>el('article',{class:'run-open'},
     el('div',{class:'row'},el('div',{},el('strong',{text:run.vehicleName}),' · '+run.templateTitle,
-      el('p',{class:'checklist-source',text:when(run.submittedAt)+' · geprüft von '+run.checker+' · '+run.problemCount+' von '+run.total+' Positionen mit Abweichung'})),
-      write?el('button',{type:'button',class:'secondary',text:'Aufgefüllt / erledigt',onclick:event=>resolve(run,event.target)}):null),
+      el('p',{class:'checklist-source',text:when(run.submittedAt)+' · geprüft von '+run.checker+' · '+openCount(run)+' von '+run.total+' Positionen noch aufzufüllen'})),
+      el('div',{class:'toolbar'},write?el('button',{type:'button',class:'secondary',text:'Aufgefüllt / erledigt',onclick:event=>resolve(run,event.target)}):null,deleteButton(run))),
     problemList(run),run.remark?el('p',{class:'checklist-note',text:'Bemerkung: '+run.remark}):null));
   const dueRows=overview.due.filter(d=>d.state!=='ohne').sort((a,b)=>['faellig','nie','bald','ok'].indexOf(a.state)-['faellig','nie','bald','ok'].indexOf(b.state) || a.vehicleName.localeCompare(b.vehicleName));
   const table=el('div',{class:'tablewrap'},el('table',{},el('thead',{},el('tr',{},...['Fahrzeug','Checkliste','Zuletzt','Nächster Check',''].map(t=>el('th',{text:t})))),
@@ -298,7 +301,8 @@ function runsCard() {
       el('td',{},el('a',{href:'/checkliste?fahrzeug='+encodeURIComponent(d.vehicleId)+'&liste='+encodeURIComponent(d.templateId),target:'_blank',rel:'noopener',text:'Check öffnen'})))))));
   const recent=overview.recent.length?el('details',{class:'run-history'},el('summary',{text:'Letzte Checks ('+overview.recent.length+')'}),
     el('ul',{},...overview.recent.map(run=>el('li',{},el('strong',{text:run.vehicleName}),' · '+run.templateTitle+' · '+when(run.submittedAt)+' · '+run.checker+' · ',
-      el('span',{class:'pill '+(run.problemCount?(run.resolvedAt?'':'warn'):'ok'),text:run.problemCount?run.problemCount+' Abweichungen'+(run.resolvedAt?' · erledigt':''):'alles in Ordnung'}))))):null;
+      el('span',{class:'pill '+(run.problemCount?(run.resolvedAt?'':'warn'):'ok'),text:run.problemCount?run.problemCount+' Abweichungen'+(run.resolvedAt?' · erledigt'+(run.resolvedBy?' ('+run.resolvedBy+')':''):''):'alles in Ordnung'}),
+      ' ',deleteButton(run,true))))):null;
   return el('section',{class:'card checklist-runs'},
     el('h2',{text:'Zum Auffüllen'}),
     openRuns.length?el('div',{class:'run-list'},...openRuns):el('p',{class:'checklist-source',text:'Keine offenen Abweichungen.'}),
@@ -307,6 +311,21 @@ function runsCard() {
     recent);
 }
 
+const openCount=run=>run.problems.filter(p=>!p.fixed).length;
+function deleteButton(run,small) {
+  if (!may.delete) return null;
+  return el('button',{type:'button',class:'secondary'+(small?' run-delete':''),text:'Löschen',
+    'aria-label':'Check löschen: '+run.vehicleName+', '+when(run.submittedAt),onclick:event=>removeRun(run,event.target)});
+}
+async function removeRun(run,button) {
+  const label=run.vehicleName+' · '+run.templateTitle+' vom '+when(run.submittedAt)+' (geprüft von '+run.checker+')';
+  if (!confirm('Diesen Check endgültig löschen?\n\n'+label+'\n\nEr verschwindet aus „Zum Auffüllen“, dem Verlauf und zählt nicht mehr für die Fälligkeit. Das lässt sich nicht rückgängig machen; im Änderungsprotokoll bleibt ein Eintrag.')) return;
+  button.disabled=true;
+  try {
+    overview=await call('/api/checklist-runs/delete',{id:run.id});
+    may=overview.may || may;renderRuns();toast('Check gelöscht: '+run.vehicleName+'.');
+  } catch (error) {toast(error.message,'error');button.disabled=false}
+}
 async function resolve(run,button) {
   button.disabled=true;
   try {

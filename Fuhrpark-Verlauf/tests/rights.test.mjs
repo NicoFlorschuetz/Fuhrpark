@@ -41,9 +41,9 @@ test('Rechte der Rollen: Verwaltung vergibt und entzieht, Server setzt sie durch
 
   // Checklisten: Materialwart darf keine Vorlagen mehr ändern, aber weiter erledigen.
   const list=await (await call('/api/checklists',material)).json();
-  assert.deepEqual(list.may,{templates:false,resolve:true});
+  assert.deepEqual(list.may,{templates:false,resolve:true,delete:false});
   assert.equal((await call('/api/checklists/save',material,{template:list.templates[0],revision:0})).status,403);
-  assert.deepEqual((await (await call('/api/checklist-overview',dispo)).json()).may,{templates:false,resolve:false});
+  assert.deepEqual((await (await call('/api/checklist-overview',dispo)).json()).may,{templates:false,resolve:false,delete:false});
 
   const audit=(await (await call('/api/audit?area=Benutzer',admin)).json()).entries.map(e=>e.action);
   assert.ok(audit.includes('Rechte der Rollen geändert'),audit.join());

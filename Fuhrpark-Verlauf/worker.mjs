@@ -19,7 +19,7 @@ import {describeChange,recordChange,auditPage} from './audit.mjs';
 import {replacementAlerts} from './replacement-alerts.mjs';
 import {listChecklists,saveChecklist,deleteChecklist} from './checklists.mjs';
 import {rightCatalog,configurableRoles,defaultRights,rightForPath,deniedMessage,roleRights,rightsFor,saveRoleRights} from './rights.mjs';
-import {checklistsForVehicle,submitRun,checklistOverview,resolveRun} from './checklist-runs.mjs';
+import {checklistsForVehicle,submitRun,checklistOverview,resolveRun,refillRun,deleteRun} from './checklist-runs.mjs';
 import {tenant} from './tenant.mjs';
 import {noVisitInPeriod,registerWorkshop,repairWorkshopCalendar,saveWorkshop,visitOverlaps,workshopAction,workshopCheck,workshopInput,workshopVisits} from './workshop.mjs';
 // Google-Konto der Organisation: fest für Würzburg, sonst das beim Verbinden bestätigte Konto.
@@ -661,7 +661,7 @@ function adaptHtml(body,env,origin) {
   return text;
 }
 // Lesende Abfragen, die als POST gesendet werden; auch mit der Rolle Einsicht erlaubt.
-const checklistPaths=new Set(['/api/checklists','/api/checklist-overview','/api/checklists/save','/api/checklists/delete','/api/checklist-runs/resolve']);
+const checklistPaths=new Set(['/api/checklists','/api/checklist-overview','/api/checklists/save','/api/checklists/delete','/api/checklist-runs/resolve','/api/checklist-runs/delete']);
 const readPosts=new Set(['/api/vehicle-suggestions','/api/vehicle-suggestions/batch','/api/workshop/check','/api/direct-booking/options']);
 // Funktionen, die nur die Rolle Verwaltung nutzen darf.
 const settingsPaths=new Set(['/api/users/save','/api/role-rights','/api/users/delete','/api/mail/preferences','/api/mail/test','/api/mail/retry',
@@ -735,7 +735,7 @@ async function handleRequest(request,env,ctx,audit={}) {
     // Checklisten: Fuhrparkrollen und Materialwart teilen dieselben Vorlagen und Ergebnisse.
     if (checklistPaths.has(path)) {
       if (!user || !email || (!can.fleetRead && !can.material)) return json({error:'Nur für Fuhrpark- und Materialverwaltung.'},403);
-      const rights=await rightsFor(db,roles), may={templates:rights.has('checklistenVorlagen'),resolve:rights.has('checklistenErledigen')};
+      const rights=await rightsFor(db,roles), may={templates:rights.has('checklistenVorlagen'),resolve:rights.has('checklistenErledigen'),delete:rights.has('checklistenVorlagen')};
       if (request.method==='GET' && path==='/api/checklists') return json({...await listChecklists(db,env),may});
       if (request.method==='GET' && path==='/api/checklist-overview') return json({...await checklistOverview(db,env),may});
       if (request.method!=='POST' || path==='/api/checklists' || path==='/api/checklist-overview') return json({error:'Nicht gefunden.'},404);
@@ -748,7 +748,8 @@ async function handleRequest(request,env,ctx,audit={}) {
       Object.assign(audit,{db,actor:email,entry:await describeChange(db,path,input).catch(()=>null)});
       if (path==='/api/checklists/save') return json({...await saveChecklist(db,env,input,email),may});
       if (path==='/api/checklists/delete') return json({...await deleteChecklist(db,env,input),may});
-      await resolveRun(db,input,email);
+      if (path==='/api/checklist-runs/delete') await deleteRun(db,input);
+      else await resolveRun(db,input,email);
       return json({...await checklistOverview(db,env),may});
     }
     const materialPageRoute=path==='/materialverwaltung' || path==='/materialverwaltung/';
@@ -842,7 +843,7 @@ async function handleRequest(request,env,ctx,audit={}) {
       return Response.redirect(url.origin+signInUrl(env,url.pathname+url.search),302);
     }
     const revise=request.method==='POST' && path==='/api/status/revise';
-    const report=request.method==='POST' && (path==='/api/defect-report' || path==='/api/checklist-run');
+    const report=request.method==='POST' && (path==='/api/defect-report' || path==='/api/checklist-run' || path==='/api/checklist-refill');
     const observe=request.method==='POST' && path==='/api/defect-observation';
     if (!can.fleetRead && !submit && !revise && !report && !observe) return json({error:'Nur für die Fuhrparkverwaltung.'},403);
     // Rechte je Funktion: Einsicht nur lesen, Disposition ohne Einstellungen, Verwaltung alles.
@@ -920,6 +921,7 @@ async function handleRequest(request,env,ctx,audit={}) {
     Object.assign(audit,{db,actor:email,entry:await describeChange(db,path,input,{submit,revise,report}).catch(()=>null)});
     if (observe) return await addDefectObservation(db,input,input.area==='material');
     if (path==='/api/checklist-run') return json(await submitRun(db,env,input),201);
+    if (path==='/api/checklist-refill') return json(await refillRun(db,input));
     if (report) {const response=await reportDefect(env,input,false,input.area==='material');if(response.ok) await flush();return response}
     if(path==='/api/direct-booking/options') {
       if (!vehicleTypes.includes(input.type)) throw Error('Bitte einen Fahrzeugtyp wählen.');

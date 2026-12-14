@@ -24,6 +24,10 @@ h1{margin:.45rem 0}label{display:grid;gap:.4rem;font-weight:650}
 .pos.ok .what{color:var(--muted)}
 .problem{grid-column:1/-1;display:grid;grid-template-columns:minmax(9rem,auto) 1fr;gap:.4rem;margin:.1rem 0 .3rem}
 .problem select,.problem input{padding:.45rem;font-size:.95rem}
+#resume{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between}#resume[hidden]{display:none}
+.refill-run h3{margin:.8rem 0 .3rem;font-size:1rem}.refill-run h3 small{font-weight:400;color:var(--muted)}
+#refillCard label{display:grid;gap:.3rem;margin-bottom:.6rem}
+.refill{display:grid;gap:.5rem;padding:0;list-style:none}.refill li{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between;padding:.6rem .8rem;border:1px solid var(--line);border-radius:.5rem}.refill li.done{opacity:.6}
 .bag{margin:.3rem 0;padding:.2rem 0 .2rem .7rem;border-left:4px solid var(--bag,#999)}
 .bag>.bag-title{font-weight:650;padding:.35rem 0 .1rem}
 .section-actions{margin-top:.6rem}
@@ -35,13 +39,15 @@ h1{margin:.45rem 0}label{display:grid;gap:.4rem;font-weight:650}
 </style></head><body class="public-page"><main><header class="public-mast"><span class="site-name">Fuhrpark Würzburg</span></header>
 <h1 id="title">Fahrzeugcheck</h1><p id="lead" class="description">Checkliste für die Beladung abhaken. Fehlt etwas, wird es an die Fuhrparkverwaltung gemeldet.</p>
 <section id="pickVehicle" class="card" hidden><label>Fahrzeug<select id="vehicle"><option value="">Funkrufnamen wählen</option></select></label></section>
+<section id="refillCard" class="card" hidden></section>
 <section id="pickList" hidden><h2>Welche Checkliste?</h2><div class="choices" id="lists"></div></section>
 <p id="message" class="feedback" role="status" aria-live="polite"></p>
 <section id="check" hidden>
 <div class="progress"><strong id="progressText"></strong><div class="bar"><span id="progressBar"></span></div></div>
 <p id="intro"></p>
+<div id="resume" class="card" hidden><span id="resumeText"></span><button type="button" class="secondary" id="restart">Neu beginnen</button></div>
 <label class="card">Dein Name<input id="checker" maxlength="80" autocomplete="name" required><small style="font-weight:400">Damit die Verwaltung bei Rückfragen weiß, wer geprüft hat.</small></label>
-<p class="description">Pro Position: <strong>✓</strong> = vorhanden und in Ordnung, <strong>!</strong> = fehlt, zu wenig, abgelaufen oder defekt. Am Ende jedes Abschnitts kannst du den Rest auf einmal bestätigen.</p>
+<p class="description">Pro Position: <strong>✓</strong> = vorhanden und in Ordnung, <strong>!</strong> = fehlt, zu wenig, abgelaufen oder defekt. Am Ende jedes Abschnitts kannst du den Rest auf einmal bestätigen. Dein Stand bleibt auf diesem Gerät gespeichert, auch wenn du die Seite schließt.</p>
 <div id="sections"></div>
 <label class="card">Bemerkung (optional)<textarea id="remark" maxlength="1000" rows="3" placeholder="z. B. Sauerstoff nachgefüllt, Fach 3 gereinigt"></textarea></label>
 </section>
@@ -91,6 +97,16 @@ async function loadLists(){
   byId('title').textContent='Fahrzeugcheck '+data.vehicle.name;
   byId('defectLink').href='/maengelmeldung?fahrzeug='+encodeURIComponent(vehicleId);
   byId('again').href=location.pathname+'?fahrzeug='+encodeURIComponent(vehicleId);
+  // Nur auffüllen (Knopf „Material auffüllen“ auf der QR-Seite): keine Checkliste, nur was wirklich fehlt.
+  if(params.get('auffuellen')){
+    byId('title').textContent='Material auffüllen · '+data.vehicle.name;
+    byId('lead').textContent='Nur was bei den Checks gefehlt hat oder nicht in Ordnung war.';
+    byId('pickList').hidden=true;
+    renderRefill();
+    if(byId('refillCard').hidden)message.replaceChildren('Für dieses Fahrzeug ist nichts aufzufüllen. ',el('a',{href:'/maengelmeldung?fahrzeug='+encodeURIComponent(vehicleId),text:'Zurück'}));
+    return;
+  }
+  renderRefill();
   if(!data.templates.length){
     byId('pickList').hidden=true;
     message.replaceChildren('Für dieses Fahrzeug ist zurzeit keine Checkliste freigegeben. ',el('a',{href:'/maengelmeldung?fahrzeug='+encodeURIComponent(vehicleId),text:'Mangel melden'}));
@@ -104,10 +120,14 @@ async function loadLists(){
 }
 
 function start(t){
-  template=t;byId('pickList').hidden=true;byId('pickVehicle').hidden=true;
+  template=t;byId('pickList').hidden=true;byId('pickVehicle').hidden=true;byId('refillCard').hidden=true;
   storeKey='check:'+vehicleId+':'+t.id+':'+t.revision;
   state=JSON.parse(localStorage.getItem(storeKey) || 'null') || {runKey:crypto.randomUUID().replaceAll('-',''),marks:{},open:[0]};
-  byId('checker').value=localStorage.getItem('checkName') || '';
+  byId('checker').value=state.checker ?? (localStorage.getItem('checkName') || '');
+  byId('remark').value=state.remark || '';
+  const restored=Object.keys(state.marks).length;
+  byId('resume').hidden=!restored;
+  if(restored)byId('resumeText').textContent='Dein angefangener Check wurde wiederhergestellt ('+restored+' von '+positions(t).length+' Positionen geprüft).';
   byId('title').textContent=t.title+' · '+data.vehicle.name;
   byId('intro').textContent=t.intro || '';
   byId('lead').textContent=t.lastCheck?'Zuletzt digital geprüft am '+day(t.lastCheck)+'.':'Checkliste für die Beladung abhaken.';
@@ -115,6 +135,12 @@ function start(t){
   render();
 }
 const save=()=>{try{localStorage.setItem(storeKey,JSON.stringify(state))}catch{}};
+byId('checker').addEventListener('input',e=>{if(state){state.checker=e.target.value;save()}});
+byId('remark').addEventListener('input',e=>{if(state){state.remark=e.target.value;save()}});
+byId('restart').onclick=()=>{
+  if(!confirm('Alle Häkchen dieses Checks verwerfen und neu beginnen?'))return;
+  localStorage.removeItem(storeKey);state=null;start(template);scrollTo(0,0);
+};
 
 function positionRow(key,qty,text,note){
   const mark=state.marks[key];
@@ -192,13 +218,58 @@ byId('send').onclick=async()=>{
     if(!response.ok)throw Error(result.error || 'Speichern fehlgeschlagen.');
     localStorage.removeItem(storeKey);
     byId('check').hidden=true;byId('footer').hidden=true;message.textContent='';delete message.dataset.tone;
-    const lines=problems.map(p=>{const pos=lookup(p.key);return el('li',{text:(pos.qty?pos.qty+' ':'')+pos.text+' – '+data.problemKinds[p.kind]+(p.note?' ('+p.note+')':'')})});
-    byId('receipt').replaceChildren(
-      el('p',{text:problems.length?'Danke! '+problems.length+' Abweichung'+(problems.length===1?'':'en')+' ging'+(problems.length===1?'':'en')+' an die Fuhrparkverwaltung zum Auffüllen:':'Danke! Alles vollständig und in Ordnung.'}),
-      problems.length?el('ul',{class:'summary'},...lines):null);
+    showReceipt(problems);
     byId('success').hidden=false;scrollTo(0,0);
   }catch(error){fail(error.message);send.disabled=false;send.textContent='Check abschließen'}
 };
+// Quittung nach dem Check.
+function showReceipt(problems){
+  const lines=problems.map(p=>el('li',{text:problemLabel(lookup(p.key),p)}));
+  byId('receipt').replaceChildren(
+    el('p',{text:problems.length?'Danke! '+problems.length+' Abweichung'+(problems.length===1?'':'en')+' ging'+(problems.length===1?'':'en')+' an die Fuhrparkverwaltung:':'Danke! Alles vollständig und in Ordnung.'}),
+    problems.length?el('ul',{class:'summary'},...lines):null,
+    problems.length?el('p',{class:'description',text:'Wer das Material später auffüllt, hakt es über den QR-Code des Fahrzeugs unter „Zum Auffüllen“ ab.'}):null);
+}
+const problemLabel=(pos,p)=>(pos.qty?pos.qty+' ':'')+pos.text+' – '+data.problemKinds[p.kind]+(p.note?' ('+p.note+')':'');
+
+// Zum Auffüllen: offene Abweichungen aus früheren Checks dieses Fahrzeugs, ohne Anmeldung abhakbar.
+function renderRefill(){
+  const card=byId('refillCard'), runs=(data.refill || []).filter(run=>run.problems.some(p=>!p.done));
+  card.hidden=!runs.length;
+  if(!runs.length)return;
+  const left=runs.reduce((sum,run)=>sum+run.problems.filter(p=>!p.done).length,0);
+  const name=el('input',{maxlength:'80',autocomplete:'name',value:localStorage.getItem('checkName') || ''});
+  name.oninput=()=>localStorage.setItem('checkName',name.value.trim());
+  const refill=async(run,list,button)=>{
+    const who=name.value.trim();
+    if(!who){name.focus();return fail('Bitte deinen Namen eintragen, bevor du etwas als aufgefüllt meldest.')}
+    button.disabled=true;
+    try{
+      const response=await fetch('/api/checklist-refill',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'same-origin'},
+        body:JSON.stringify({id:run.id,name:who,keys:list.map(p=>p.key)})});
+      const result=await response.json();
+      if(!response.ok)throw Error(result.error || 'Speichern fehlgeschlagen.');
+      for(const p of list)p.done=true;
+      message.textContent='Danke! Als aufgefüllt gespeichert.';delete message.dataset.tone;
+      renderRefill();
+      if(byId('refillCard').hidden)message.textContent='Danke! Alles aufgefüllt – das Fahrzeug ist wieder vollständig.';
+    }catch(error){fail(error.message);button.disabled=false}
+  };
+  card.replaceChildren(
+    el('h2',{text:'Zum Auffüllen ('+left+')'}),
+    el('p',{class:'description',text:'Das hat bei den letzten Checks gefehlt oder war nicht in Ordnung. Hast du es aufgefüllt oder ersetzt, tipp auf „Aufgefüllt“.'}),
+    el('label',{},'Dein Name',name),
+    ...runs.map(run=>{
+      const open=run.problems.filter(p=>!p.done);
+      return el('div',{class:'refill-run'},
+        el('h3',{},run.templateTitle+' ',el('small',{text:'· Check vom '+day(run.submittedAt)})),
+        el('ul',{class:'refill'},...run.problems.map(p=>el('li',{class:p.done?'done':''},
+          el('span',{},el('strong',{text:(p.qty?p.qty+' ':'')+p.text}),' – '+(data.problemKinds[p.kind] || p.kind)+(p.note?' ('+p.note+')':''),
+            el('small',{style:'display:block;color:var(--muted)',text:[p.section,p.bag].filter(Boolean).join(' · ')})),
+          p.done?el('strong',{text:'✓ aufgefüllt'}):el('button',{type:'button',class:'secondary',text:'Aufgefüllt',onclick:e=>refill(run,[p],e.target)})))),
+        open.length>1?el('p',{},el('button',{type:'button',text:'Alle '+open.length+' aufgefüllt',onclick:e=>refill(run,open,e.target)})):null);
+    }));
+}
 function lookup(key){
   const [s,i,c]=key.split('.').map(Number), item=template.sections[s].items[i];
   return c===undefined?item:item.items[c];

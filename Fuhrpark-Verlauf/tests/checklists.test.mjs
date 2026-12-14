@@ -52,10 +52,11 @@ test('Checklisten: Startbestand, Bearbeiten nur durch die Verwaltung, Schutz vor
 
 test('Checklisten: Helfer prüfen über den QR-Code, Verwaltung sieht Abweichungen und Fälligkeit',async t=>{
   const DB=testDatabase(t);
+  let ip='203.0.113.9';
   const origin='https://test.invalid',admin='fleet@test.invalid',viewer='view@test.invalid';
   function call(path,email,body) {
     const headers=email?{'oai-authenticated-user-id':email,'oai-authenticated-user-email':email}:{};
-    if(body)Object.assign(headers,{Origin:origin,'X-CSRF-Token':'same-origin','Content-Type':'application/json','CF-Connecting-IP':'203.0.113.9'});
+    if(body)Object.assign(headers,{Origin:origin,'X-CSRF-Token':'same-origin','Content-Type':'application/json','CF-Connecting-IP':ip});
     return worker.fetch(new Request(origin+path,{headers,method:body?'POST':'GET',body:body && JSON.stringify(body)}),{DB,FUHRPARK_ADMIN_EMAIL:admin});
   }
   assert.equal((await call('/api/users/save',admin,{email:viewer,roles:['viewer']})).status,200);
@@ -103,6 +104,31 @@ test('Checklisten: Helfer prüfen über den QR-Code, Verwaltung sieht Abweichung
   assert.equal((await overview()).open.length,0);assert.equal((await overview()).recent.length,2);
   const actions=((await (await call('/api/audit?area=Checklisten',admin)).json()).entries || []).map(e=>e.action);
   assert.ok(actions.includes('Check durchgeführt') && actions.includes('Abweichungen erledigt'),actions.join());
+
+  // Später füllt jemand über den QR-Code auf – ohne Anmeldung, mit Namen.
+  ip='203.0.113.10';
+  const helper={...run,runKey:'e'.repeat(32)};
+  assert.deepEqual(await (await call('/api/checklist-run',null,helper)).json(),{received:true,duplicate:false,problems:2,total:4});
+  const refill=(await forVehicle(ktw.id)).refill;
+  assert.equal(refill.length,1);assert.equal(refill[0].id,helper.runKey);assert.equal(refill[0].problems.length,2);
+  assert.ok(!JSON.stringify(refill).includes('Erika'),'Prüfername bleibt intern');
+  assert.equal((await call('/api/checklist-refill',null,{id:helper.runKey,name:' ',keys:['1.0']})).status,400);
+  assert.equal((await call('/api/checklist-refill',null,{id:'f'.repeat(32),name:'Tom',keys:['1.0']})).status,400);
+  assert.deepEqual(await (await call('/api/checklist-refill',null,{id:helper.runKey,name:'Tom Auffüller',keys:['1.0']})).json(),{open:1});
+  let open=(await overview()).open;
+  assert.equal(open.length,1);assert.equal(open[0].problems.find(p=>p.key==='1.0').fixedBy,'Tom Auffüller');
+  assert.deepEqual((await forVehicle(ktw.id)).refill[0].problems.map(p=>p.key),['0.2.1']);
+  assert.deepEqual(await (await call('/api/checklist-refill',null,{id:helper.runKey,name:'Tom Auffüller',keys:['0.2.1']})).json(),{open:0});
+  assert.equal((await overview()).open.length,0);assert.equal((await forVehicle(ktw.id)).refill.length,0);
+  assert.match((await overview()).recent.find(r=>r.id===helper.runKey).resolvedBy,/Tom Auffüller \(aufgefüllt\)/);
+
+  // Löschen: nur mit dem Recht „Vorlagen bearbeiten“, mit Protokolleintrag.
+  assert.equal((await call('/api/checklist-runs/delete',viewer,{id:helper.runKey})).status,403);
+  const afterDelete=await (await call('/api/checklist-runs/delete',admin,{id:helper.runKey})).json();
+  assert.equal(afterDelete.recent.some(r=>r.id===helper.runKey),false);assert.equal(afterDelete.may.delete,true);
+  assert.equal((await call('/api/checklist-runs/delete',admin,{id:helper.runKey})).status,400);
+  const log=((await (await call('/api/audit?area=Checklisten',admin)).json()).entries || []).map(e=>e.action);
+  assert.ok(log.includes('Check gelöscht') && log.includes('Material aufgefüllt'),log.join());
 });
 
 test('Checklisten: Materialwart sieht und bearbeitet dieselben Listen wie die Verwaltung',async t=>{
