@@ -39,14 +39,14 @@ struct MaterialReportForm: View {
             VStack(alignment: .leading, spacing: 18) {
                 if loading { ProgressView("Fahrzeuge laden …") }
                 if !loadError.isEmpty {
-                    Text(loadError).foregroundStyle(.red)
+                    Text(loadError).foregroundStyle(FleetTheme.red)
                     Button("Erneut laden") { Task { await loadVehicles() } }
                 }
                 ContentCard(title: "Fahrzeug und Meldung", symbol: "shippingbox") {
                     AssetPicker(value: $vehicle, options: vehicles)
                     if knownLoading { ProgressView("Bekannte Materialmängel laden …") }
                     if !knownError.isEmpty {
-                        Text(knownError).foregroundStyle(.red)
+                        Text(knownError).foregroundStyle(FleetTheme.red)
                         Button("Bekannte Mängel erneut laden") { Task { await loadKnown() } }
                     }
                     if !known.isEmpty {
@@ -69,7 +69,7 @@ struct MaterialReportForm: View {
                         PhotosPicker("Foto auswählen", selection: $selection, matching: .images)
                         if photoLoading { ProgressView() }
                         if let photo { Image(uiImage: photo).resizable().scaledToFit().accessibilityLabel("Ausgewähltes Mängelfoto") }
-                        if !photoError.isEmpty { Text(photoError).foregroundStyle(.red) }
+                        if !photoError.isEmpty { Text(photoError).foregroundStyle(FleetTheme.red) }
                         if photo != nil || !photoError.isEmpty {
                             Button("Foto entfernen", role: .destructive) {
                                 selection = nil

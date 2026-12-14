@@ -128,7 +128,7 @@ struct CalendarDisplaySelection: View {
             }
             if preferences.saving { ProgressView("Auswahl speichern …") }
             if !preferences.error.isEmpty {
-                Text(preferences.error).font(.subheadline).foregroundStyle(.red)
+                Text(preferences.error).font(.subheadline).foregroundStyle(FleetTheme.red)
                 Button("Erneut laden") { Task { await preferences.load(using: store.calendarAPI) } }
             }
             Text("Auch eine leere Auswahl ist möglich. Wochenplan, Abos und Fahrzeugverfügbarkeit bleiben unverändert.")
@@ -173,7 +173,7 @@ struct CalendarSourceEditor: View {
                     if !record.id.isEmpty {
                         ActionButton(title: "Quelle entfernen", role: .destructive, confirm: true) { await save(delete: true) }
                     }
-                    if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                    if !error.isEmpty { Text(error).foregroundStyle(FleetTheme.red) }
                 }
             }.padding(20)
         }.background(FleetTheme.canvas).navigationTitle("Kalenderquelle")

@@ -5,7 +5,8 @@
 const review=(process.argv[2] || '').trim().toLowerCase();
 if (!/^[^\s@]+@[^\s@]+$/.test(review)) { console.error('Bitte die Prüf-Adresse angeben.'); process.exit(1); }
 const q=value=>value==null?'NULL':typeof value==='number'?String(value):"'"+String(value).replaceAll("'","''")+"'";
-const id=n=>'demo'+String(n).padStart(28,'0');
+// Nur Hex-Zeichen: Der Server akzeptiert bei Änderungen ausschließlich 32-stellige Hex-IDs.
+const id=n=>'de00'+String(n).padStart(28,'0');
 const day=(offset,time)=>{const d=new Date(Date.now()+offset*86400000);return d.toISOString().slice(0,10)+(time?'T'+time:'')};
 const now=Date.now();
 const out=['DELETE FROM requests;','DELETE FROM vehicle_defects;','DELETE FROM material_reports;','DELETE FROM workshop_visits;',

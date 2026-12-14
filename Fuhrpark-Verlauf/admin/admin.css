@@ -174,3 +174,13 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 #userRows td{vertical-align:top}#userRows .actions{white-space:nowrap;text-align:right}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #readOnlyNotice{margin:.4rem 0 1rem}
+/* Handybreite: Tabellen als Karten statt seitlich scrollender Zeilen. */
+@media(max-width:640px){
+  .tablewrap table,.tablewrap tbody,.tablewrap tr,.tablewrap td{display:block;width:100%}
+  .tablewrap thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .tablewrap tr{border:1px solid var(--line,#e2e8f0);border-radius:12px;padding:6px 12px;margin:0 0 10px}
+  .tablewrap td{border:0;padding:6px 0;overflow-wrap:anywhere}
+  .tablewrap td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;font-size:.75rem;font-weight:600;color:var(--muted,#64748b);margin-bottom:2px}
+  .tablewrap td.actions{display:flex;flex-wrap:wrap;gap:8px;padding-top:8px}
+  .tablewrap td.actions::before{display:none!important}
+}

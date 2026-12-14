@@ -417,7 +417,7 @@ struct NotificationSettings: View {
                     }
                     Text("Ein aktiver Fokus kann die Anzeige unterdrücken. Der lokale Test benötigt keine Serververbindung.")
                         .font(.caption).foregroundStyle(.secondary)
-                    if !notifications.error.isEmpty { Text(notifications.error).foregroundStyle(.red) }
+                    if !notifications.error.isEmpty { Text(notifications.error).foregroundStyle(FleetTheme.red) }
                 }
             }.padding(20)
         }

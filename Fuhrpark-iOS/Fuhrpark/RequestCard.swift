@@ -44,6 +44,13 @@ struct RequestCard: View {
         }
     }
 
+    /// Offene Einzelanfrage mit zugeteiltem Fahrzeug: lässt sich direkt aus der Liste entscheiden.
+    /// Alles andere (Sammelanfragen, Änderungswünsche, Anhänger, fehlendes Fahrzeug) öffnet die Details.
+    static func quickDecidable(_ record: Record) -> Bool {
+        record.text("status") == "Offen" && !record.text("vehicleId").isEmpty
+            && record.object("proposal").fields.isEmpty && record.text("towVehicleId").isEmpty
+    }
+
     private func deleteGroup() async throws {
         let positions = store.data.rows("requests").filter { $0.text("requestGroup") == groupID }.map(\.identity)
         var remaining = positions.count
@@ -178,5 +185,83 @@ struct ReadOnlyNotice: View {
             .padding(.horizontal, 14).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+
+/// Schnelle Entscheidung aus der Anfragenliste; der Server prüft Verfügbarkeit und Version wie im Editor.
+@MainActor
+func decideRequest(_ record: Record, status: String, store: FleetStore) async throws {
+    let token = key()
+    var input: Fields = [
+        "start": record.text("start"), "end": record.text("end"), "allDay": record.flag("allDay"),
+        "name": record.text("name"), "purpose": record.text("purpose"), "notes": record.text("notes"),
+        "admin": record.text("admin"), "location": record.text("location"),
+        "type": record.text("requestedType"), "vehicleId": record.text("vehicleId"), "towVehicleId": "",
+        "requestKey": token, "editToken": token, "version": record.number("version"), "status": status,
+    ]
+    if status == "Abgelehnt" && record.text("admin").isEmpty { input["admin"] = "" }
+    try await store.action("/api/requests/" + record.id, input)
+    try await store.refresh()
+}
+
+/// Wischen nach rechts gibt frei, nach links lehnt ab. Funktioniert in einer ScrollView,
+/// weil nur deutlich waagerechte Bewegungen die Karte verschieben.
+struct SwipeDecision<Content: View>: View {
+    let enabled: Bool
+    let approve: () -> Void
+    let reject: () -> Void
+    @ViewBuilder let content: Content
+    @State private var offset: CGFloat = 0
+    @State private var horizontal: Bool?
+    /// Während und kurz nach dem Wischen öffnet ein Loslassen nicht die Details.
+    @State private var swiping = false
+    private let threshold: CGFloat = 96
+
+    var body: some View {
+        if enabled {
+            ZStack {
+                HStack {
+                    Label("Freigeben", systemImage: "checkmark.circle.fill")
+                        .opacity(offset > 12 ? 1 : 0)
+                    Spacer()
+                    Label("Ablehnen", systemImage: "xmark.circle.fill")
+                        .opacity(offset < -12 ? 1 : 0)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 22)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(offset >= 0 ? FleetTheme.green : FleetTheme.red, in: RoundedRectangle(cornerRadius: 20))
+                .opacity(offset == 0 ? 0 : 1)
+                .accessibilityHidden(true)
+                content
+                    .disabled(swiping)
+                    .offset(x: offset)
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 18)
+                            .onChanged { value in
+                                if horizontal == nil {
+                                    horizontal = abs(value.translation.width) > abs(value.translation.height) * 1.6
+                                }
+                                guard horizontal == true else { return }
+                                swiping = true
+                                offset = value.translation.width
+                            }
+                            .onEnded { value in
+                                defer {
+                                    horizontal = nil
+                                    Task { try? await Task.sleep(for: .milliseconds(350)); swiping = false }
+                                }
+                                guard horizontal == true else { return }
+                                let width = value.translation.width
+                                withAnimation(.snappy) { offset = 0 }
+                                if width > threshold { approve() } else if width < -threshold { reject() }
+                            })
+            }
+            .sensoryFeedback(.selection, trigger: abs(offset) > threshold)
+        } else {
+            content
+        }
     }
 }

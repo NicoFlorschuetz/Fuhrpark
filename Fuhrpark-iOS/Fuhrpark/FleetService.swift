@@ -342,16 +342,16 @@ final class FleetStore {
     let retiringToken = token
     clear()
     let epoch = sessionEpoch
-    setLogoutMessage("Lokal abgemeldet. Serverwiderruf wird versucht …")
+    setLogoutMessage("Du bist abgemeldet.")
     #if targetEnvironment(simulator)
     if let fixture {
       do {
         _ = try await fixture.respond("/api/device-logout", [:])
         guard sessionEpoch == epoch else { return }
-        setLogoutMessage("Lokal abgemeldet. Serverwiderruf bestätigt.")
+        setLogoutMessage("Du bist abgemeldet.")
       } catch {
         guard sessionEpoch == epoch else { return }
-        setLogoutMessage("Lokal abgemeldet. Serverwiderruf nicht bestätigt – Server nicht erreichbar.")
+        setLogoutMessage(Self.offlineLogout)
       }
       return
     }
@@ -371,13 +371,15 @@ final class FleetStore {
       guard sessionEpoch == epoch else { return }
       let code = (response as? HTTPURLResponse)?.statusCode ?? 0
       setLogoutMessage((200..<300).contains(code) || code == 401
-        ? "Lokal abgemeldet. Serverwiderruf bestätigt."
-        : "Lokal abgemeldet. Serverwiderruf nicht bestätigt.")
+        ? "Du bist abgemeldet."
+        : Self.offlineLogout)
     } catch {
       guard sessionEpoch == epoch else { return }
-      setLogoutMessage("Lokal abgemeldet. Serverwiderruf nicht bestätigt – Server nicht erreichbar.")
+      setLogoutMessage(Self.offlineLogout)
     }
   }
+  /// Auf dem Gerät ist die Sitzung gelöscht; auf dem Server läuft sie von selbst ab.
+  static let offlineLogout = "Du bist abgemeldet. Der Server war gerade nicht erreichbar; die Sitzung dort läuft automatisch ab."
   private func setLogoutMessage(_ message: String) {
     logoutMessage = message
     UserDefaults.standard.set(message, forKey: "logoutMessage")

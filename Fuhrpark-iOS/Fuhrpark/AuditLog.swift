@@ -30,7 +30,7 @@ struct AuditLog: View {
                 }
                 .pickerStyle(.menu)
                 if !error.isEmpty {
-                    ContentCard { Text(error).foregroundStyle(.red) }
+                    ContentCard { Text(error).foregroundStyle(FleetTheme.red) }
                 } else if entries.isEmpty && !loading {
                     ContentUnavailableView("Noch keine Einträge", systemImage: "clock.arrow.circlepath",
                         description: Text("Änderungen erscheinen hier, sobald jemand etwas speichert."))

@@ -73,8 +73,14 @@ struct MaterialHome: View {
                                             selection: $filter)
                                 FleetSelection(title: "Fahrzeug", selection: $vehicle, choices: vehicleChoices)
                                 if visible.isEmpty {
-                                    ContentUnavailableView("Keine Materialmeldungen", systemImage: "shippingbox",
-                                        description: Text(reports.isEmpty ? "Aktuell liegen keine Meldungen vor." : "Passe deine Suche oder Filter an."))
+                                    if reports.isEmpty {
+                                        ContentUnavailableView {
+                                            Label("Alles in Ordnung", systemImage: "checkmark.circle").foregroundStyle(FleetTheme.green)
+                                        } description: { Text("Aktuell liegen keine Materialmeldungen vor.") }
+                                    } else {
+                                        ContentUnavailableView("Keine Materialmeldungen", systemImage: "shippingbox",
+                                            description: Text("Passe deine Suche oder Filter an."))
+                                    }
                                 }
                                 ForEach(visible) { report in
                                     VStack(alignment: .leading, spacing: 8) {
@@ -87,7 +93,7 @@ struct MaterialHome: View {
                                                 Spacer()
                                                 if report.flag("blocked") {
                                                     Label("Materialsperre", systemImage: "lock.fill")
-                                                        .font(.caption.bold()).foregroundStyle(.red)
+                                                        .font(.caption.bold()).foregroundStyle(FleetTheme.red)
                                                 }
                                             }
                                             RowTitle(title: report.text("item"), detail: report.text("callsign"))
@@ -211,7 +217,7 @@ struct MaterialEditor: View {
                 ContentCard {
                     StatusBadge(title: record.text("status"))
                     if record.flag("blocked") {
-                        Label("Materialsperre aktiv", systemImage: "lock.fill").foregroundStyle(.red)
+                        Label("Materialsperre aktiv", systemImage: "lock.fill").foregroundStyle(FleetTheme.red)
                     }
                     Text(record.text("item")).font(.title2.bold())
                     Label(record.text("callsign"), systemImage: "car.side").foregroundStyle(.secondary)
@@ -292,7 +298,7 @@ struct MaterialEditor: View {
                             if entry.fields["blocked"] != nil {
                                 Label(entry.flag("blocked") ? "Materialsperre aktiv" : "Keine Sperre durch diesen Mangel",
                                       systemImage: entry.flag("blocked") ? "lock.fill" : "lock.open")
-                                    .foregroundStyle(entry.flag("blocked") ? Color.red : Color.secondary)
+                                    .foregroundStyle(entry.flag("blocked") ? FleetTheme.red : Color.secondary)
                             }
                             if !entry.text("note").isEmpty { Text(entry.text("note")) }
                             if !entry.text("contact").isEmpty { Text(entry.text("contact")).font(.caption) }

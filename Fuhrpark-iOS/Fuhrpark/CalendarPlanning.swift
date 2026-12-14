@@ -79,7 +79,7 @@ struct CalendarEntryForm: View {
                 }
             }
             if draft.working { ProgressView("Termin abgleichen …") }
-            if !draft.error.isEmpty { Text(draft.error).foregroundStyle(.red).font(.subheadline) }
+            if !draft.error.isEmpty { Text(draft.error).foregroundStyle(FleetTheme.red).font(.subheadline) }
             if draft.options == nil && draft.isNew {
                 Button("Zielkalender erneut laden") { Task { await draft.loadOptions(using: store.calendarAPI) } }
             }

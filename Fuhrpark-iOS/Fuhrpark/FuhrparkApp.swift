@@ -126,8 +126,10 @@ struct Root: View {
             Label("Fahrzeugtafel", systemImage: "car.2")
           }.tag(0)
           NavigationStack { Requests() }.tabItem { Label("Anfragen", systemImage: "tray.full") }.tag(1)
+            .badge(openRequestCount)
           NavigationStack { Agenda() }.tabItem { Label("Plan", systemImage: "calendar") }.tag(2)
           NavigationStack { More(changeArea: changeArea) }.tabItem { Label("Mehr", systemImage: "ellipsis.circle") }.tag(3)
+            .badge(newDefectCount)
         }
         .task(id: FleetNotifications.shared.destination?.id) {
           guard let destination = FleetNotifications.shared.destination else { return }
@@ -163,12 +165,26 @@ struct Root: View {
   private func load() async {
     do { try await store.refresh() } catch { store.report(error) }
   }
+  /// Zähler an den Tabs: nur für Rollen, die etwas entscheiden können.
+  private var openRequestCount: Int {
+    guard store.access?.canEditFleet != false else { return 0 }
+    // Gleiche Zählung wie „Offene Anfragen“ auf der Fahrzeugtafel.
+    return store.data.rows("requests").filter { $0.text("status") == "Offen" }.count
+  }
+  private var newDefectCount: Int {
+    guard store.access?.canEditFleet != false else { return 0 }
+    return store.data.rows("defects").filter { $0.text("status") == "Neu" }.count
+  }
 }
 
 struct More: View {
     var changeArea: (() -> Void)? = nil
     @Environment(FleetStore.self) private var store
     private var settingsAllowed: Bool { store.access?.canManageSettings ?? false }
+    /// Gleiche Zahl wie der Zähler am Tab „Mehr“: hier liegt sie.
+    private var newDefects: Int {
+        store.access?.canEditFleet == false ? 0 : store.data.rows("defects").filter { $0.text("status") == "Neu" }.count
+    }
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
         ScrollView {
@@ -190,40 +206,78 @@ struct More: View {
                         }
                     }
                     NavigationLink { Maintenance() } label: {
-                        NavigationTile(title: "Instandhaltung", detail: "Mängel und Werkstatt", symbol: "wrench.and.screwdriver", color: FleetTheme.amber)
+                        NavigationTile(title: "Instandhaltung", detail: newDefects > 0 ? "\(newDefects) neue Meldung\(newDefects == 1 ? "" : "en")" : "Mängel und Werkstatt", symbol: "wrench.and.screwdriver", color: FleetTheme.amber)
                     }
                     NavigationLink { Vehicles(board: false) } label: {
                         NavigationTile(title: "Fahrzeuge", detail: "Stammdaten und Akten", symbol: "car.2.fill")
                     }
-                    if settingsAllowed {
-                        NavigationLink { SettingsPage(mail: true) } label: {
-                            NavigationTile(title: "E-Mail", detail: "Versand und Mitteilungen", symbol: "envelope", color: FleetTheme.green)
-                        }
+                }
+                if settingsAllowed {
+                    // Selten genutzte Verwaltungsseiten als ruhige Liste statt großer Kacheln.
+                    SectionHeading(title: "Verwaltung")
+                    MenuList {
                         NavigationLink { UserList() } label: {
-                            NavigationTile(title: "Benutzer", detail: "Personen und Rollen", symbol: "person.2")
+                            MenuListRow(title: "Benutzer", detail: "Personen und Rollen", symbol: "person.2")
                         }
+                        MenuDivider()
+                        NavigationLink { SettingsPage(mail: true) } label: {
+                            MenuListRow(title: "E-Mail", detail: "Versand und Mitteilungen", symbol: "envelope", color: FleetTheme.green)
+                        }
+                        MenuDivider()
                         NavigationLink { AuditLog() } label: {
-                            NavigationTile(title: "Protokoll", detail: "Wer hat was geändert", symbol: "clock.arrow.circlepath")
+                            MenuListRow(title: "Protokoll", detail: "Wer hat was geändert", symbol: "clock.arrow.circlepath")
+                        }
+                        MenuDivider()
+                        NavigationLink { SettingsPage(mail: false) } label: {
+                            MenuListRow(title: "Einstellungen", detail: "Kalender und Verbindungen", symbol: "slider.horizontal.3")
                         }
                     }
                 }
-                SectionHeading(title: "Einstellungen")
-                NavigationLink { NotificationSettings() } label: {
-                    ContentCard {
-                        MenuRow(title: "Benachrichtigungen",
-                                detail: store.access?.canEditFleet == false ? "Anfragen, Mängel, Sperren und TÜV" : "Anfragen, Mängel, Material und TÜV",
-                                symbol: "bell.badge")
+                SectionHeading(title: "Für dich")
+                MenuList {
+                    NavigationLink { NotificationSettings() } label: {
+                        MenuListRow(title: "Benachrichtigungen",
+                                    detail: store.access?.canEditFleet == false ? "Anfragen, Mängel, Sperren und TÜV" : "Anfragen, Mängel, Material und TÜV",
+                                    symbol: "bell.badge")
                     }
-                }
-                NavigationLink { SettingsPage(mail: false, accountOnly: !settingsAllowed) } label: {
-                    ContentCard {
-                        MenuRow(title: settingsAllowed ? "Einstellungen" : "Konto",
-                                detail: settingsAllowed ? "Kalender, Verbindungen und Konto" : "Rolle: " + (store.access?.fleetRoleTitle ?? "") + " · Abmelden",
-                                symbol: settingsAllowed ? "slider.horizontal.3" : "person.crop.circle")
+                    MenuDivider()
+                    NavigationLink { SettingsPage(mail: false, accountOnly: true) } label: {
+                        MenuListRow(title: "Konto", detail: "Rolle: " + (store.access?.fleetRoleTitle ?? "") + " · Abmelden",
+                                    symbol: "person.crop.circle")
                     }
                 }
             }.padding(20).buttonStyle(.plain)
-        }.background(FleetTheme.canvas).navigationTitle(store.access?.canEditFleet == false ? "Mehr" : "Verwaltung")
+        }.background(FleetTheme.canvas).navigationTitle("Mehr")
+    }
+}
+/// Feine Trennlinie zwischen zwei Zeilen einer MenuList.
+struct MenuDivider: View {
+    var body: some View { Divider().padding(.leading, 46) }
+}
+/// Mehrere Menüzeilen in einer Karte, getrennt durch MenuDivider.
+struct MenuList<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(spacing: 0) { content }
+        .padding(.horizontal, 16).padding(.vertical, 4)
+        .background(FleetTheme.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Color.primary.opacity(0.06), lineWidth: 1) }
+    }
+}
+struct MenuListRow: View {
+    let title: String
+    let detail: String
+    let symbol: String
+    var color: Color = FleetTheme.accent
+    var body: some View {
+        HStack(spacing: 14) {
+            MenuRow(title: title, detail: detail, symbol: symbol, color: color)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
     }
 }
 struct RowTitle: View {

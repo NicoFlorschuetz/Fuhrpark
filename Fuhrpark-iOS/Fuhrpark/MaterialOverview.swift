@@ -60,7 +60,7 @@ private struct MaterialLockRow: View {
         let lock = MaterialLockGroup.activeLock(report)
         VStack(alignment: .leading, spacing: 6) {
             Label(report.text("item") + " · " + report.text("issue"), systemImage: "exclamationmark.triangle")
-                .font(.headline).foregroundStyle(.red)
+                .font(.headline).foregroundStyle(FleetTheme.red)
             Text(lock?.text("note").isEmpty == false ? lock?.text("note") ?? "" : report.text("description"))
                 .font(.subheadline).foregroundStyle(.primary)
             if let lock {

@@ -6,6 +6,15 @@ struct Requests: View {
   @State private var search = ""
   @State private var status = ""
   @State private var suggestions = SuggestionBatch()
+  @State private var pendingDecision: Decision?
+  @State private var deciding = false
+  @AppStorage("swipeHintSeen") private var swipeHintSeen = false
+  @State private var decisionError: String?
+  private struct Decision: Identifiable {
+    let record: Record
+    let status: String
+    var id: String { record.id + status }
+  }
   var body: some View {
     let all = store.data.rows("requests")
     let pending = all.filter(SuggestionBatch.needsCheck)
@@ -36,19 +45,79 @@ struct Requests: View {
       SectionHeading(title: "Buchungen", detail: "\(all.filter { $0.text("status") == "Offen" }.count) offen")
       FilterChips(options: ["", "Offen", "Freigegeben", "Abgelehnt", "Storniert"], selection: $status)
       if rows.isEmpty {
-        ContentUnavailableView("Keine Anfragen", systemImage: "tray",
-          description: Text("Hier erscheinen Anfragen, die zu deiner Auswahl passen."))
+        if search.isEmpty && (status == "Offen" || all.isEmpty) {
+          ContentUnavailableView {
+            Label(all.isEmpty ? "Noch keine Anfragen" : "Alles erledigt", systemImage: "checkmark.circle")
+              .foregroundStyle(FleetTheme.green)
+          } description: {
+            Text(all.isEmpty ? "Neue Anfragen erscheinen hier automatisch." : "Keine offenen Anfragen. Neue erscheinen hier automatisch.")
+          }
+        } else {
+          ContentUnavailableView("Keine Anfragen", systemImage: "tray",
+            description: Text("Hier erscheinen Anfragen, die zu deiner Auswahl passen."))
+        }
+      } else if !readOnly && !swipeHintSeen && rows.contains(where: RequestCard.quickDecidable) {
+        // Verschwindet nach der ersten Entscheidung per Wischen.
+        Label("Offene Anfragen nach rechts wischen zum Freigeben, nach links zum Ablehnen.", systemImage: "hand.draw")
+          .font(.caption).foregroundStyle(.secondary)
+          .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
       }
       ForEach(ids, id: \.self) { id in
         if let items = groups[id] {
           let summary = RequestSummary(all.filter { ($0.text("requestGroup").isEmpty ? $0.id : $0.text("requestGroup")) == id })
-          ContentCard { RequestCard(groupID: id, items: items, summary: summary, batch: suggestions) }
+          let single = items.count == 1 ? items.first : nil
+          SwipeDecision(enabled: !readOnly && single.map(RequestCard.quickDecidable) == true,
+                        approve: { if let single { pendingDecision = Decision(record: single, status: "Freigegeben") } },
+                        reject: { if let single { pendingDecision = Decision(record: single, status: "Abgelehnt") } }) {
+            ContentCard { RequestCard(groupID: id, items: items, summary: summary, batch: suggestions) }
+          }
+          .contextMenu {
+            if !readOnly, let single, RequestCard.quickDecidable(single) {
+              Button { pendingDecision = Decision(record: single, status: "Freigegeben") } label: {
+                Label("Freigeben", systemImage: "checkmark.circle")
+              }
+              Button(role: .destructive) { pendingDecision = Decision(record: single, status: "Abgelehnt") } label: {
+                Label("Ablehnen", systemImage: "xmark.circle")
+              }
+            }
+          }
         }
       }
       }.padding(20)
         .fleetListMotion(rows.map(\.id))
     }.disclosureGroupStyle(FleetDisclosureStyle()).background(FleetTheme.canvas).navigationTitle("Anfragen").toolbar { if !readOnly { BookVehicleToolbarItem() } }.searchable(text: $search, prompt: "Anlass, Name oder Fahrzeug").refreshable {
       do { try await store.refresh() } catch { store.report(error) }
+    }
+    .alert(
+      pendingDecision.map { ($0.status == "Freigegeben" ? "Freigeben: " : "Ablehnen: ") + $0.record.text("purpose") } ?? "",
+      isPresented: Binding(get: { pendingDecision != nil }, set: { if !$0 { pendingDecision = nil } }),
+      presenting: pendingDecision
+    ) { decision in
+      Button(decision.status == "Freigegeben" ? "Freigeben" : "Ablehnen",
+             role: decision.status == "Abgelehnt" ? .destructive : nil) {
+        Task {
+          deciding = true
+          defer { deciding = false }
+          do {
+            try await decideRequest(decision.record, status: decision.status, store: store)
+            swipeHintSeen = true
+          } catch is CancellationError {
+          } catch {
+            // Z. B. Fahrzeug inzwischen belegt: direkt hier zeigen, nicht nur auf der Fahrzeugtafel.
+            decisionError = error.localizedDescription
+          }
+        }
+      }
+      Button("Abbrechen", role: .cancel) {}
+    } message: { decision in
+      Text(decision.record.text("vehicle") + " · " + readable(decision.record.text("start"))
+        + (decision.status == "Abgelehnt" ? "\nEinen Ablehnungsgrund kannst du in den Details eintragen." : ""))
+    }
+    .overlay { if deciding { ProgressView().controlSize(.large) } }
+    .alert("Nicht gespeichert", isPresented: Binding(get: { decisionError != nil }, set: { if !$0 { decisionError = nil } })) {
+      Button("OK", role: .cancel) {}
+    } message: {
+      Text((decisionError ?? "") + "\nÖffne die Anfrage, um ein anderes Fahrzeug zu wählen.")
     }
     // Reload only when the set of open requests or one of their versions changes.
     .task(id: pending.map { $0.id + ":\($0.number("version"))" }) {

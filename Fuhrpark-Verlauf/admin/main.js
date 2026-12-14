@@ -972,3 +972,15 @@ function wireStaticControls(){
 function setBusy(value){busy=value}
 function setSelectedDay(value){selectedDay=value}
 export {boot,wireStaticControls,vehicles,data,connection,esc,statusTone,badge,toast,requestGroups,fmt,weekLink,edit,busy,call,applyState,vehicleReadiness,calendarMonth,calendarTime,calendarRange,selectedDay,localStamp,nextDay,loadCalendar,setBusy,setSelectedDay};
+
+// Auf schmalen Bildschirmen werden Tabellen zu Karten; jede Zelle bekommt dafür ihre Spaltenüberschrift.
+function labelTableCells(root=document) {
+  for (const table of root.querySelectorAll('.tablewrap table')) {
+    const heads=[...table.querySelectorAll('thead th')].map(th=>th.textContent.trim());
+    if (!heads.length) continue;
+    for (const row of table.querySelectorAll('tbody tr'))
+      [...row.children].forEach((cell,index)=>{ if (heads[index] && cell.dataset.label!==heads[index]) cell.dataset.label=heads[index]; });
+  }
+}
+labelTableCells();
+if (typeof MutationObserver==='function') new MutationObserver(()=>labelTableCells()).observe(document.body,{childList:true,subtree:true});

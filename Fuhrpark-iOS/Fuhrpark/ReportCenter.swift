@@ -81,7 +81,7 @@ private struct ReportDraftList: View {
                         editing = draft
                     } catch { self.error = error.localizedDescription }
                 }.buttonStyle(FleetActionStyle(prominent: true))
-                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                if !error.isEmpty { Text(error).foregroundStyle(FleetTheme.red) }
                 ForEach(vault.drafts.sorted { $0.updatedAt > $1.updatedAt }) { draft in
                     Button { editing = draft } label: {
                         ContentCard {
@@ -177,7 +177,7 @@ struct ReportDraftEditor: View {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }
                 }
-                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                if !error.isEmpty { Text(error).foregroundStyle(FleetTheme.red) }
                 Text(savedLocally ? "Geschützt auf diesem iPhone gespeichert." : "Lokales Speichern fehlgeschlagen.")
                     .font(.caption).foregroundStyle(.secondary)
                 if draft.status != .reported {

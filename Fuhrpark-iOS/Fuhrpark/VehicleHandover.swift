@@ -27,7 +27,7 @@ struct VehicleHandover: View {
                         Text(role == "fleet" ? "Fuhrpark-Übergabe" : "Material-Übergabe").font(.headline)
                         let blocks = data.fields["blocks"] as? [String] ?? []
                         Text(blocks.isEmpty ? "Keine hinterlegte Sperre im angezeigten Stand." : "Sperrgrund: " + blocks.joined(separator: ", "))
-                            .foregroundStyle(blocks.isEmpty ? Color.primary : Color.red)
+                            .foregroundStyle(blocks.isEmpty ? Color.primary : FleetTheme.red)
                         Text("Die Kenntnisnahme gibt das Fahrzeug nicht frei und ersetzt keine Verfügbarkeitsprüfung.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -38,7 +38,7 @@ struct VehicleHandover: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(row.text("area") == "material" ? "Material" : "Fahrzeug").font(.caption).foregroundStyle(.secondary)
                                 Text(row.text("title"))
-                                if row.flag("blocked") { Label("Sperre aktiv", systemImage: "lock.fill").foregroundStyle(.red) }
+                                if row.flag("blocked") { Label("Sperre aktiv", systemImage: "lock.fill").foregroundStyle(FleetTheme.red) }
                             }
                         }
                     }
@@ -63,7 +63,7 @@ struct VehicleHandover: View {
                                    || store.access?.roles.contains(role) != true)
                     }
                 }
-                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                if !error.isEmpty { Text(error).foregroundStyle(FleetTheme.red) }
             }.padding(20)
         }
         .background(FleetTheme.canvas)
