@@ -51,6 +51,8 @@ final class MobileFixture {
         } else if path.hasPrefix("/api/calendar") {
             if let body { value = try await calendar.calendarWrite(path, body).fields }
             else { value = try await calendar.calendarRead(path).fields }
+        } else if path == "/api/checklist-overview" || path == "/api/checklist-runs/resolve" {
+            value = ["due": [], "open": [], "recent": [], "problemKinds": [:]] as Fields
         } else if path.hasPrefix("/api/known-defects") { value = [] as [Fields] }
         else if path == "/api/defect-report", let body {
             let id = body["requestKey"] as? String ?? ""

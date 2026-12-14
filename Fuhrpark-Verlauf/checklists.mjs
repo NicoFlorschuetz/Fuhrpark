@@ -54,10 +54,12 @@ function cleanTemplate(input) {
   };
 }
 
-// Würzburg startet mit den abgetippten Papierlisten; andere Organisationen mit einer leeren Liste.
+// Würzburg startet mit den abgetippten Papierlisten als Entwurf, die Demo mit denselben Listen aktiv
+// (zum Ausprobieren über den QR-Code); andere Organisationen mit einer leeren Liste.
 function startTemplates(env) {
-  const home=!env.ORG || env.ORG.slug==='juhw';
-  return home?checklistDrafts.map(draft=>({...draft,status:'entwurf',revision:0,updatedAt:0,updatedBy:''})):[];
+  const slug=env.ORG?.slug || 'juhw';
+  if (slug!=='juhw' && slug!=='demo') return [];
+  return checklistDrafts.map(draft=>({...draft,status:slug==='demo'?'aktiv':'entwurf',revision:0,updatedAt:0,updatedBy:''}));
 }
 async function loadTemplates(db,env) {
   const row=await db.prepare('SELECT value FROM settings WHERE name=?').bind(settingName).first();

@@ -58,3 +58,16 @@ test('persistent report key retries do not duplicate vehicle or material report'
  }
  assert.equal(DB.prepare('SELECT workshop FROM fleet_assets WHERE id=?').bind(vehicle).first().workshop,0);
 });
+test('App: Checklisten-Übersicht für Verwaltung und Materialwart über die Gerätesitzung',async t=>{
+ const {call}=fixture(t);
+ for (const role of ['fleet','material']) {
+  const response=await call(role,'/api/checklist-overview');
+  assert.equal(response.status,200,role);
+  const body=await response.json();
+  assert.ok(Array.isArray(body.due) && Array.isArray(body.open) && Array.isArray(body.recent),role);
+ }
+ assert.equal((await call('revoked','/api/checklist-overview')).status,401);
+ // Unbekannter Check: Rechte stimmen, daher kein 403 (die App würde sonst die Sitzung verwerfen).
+ const missing=await call('material','/api/checklist-runs/resolve',{id:'f'.repeat(32)});
+ assert.equal(missing.status,400);
+});

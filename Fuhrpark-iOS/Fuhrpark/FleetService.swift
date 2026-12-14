@@ -188,6 +188,12 @@ final class FleetStore {
     seenDefects = current
     UserDefaults.standard.set(Array(current), forKey: Self.seenDefectsKey)
   }
+  /// Checklisten: offene Abweichungen zum Auffüllen plus überfällige Checks; Zähler an Kachel und Tab.
+  var checklistAttention = 0
+  func refreshChecklistAttention() async {
+    guard signedIn, let result = try? await result("/api/checklist-overview") as? Fields else { return }
+    checklistAttention = ChecklistSummary(Record(result)).attention
+  }
   var notice: String?
   var loading = false
   private var generation = 0
@@ -350,6 +356,7 @@ final class FleetStore {
   }
   private func clear() {
     sessionEpoch = UUID()
+    checklistAttention = 0
     generation += 1
     access = nil
     rolesConfirmed = false

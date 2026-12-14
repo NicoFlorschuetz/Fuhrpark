@@ -129,7 +129,7 @@ struct Root: View {
             .badge(openRequestCount)
           NavigationStack { Agenda() }.tabItem { Label("Plan", systemImage: "calendar") }.tag(2)
           NavigationStack { More(changeArea: changeArea) }.tabItem { Label("Mehr", systemImage: "ellipsis.circle") }.tag(3)
-            .badge(store.unseenDefectCount)
+            .badge(store.unseenDefectCount + checklistBadge)
         }
         .task(id: FleetNotifications.shared.destination?.id) {
           guard let destination = FleetNotifications.shared.destination else { return }
@@ -164,7 +164,10 @@ struct Root: View {
   }
   private func load() async {
     do { try await store.refresh() } catch { store.report(error) }
+    await store.refreshChecklistAttention()
   }
+  /// Checklisten zählen nur für Rollen, die auffüllen oder erledigen können.
+  private var checklistBadge: Int { store.access?.canEditFleet == false ? 0 : store.checklistAttention }
   /// Zähler an den Tabs: nur für Rollen, die etwas entscheiden können.
   private var openRequestCount: Int {
     guard store.access?.canEditFleet != false else { return 0 }
@@ -179,6 +182,8 @@ struct More: View {
     private var settingsAllowed: Bool { store.access?.canManageSettings ?? false }
     /// Gleiche Zahl wie der Zähler am Tab „Mehr“: hier liegt sie.
     private var newDefects: Int { store.unseenDefectCount }
+    private var checklistBadge: Int { store.access?.canEditFleet == false ? 0 : store.checklistAttention }
+    private var checklistDetail: String { checklistBadge > 0 ? "\(checklistBadge) offen" : "Auffüllen und Fälligkeit" }
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
         ScrollView {
@@ -204,6 +209,9 @@ struct More: View {
                     }
                     NavigationLink { Vehicles(board: false) } label: {
                         NavigationTile(title: "Fahrzeuge", detail: "Stammdaten und Akten", symbol: "car.2.fill")
+                    }
+                    NavigationLink { ChecklistOverview() } label: {
+                        NavigationTile(title: "Checklisten", detail: checklistDetail, symbol: "checklist.checked", color: FleetTheme.green, badge: checklistBadge)
                     }
                 }
                 if settingsAllowed {

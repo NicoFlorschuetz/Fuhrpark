@@ -61,6 +61,19 @@ struct MaterialHome: View {
                                 } label: {
                                     Label("Materialmangel melden", systemImage: "plus.circle.fill")
                                 }.buttonStyle(FleetActionStyle())
+                                NavigationLink {
+                                    ChecklistOverview()
+                                } label: {
+                                    HStack {
+                                        Label("Checklisten", systemImage: "checklist.checked")
+                                        if store.checklistAttention > 0 {
+                                            Text("\(store.checklistAttention)").font(.caption.bold()).foregroundStyle(.white)
+                                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                                .background(FleetTheme.red, in: Capsule())
+                                                .accessibilityLabel("\(store.checklistAttention) offen")
+                                        }
+                                    }
+                                }.buttonStyle(FleetActionStyle())
                                 if FleetFeatures.handover {
                                     NavigationLink {
                                         HandoverVehicleList(role: "material")
@@ -174,6 +187,7 @@ struct MaterialHome: View {
             }
             return Record(["reports": reports.map(\.fields)])
         }
+        await store.refreshChecklistAttention()
     }
 
 }
