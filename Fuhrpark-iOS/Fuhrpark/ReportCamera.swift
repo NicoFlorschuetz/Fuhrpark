@@ -4,7 +4,7 @@ import UIKit
 
 enum VehicleQR {
     static func vehicleID(_ text: String, origin: String? = nil) -> String? {
-        // Basisadressen mit Pfad, z. B. https://fuhrpark-planer.de/wue; alte Würzburger Karten ohne Kürzel.
+        // Basisadressen mit Pfad, z. B. https://fuhrpark-planer.de/juhw; alte Würzburger Karten ohne Kürzel.
         let origins = origin.map { [$0] } ?? [FleetStore.origin]
             + (FleetStore.servesWuerzburg ? [FleetStore.wuerzburgOrigin] + FleetStore.legacyOrigins : [])
         guard let link = URLComponents(string: text), link.scheme == "https",

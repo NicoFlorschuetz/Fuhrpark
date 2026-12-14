@@ -169,7 +169,8 @@ async function deleteDefect(env,{id,version}) {
 }
 
 function defectCard(origin,vehicle,ios=false) {
-  const link=new URL('/maengelmeldung',origin);
+  // origin enthält das Kürzel (…/juhw); new URL('/…',origin) würde es verwerfen.
+  const link=new URL(String(origin).replace(/\/$/,'')+'/maengelmeldung');
   link.searchParams.set('fahrzeug',vehicle.id);
   const qr=new QRCode(0,0);
   qr.addData(link.href);qr.make();

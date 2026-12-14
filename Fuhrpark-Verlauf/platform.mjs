@@ -4,7 +4,8 @@
 //   fuhrpark-planer.de/login          Kürzel eingeben → /<kürzel>/login
 //   fuhrpark-planer.de/<kürzel>/…     Bereich einer Organisation (Login, Verwaltung, Formulare, API)
 //   fuhrpark-planer.de/plattform      Dashboard für alle Organisationen (nur PLATFORM_ADMIN_EMAIL)
-//   wuerzburg.fuhrpark-planer.de/…    alte Würzburger Adresse: API und App wie bisher, Seiten → /wue/…
+//   wuerzburg.fuhrpark-planer.de/…    alte Würzburger Adresse: API und App wie bisher, Seiten → /juhw/…
+//   fuhrpark-planer.de/wue/…          früheres Kürzel von Würzburg: Seiten → /juhw/…, App und Abos direkt
 //
 // Das Verzeichnis der Organisationen liegt in der D1-Datenbank PLATFORM (plattform-migrations/).
 // Würzburg und die Demo nutzen weiter ihre D1-Datenbanken (storage d1:DB, d1:DEMO_DB); neue
@@ -22,12 +23,17 @@ const rootHost='fuhrpark-planer.de';
 const legacyHost='wuerzburg.fuhrpark-planer.de';
 const rootOrigin='https://'+rootHost;
 const slugPattern=/^[a-z][a-z0-9]{1,11}$/;
+// Würzburg (Johanniter-Unfall-Hilfe Würzburg); hängt an der D1 DB und lässt sich nicht sperren oder löschen.
+const homeSlug='juhw';
+// Frühere Kürzel → heutiges Kürzel. Gedruckte Karten, Kalender-Abos und ältere App-Sitzungen nutzen sie weiter.
+// Umbenennen geht nur bei D1-Organisationen: Durable Objects und Fotos hängen am Kürzel.
+const renamedOrgs={wue:homeSlug};
 // Pfade der Startseite, die auch aus dem Bereich einer Organisation heraus auf die Hauptadresse zeigen.
 const rootPaths=/^\/(?:$|#|\?|produkt\/|produktbilder\/|datenschutz|impressum|nutzungsbedingungen|support|logo\.png)/;
 // Kürzel, die mit Pfaden der Plattform kollidieren würden.
 const reserved=new Set(['plattform','produkt','produktbilder','login','los','api','ios','oauth','anfrage','status',
   'maengelmeldung','verwaltung','materialverwaltung','datenschutz','impressum','nutzungsbedingungen','support',
-  'kalender','admin','app','hilfe','www','anmelden','abmelden','static','assets']);
+  'kalender','admin','app','hilfe','www','anmelden','abmelden','static','assets',...Object.keys(renamedOrgs)]);
 // Ziele, für die die Startseite erst nach dem Kürzel fragt.
 const chooserTargets={login:'Anmelden',anfrage:'Fahrzeug anfragen',maengelmeldung:'Mangel melden',status:'Anfrage-Status',
   verwaltung:'Anmelden',materialverwaltung:'Anmelden'};
@@ -67,7 +73,7 @@ function orgEnv(env,org,codeLogin=true) {
   if (org.storage==='d1:DEMO_DB') {
     return {...demoEnv(env),DEMO_DB:env.DEMO_DB,CODE_LOGIN:codeLogin,PUBLIC_ORIGIN:base,ORG:org};
   }
-  return {...env,DB:orgDatabase(env,org),DEMO_DB:org.slug==='wue' && !codeLogin?env.DEMO_DB:undefined,
+  return {...env,DB:orgDatabase(env,org),DEMO_DB:org.slug===homeSlug && !codeLogin?env.DEMO_DB:undefined,
     BUCKET:prefixedBucket(env.BUCKET,org.storage==='d1:DB'?'':'org/'+org.slug+'/'),
     FUHRPARK_ADMIN_EMAIL:org.storage==='d1:DB'?env.FUHRPARK_ADMIN_EMAIL:(org.admin_email || ''),
     CODE_LOGIN:codeLogin,PUBLIC_ORIGIN:base,ORG:org};
@@ -329,7 +335,7 @@ async function platformApi(request,url,env,ctx,platformPage) {
     const email=input.adminEmail===undefined?org.admin_email:normalizedEmail(input.adminEmail);
     if (!name) return json({error:'Bitte einen Namen eingeben.'},400);
     if (org.storage==='do' && !email) return json({error:'Bitte eine gültige E-Mail-Adresse eingeben.'},400);
-    if (org.slug==='wue' && status==='gesperrt') return json({error:'Würzburg lässt sich nicht sperren.'},400);
+    if (org.slug===homeSlug && status==='gesperrt') return json({error:'Würzburg lässt sich nicht sperren.'},400);
     await db.prepare('UPDATE organizations SET name=?,status=?,admin_email=? WHERE slug=?').bind(name,status,org.storage==='do'?email:org.admin_email,slug).run();
     if (org.storage==='do' && email && email!==org.admin_email) {
       await orgDatabase(env,org).prepare(`INSERT INTO users(email,name,roles) VALUES(?,'','["admin"]') ON CONFLICT(email) DO UPDATE SET roles=CASE WHEN roles LIKE '%"admin"%' THEN roles ELSE json_insert(roles,'$[#]','admin') END`).bind(email).run();
@@ -364,11 +370,11 @@ async function route(request,env,ctx,handle,pages) {
     if (!keep && platformReady) {
       if (path==='/' ) return Response.redirect(rootOrigin+'/'+url.search,302);
       if (rootPaths.test(path)) return Response.redirect(rootOrigin+path+url.search,301);
-      return Response.redirect(rootOrigin+'/wue'+path+url.search,301);
+      return Response.redirect(rootOrigin+'/'+homeSlug+path+url.search,301);
     }
     // App-Versionen bis Build 4 und gedruckte Kalender-Abos sprechen weiter die alte Adresse an.
     if (!platformReady) return handle(request,env,ctx);
-    const org=await findOrg(env,'wue');
+    const org=await findOrg(env,homeSlug);
     return withTenant(tenantFor(org,'https://'+legacyHost),()=>handle(request,orgEnv(env,org,false),ctx));
   }
   if (host!==rootHost || !platformReady) return handle(request,env,ctx);
@@ -376,6 +382,11 @@ async function route(request,env,ctx,handle,pages) {
   if (rootPaths.test(path)) return withTenant({},()=>handle(request,{...env,CODE_LOGIN:true},ctx));
   if (path==='/plattform' || path.startsWith('/plattform/')) return platformApi(request,url,env,ctx,pages.platform);
   const target=path.replace(/^\/|\/$/g,'');
+  if (target==='maengelmeldung' && url.searchParams.get('fahrzeug')) {
+    // Meldekarten ohne Kürzel (Druckfehler bis Dezember 2026): Organisation über das Fahrzeug finden.
+    const org=await orgOfVehicle(env,url.searchParams.get('fahrzeug'));
+    if (org) return Response.redirect(rootOrigin+'/'+org.slug+'/maengelmeldung'+url.search,302);
+  }
   if (Object.hasOwn(chooserTargets,target)) return chooserPage(pages.login,target);
   if (path==='/los') {
     const slug=String(url.searchParams.get('kuerzel') || '').trim().toLowerCase();
@@ -385,9 +396,15 @@ async function route(request,env,ctx,handle,pages) {
     return Response.redirect(rootOrigin+'/'+org.slug+'/'+goal,302);
   }
   const match=/^\/([a-z][a-z0-9]{1,11})(\/.*)?$/.exec(path);
-  const org=match?await findOrg(env,match[1]):null;
   // Die App fragt direkt /<kürzel>/ios/… und /<kürzel>/api/… ab und braucht eine lesbare Fehlermeldung.
   const appCall=/^\/[a-z0-9]+\/(?:api|ios)\//.test(path);
+  if (match && Object.hasOwn(renamedOrgs,match[1])) {
+    const rest=match[2] || '/', moved=rootOrigin+'/'+renamedOrgs[match[1]]+rest+url.search;
+    // Seiten ziehen sichtbar um; App, Formular-Absendungen und Kalender-Abos laufen ohne Umleitung weiter.
+    if (request.method==='GET' && !appCall && !rest.startsWith('/kalender/')) return Response.redirect(moved,301);
+    return route(new Request(moved,request),env,ctx,handle,pages);
+  }
+  const org=match?await findOrg(env,match[1]):null;
   if (!org && appCall) return json({error:'Zu diesem Kürzel gibt es keine Organisation.'},404);
   if (!org) return rootFallback(request,url,env,pages);
   if (org.status!=='aktiv' && appCall) return json({error:'Diese Organisation ist derzeit gesperrt.'},403);
@@ -398,6 +415,15 @@ async function route(request,env,ctx,handle,pages) {
 }
 // Pfade ohne Kürzel, die aus einer Seite der Organisation kommen (z. B. ein Bild, dessen Adresse vor
 // dem Umschreiben geladen wurde), finden über den Referer zurück.
+async function orgOfVehicle(env,id) {
+  // Ältere Würzburger Fahrzeuge heißen wie ihr Funkrufname („AK Wü 41/72/1“); die ID wird nur gebunden.
+  if (!id || id.length>100) return null;
+  for (const org of await activeOrgs(env)) {
+    const db=orgDatabase(env,org);
+    if (db && await db.prepare('SELECT 1 FROM fleet_assets WHERE id=?').bind(id).first().catch(()=>null)) return org;
+  }
+  return null;
+}
 async function rootFallback(request,url,env,pages) {
   const referer=request.headers.get('Referer') || '';
   const from=referer.startsWith(rootOrigin+'/')?/^\/([a-z][a-z0-9]{1,11})\//.exec(new URL(referer).pathname):null;
@@ -413,4 +439,4 @@ async function scheduledAll(env,run) {
   }
 }
 
-export {route,scheduledAll,orgEnv,orgDatabase,findOrg,scopeResponse,scopedPath,prefixedBucket,rootPaths,slugPattern,reserved,wuerzburgAccount,shell};
+export {homeSlug,renamedOrgs,route,scheduledAll,orgEnv,orgDatabase,findOrg,scopeResponse,scopedPath,prefixedBucket,rootPaths,slugPattern,reserved,wuerzburgAccount,shell};

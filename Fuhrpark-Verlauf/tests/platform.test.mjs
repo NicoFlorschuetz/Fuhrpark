@@ -112,12 +112,12 @@ test('Trigger mit Semikolons bleiben eine Anweisung',()=>{
 });
 
 test('Pfade bekommen das Kürzel, Seiten der Startseite nicht',()=>{
-  assert.equal(scopedPath('/api/requests','wue'),'/wue/api/requests');
-  assert.equal(scopedPath('/wue/verwaltung','wue'),'/wue/verwaltung');
-  assert.equal(scopedPath('/datenschutz','wue'),'/datenschutz');
-  assert.equal(scopedPath('/','wue'),'/');
-  assert.equal(scopedPath('//evil.example/x','wue'),'//evil.example/x');
-  assert.equal(scopedPath('/wuerzburg','wue'),'/wue/wuerzburg');
+  assert.equal(scopedPath('/api/requests','juhw'),'/juhw/api/requests');
+  assert.equal(scopedPath('/juhw/verwaltung','juhw'),'/juhw/verwaltung');
+  assert.equal(scopedPath('/datenschutz','juhw'),'/datenschutz');
+  assert.equal(scopedPath('/','juhw'),'/');
+  assert.equal(scopedPath('//evil.example/x','juhw'),'//evil.example/x');
+  assert.equal(scopedPath('/wuerzburg','juhw'),'/juhw/wuerzburg');
 });
 
 test('Startseite fragt nach dem Kürzel und leitet weiter',async t=>{
@@ -125,9 +125,9 @@ test('Startseite fragt nach dem Kürzel und leitet weiter',async t=>{
   assert.equal((await fetch(root+'/')).status,200);
   const chooser=await fetch(root+'/anfrage');
   assert.match(await chooser.text(),/Kürzel der Organisation/);
-  const go=await fetch(root+'/los?kuerzel=WUE&ziel=anfrage');
+  const go=await fetch(root+'/los?kuerzel=JUHW&ziel=anfrage');
   assert.equal(go.status,302);
-  assert.equal(go.headers.get('Location'),root+'/wue/anfrage');
+  assert.equal(go.headers.get('Location'),root+'/juhw/anfrage');
   const unknown=await fetch(root+'/los?kuerzel=XYZ&ziel=login');
   assert.equal(unknown.status,404);
   assert.match(await unknown.text(),/keine Organisation/);
@@ -137,7 +137,7 @@ test('Alte Würzburger Adresse: Seiten ziehen um, API und App bleiben',async t=>
   const {fetch}=setup(t);
   const page=await fetch('https://wuerzburg.fuhrpark-planer.de/maengelmeldung?fahrzeug=1');
   assert.equal(page.status,301);
-  assert.equal(page.headers.get('Location'),root+'/wue/maengelmeldung?fahrzeug=1');
+  assert.equal(page.headers.get('Location'),root+'/juhw/maengelmeldung?fahrzeug=1');
   const api=await fetch('https://wuerzburg.fuhrpark-planer.de/api/vehicle-types');
   assert.equal(api.status,200);
   assert.ok(Array.isArray(await api.json()));
@@ -145,12 +145,12 @@ test('Alte Würzburger Adresse: Seiten ziehen um, API und App bleiben',async t=>
 
 test('Seiten einer Organisation zeigen auf ihre eigenen Pfade',async t=>{
   const {fetch}=setup(t);
-  const response=await fetch(root+'/wue/anfrage');
+  const response=await fetch(root+'/juhw/anfrage');
   assert.equal(response.status,200);
   assert.equal(response.headers.get('Referrer-Policy'),'same-origin');
   const html=await response.text();
   assert.match(html,/window\.fuhrparkBase=b/);
-  assert.doesNotMatch(html,/\s(?:href|src|action)="\/(?!wue\/|datenschutz|impressum|nutzungsbedingungen|support|produkt|logo\.png|")/);
+  assert.doesNotMatch(html,/\s(?:href|src|action)="\/(?!juhw\/|datenschutz|impressum|nutzungsbedingungen|support|produkt|logo\.png|")/);
 });
 
 test('Plattform: anmelden, Organisation anlegen, dort anmelden, getrennte Daten',async t=>{
@@ -174,7 +174,7 @@ test('Plattform: anmelden, Organisation anlegen, dort anmelden, getrennte Daten'
   const duplicate=await fetch(root+'/plattform/api/create',{method:'POST',cookie:platformCookie,body:{name:'Doppelt',slug:'sw',adminEmail:'x@sw.test'}});
   assert.equal(duplicate.status,409);
   const overview=await (await fetch(root+'/plattform/api/overview',{cookie:platformCookie})).json();
-  assert.deepEqual(overview.organizations.map(org=>org.slug),['wue','demo','sw']);
+  assert.deepEqual(overview.organizations.map(org=>org.slug),['juhw','demo','sw']);
   assert.equal(overview.organizations[2].users,1);
 
   // Anmeldung in der neuen Organisation; der Code kommt über den Plattform-Absender.
@@ -208,9 +208,9 @@ test('Plattform: anmelden, Organisation anlegen, dort anmelden, getrennte Daten'
   assert.equal(saved.status,200,await saved.clone().text());
   const names=async slug=>(await (await fetch(root+'/'+slug+'/api/defect-vehicles')).json()).map(vehicle=>vehicle.name);
   assert.deepEqual(await names('sw'),['RTW Schweinfurt']);
-  assert.ok(!(await names('wue')).includes('RTW Schweinfurt'));
+  assert.ok(!(await names('juhw')).includes('RTW Schweinfurt'));
   // Die SW-Sitzung gilt in Würzburg nicht.
-  assert.equal((await fetch(root+'/wue/api/bootstrap',{cookie})).status,403);
+  assert.equal((await fetch(root+'/juhw/api/bootstrap',{cookie})).status,403);
   // Das Verzeichnis kennt die Würzburger Benutzer nicht als SW-Benutzer.
   await fetch(root+'/sw/login/code',{method:'POST',form:{email:'dispo@wue.test',return_to:'/login'}});
   assert.notEqual(sent.at(-1).to,'dispo@wue.test');
@@ -224,7 +224,7 @@ test('Plattform: anmelden, Organisation anlegen, dort anmelden, getrennte Daten'
   assert.equal(removed.status,200);
   assert.ok(env.ORG_DB.objects.get('sw').ctx.deleted);
   assert.equal((await fetch(root+'/sw/login')).status,404);
-  assert.equal((await fetch(root+'/plattform/api/delete',{method:'POST',cookie:platformCookie,body:{slug:'wue',confirm:'wue'}})).status,400);
+  assert.equal((await fetch(root+'/plattform/api/delete',{method:'POST',cookie:platformCookie,body:{slug:'juhw',confirm:'juhw'}})).status,400);
 });
 
 test('Eigene Betreiberadresse hat Vorrang vor der Würzburger Startadresse',async t=>{
@@ -251,22 +251,43 @@ test('Eigener Google-Client für den Plattform-Absender ersetzt die alte Verbind
   assert.ok(!JSON.stringify(overview).includes('"s"'));
 });
 
-test('Würzburg meldet sich unter /wue mit Code an und behält den festen Absender',async t=>{
+test('Würzburg meldet sich unter /juhw mit Code an und behält den festen Absender',async t=>{
   const {fetch,sent}=setup(t);
-  await fetch(root+'/wue/login/code',{method:'POST',form:{email:'dispo@wue.test',return_to:'/login'}});
+  await fetch(root+'/juhw/login/code',{method:'POST',form:{email:'dispo@wue.test',return_to:'/login'}});
   assert.equal(sent.at(-1).to,'dispo@wue.test');
   assert.equal(sent.at(-1).from,'juh.fuhrpark@gmail.com');
-  const login=await fetch(root+'/wue/login/verify',{method:'POST',form:{email:'dispo@wue.test',code:codeFrom(sent.at(-1)),return_to:'/login'}});
+  const login=await fetch(root+'/juhw/login/verify',{method:'POST',form:{email:'dispo@wue.test',code:codeFrom(sent.at(-1)),return_to:'/login'}});
   const cookie=cookieOf(login);
-  const next=await fetch(root+'/wue/login',{cookie});
+  const next=await fetch(root+'/juhw/login',{cookie});
   assert.equal(next.status,302);
-  assert.equal(next.headers.get('Location'),root+'/wue/verwaltung');
+  assert.equal(next.headers.get('Location'),root+'/juhw/verwaltung');
+
+  // Meldekarte: der QR-Code führt mit Kürzel direkt zum Formular des Fahrzeugs.
+  const vehicle='AK Wü 41/72/1', query='?fahrzeug='+encodeURIComponent(vehicle).replace(/%20/g,'+');
+  const card=await (await fetch(root+'/juhw/verwaltung/meldekarte?fahrzeug='+encodeURIComponent(vehicle),{cookie})).text();
+  assert.ok(card.includes(root+'/juhw/maengelmeldung?fahrzeug='),card.slice(0,300));
+  // Früher gedruckte Karten ohne Kürzel finden die Organisation über das Fahrzeug.
+  const old=await fetch(root+'/maengelmeldung'+query);
+  assert.equal(old.status,302);
+  assert.equal(old.headers.get('Location'),root+'/juhw/maengelmeldung'+query);
+  assert.match(await (await fetch(root+'/maengelmeldung?fahrzeug=unbekannt')).text(),/Kürzel der Organisation/);
+});
+
+test('Früheres Kürzel WUE: Seiten ziehen nach /juhw um, App und Abos laufen weiter',async t=>{
+  const {fetch}=setup(t);
+  const page=await fetch(root+'/wue/maengelmeldung?fahrzeug=1');
+  assert.equal(page.status,301);
+  assert.equal(page.headers.get('Location'),root+'/juhw/maengelmeldung?fahrzeug=1');
+  const api=await fetch(root+'/wue/api/vehicle-types');
+  assert.equal(api.status,200);
+  assert.ok(Array.isArray(await api.json()));
+  assert.equal((await fetch(root+'/los?kuerzel=WUE&ziel=login')).status,404);
 });
 
 test('Fremde Seiten ohne Kürzel finden über den Referer zurück',async t=>{
   const {fetch}=setup(t);
-  const response=await fetch(root+'/api/defect-photo/abc',{headers:{Referer:root+'/wue/verwaltung'}});
+  const response=await fetch(root+'/api/defect-photo/abc',{headers:{Referer:root+'/juhw/verwaltung'}});
   assert.equal(response.status,307);
-  assert.equal(response.headers.get('Location'),'/wue/api/defect-photo/abc');
+  assert.equal(response.headers.get('Location'),'/juhw/api/defect-photo/abc');
   assert.equal((await fetch(root+'/api/irgendwas')).status,404);
 });

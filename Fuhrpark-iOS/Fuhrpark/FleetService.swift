@@ -108,10 +108,18 @@ final class FleetStore {
   /// Alte Würzburger Adresse. Sitzungen ohne gespeichertes Kürzel (bis Build 4) laufen weiter darüber.
   nonisolated static let wuerzburgOrigin = "https://wuerzburg.fuhrpark-planer.de"
   /// Kürzel der Organisation, klein geschrieben; leer bei Sitzungen aus der Zeit vor den Organisationen.
-  nonisolated static var organisation: String { UserDefaults.standard.string(forKey: "organisation") ?? "" }
-  nonisolated static func setOrganisation(_ slug: String) {
-    UserDefaults.standard.set(slug.lowercased(), forKey: "organisation")
+  nonisolated static var organisation: String {
+    let stored = UserDefaults.standard.string(forKey: "organisation") ?? ""
+    return renamedOrganisations[stored] ?? stored
   }
+  nonisolated static func setOrganisation(_ slug: String) {
+    let slug = slug.lowercased()
+    UserDefaults.standard.set(renamedOrganisations[slug] ?? slug, forKey: "organisation")
+  }
+  /// Würzburg (Johanniter-Unfall-Hilfe Würzburg).
+  nonisolated static let homeOrganisation = "juhw"
+  /// Frühere Kürzel; der Server leitet sie ebenfalls weiter.
+  nonisolated static let renamedOrganisations = ["wue": homeOrganisation]
   nonisolated static func validOrganisation(_ slug: String) -> Bool {
     slug.lowercased().range(of: #"^[a-z][a-z0-9]{1,11}$"#, options: .regularExpression) != nil
   }
@@ -123,12 +131,14 @@ final class FleetStore {
   nonisolated static var requestOrigin: String { organisation.isEmpty ? wuerzburgOrigin : platformOrigin }
   /// Bezeichnung auf gedruckten Meldekarten.
   nonisolated static var organisationLabel: String {
-    organisation.isEmpty || organisation == "wue" ? "Fuhrpark Würzburg" : "Fuhrpark · " + organisation.uppercased()
+    organisation.isEmpty || organisation == homeOrganisation ? "Fuhrpark Würzburg" : "Fuhrpark · " + organisation.uppercased()
   }
   /// Gedruckte Meldekarten von vor der Umstellung gehören zu Würzburg.
-  nonisolated static var servesWuerzburg: Bool { organisation.isEmpty || organisation == "wue" }
-  /// Frühere Adressen, die noch auf gedruckten Meldekarten stehen.
-  nonisolated static let legacyOrigins = ["https://fuhrpark-wuerzburg.nifl01.chatgpt.site"]
+  nonisolated static var servesWuerzburg: Bool { organisation.isEmpty || organisation == homeOrganisation }
+  /// Frühere Adressen, die noch auf gedruckten Meldekarten stehen: alte Domain, früheres Kürzel /wue
+  /// und Karten aus der Webverwaltung, denen bis Dezember 2026 das Kürzel fehlte.
+  nonisolated static let legacyOrigins = ["https://fuhrpark-wuerzburg.nifl01.chatgpt.site",
+                                          platformOrigin + "/wue", platformOrigin]
   /// Anmeldeschritte vor der Gerätesitzung; Fehler dort beenden keine bestehende Sitzung.
   nonisolated static let signInPaths: Set<String> = ["/ios/exchange", "/ios/code", "/ios/verify"]
   private let network = URLSession(

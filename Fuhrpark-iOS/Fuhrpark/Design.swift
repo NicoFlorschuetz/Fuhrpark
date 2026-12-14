@@ -456,7 +456,7 @@ private struct CodeSignIn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !codeSent {
-                TextField("Kürzel der Organisation, z. B. WUE", text: $organisation)
+                TextField("Kürzel der Organisation, z. B. JUHW", text: $organisation)
                     .textContentType(.organizationName)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()

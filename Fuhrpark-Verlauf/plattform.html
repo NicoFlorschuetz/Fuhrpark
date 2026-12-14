@@ -116,7 +116,7 @@ code{background:var(--wash);padding:.1rem .35rem;border-radius:.3rem;font-size:.
     const button=(label,handler,cls)=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(cls)b.className=cls;b.addEventListener('click',handler);actions.append(b);};
     button('Umbenennen',async()=>{const name=prompt('Neuer Name für '+org.slug.toUpperCase(),org.name);if(name===null)return;await act('/plattform/api/update',{slug:org.slug,name});});
     if(org.storage==='do') button('Verwaltung ändern',async()=>{const adminEmail=prompt('E-Mail der Verwaltung für '+org.slug.toUpperCase(),org.adminEmail);if(adminEmail===null)return;await act('/plattform/api/update',{slug:org.slug,adminEmail});});
-    if(org.slug!=='wue') button(org.status==='aktiv'?'Sperren':'Entsperren',async()=>{
+    if(org.slug!=='juhw') button(org.status==='aktiv'?'Sperren':'Entsperren',async()=>{
       if(org.status==='aktiv'&&!confirm(org.name+' sperren? Niemand aus dieser Organisation kann sich dann anmelden oder Formulare nutzen.'))return;
       await act('/plattform/api/update',{slug:org.slug,status:org.status==='aktiv'?'gesperrt':'aktiv'});});
     if(org.storage==='do') button('Löschen',async()=>{

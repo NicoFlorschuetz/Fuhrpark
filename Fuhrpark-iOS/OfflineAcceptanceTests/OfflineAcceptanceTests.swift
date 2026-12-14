@@ -79,7 +79,10 @@ struct OfflineAcceptanceTests {
         // Alte Karten ohne Kürzel gehören zu Würzburg; das Ergebnis hängt also vom gespeicherten Kürzel ab.
         let saved = UserDefaults.standard.string(forKey: "organisation")
         defer { UserDefaults.standard.set(saved, forKey: "organisation") }
+        // Früheres Kürzel WUE gilt als JUHW; Karten mit /wue und ohne Kürzel bleiben gültig.
         UserDefaults.standard.set("wue", forKey: "organisation")
+        #expect(FleetStore.organisation == "juhw")
+        #expect(FleetStore.origin == "https://fuhrpark-planer.de/juhw")
         let path = "/maengelmeldung?fahrzeug=AK%20W%C3%BC%2041%2F71%2F70"
         #expect(VehicleQR.vehicleID(FleetStore.origin + path) == "AK Wü 41/71/70")
         for legacy in FleetStore.legacyOrigins {
