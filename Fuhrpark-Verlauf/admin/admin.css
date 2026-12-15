@@ -194,3 +194,19 @@ button.state-badge:hover{text-decoration:underline;text-underline-offset:.16em}
 .rights-cell input{width:1.2rem;height:1.2rem}.rights-na{color:var(--muted)}
 .side-links{margin-top:auto;display:grid;gap:.15rem}.side-links a{margin-top:0}
 @media(max-width:760px){.side-links{grid-column:2;grid-row:1;display:flex;gap:.8rem;flex-wrap:wrap;justify-content:flex-end}.rights-table th:not(:first-child),.rights-cell{width:auto}}
+
+/* MeisterTask-Einstellungen */
+#meisterTask .row{margin-bottom:.4rem}#meisterTask h2{margin:0}
+#meisterTask fieldset{border:1px solid var(--line);border-radius:.7rem;padding:.9rem 1.1rem 1.1rem;margin:1rem 0;min-width:0}
+#meisterTask legend{font-weight:700;color:var(--strong);padding:0 .4rem}
+.meister-hint{margin:.1rem 0 .7rem;color:var(--muted);font-size:.9rem}
+.meister-modes{display:grid;gap:.5rem;margin-bottom:.9rem}
+#meisterTask label.check{display:flex;align-items:flex-start;gap:.55rem;font-weight:500;cursor:pointer}
+#meisterTask label.check input{width:auto;margin:.2rem 0 0;flex:none}
+#meisterTask label.check small{display:block;color:var(--muted);font-weight:400;font-size:.85rem;margin-top:.1rem}
+.meister-pick{max-width:34rem}.meister-pick select{width:100%}
+.meister-vehicles{margin-top:1rem}.meister-vehicles table{width:100%;max-width:34rem}
+.meister-vehicles td,.meister-vehicles th{padding:.35rem .5rem;vertical-align:middle}.meister-vehicles td:first-child{white-space:nowrap;font-weight:600}
+.meister-vehicles select{width:100%;padding:.35rem .55rem;min-height:0}.meister-vehicles .matched{color:var(--muted);font-size:.8rem;display:block;font-weight:400}
+.meister-sync{margin:1.1rem 0 .2rem}
+.meister-note{color:var(--muted);font-size:.85rem;margin:.6rem 0 0}
