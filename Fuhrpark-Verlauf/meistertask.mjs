@@ -11,7 +11,8 @@ import {digest,put,setting} from './worker.mjs';
 const api='https://www.meistertask.com/api';
 const areas=['fleet','material'];
 const maxAttempts=8;
-const pollEvery=5*60000;
+// Der Zeitplan läuft minütlich; etwas unter einer Minute, damit jede Aufgabe auch wirklich jede Minute drankommt.
+const pollEvery=50000;
 const stamp=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 
 function meisterTaskEnabled(env) {
@@ -218,10 +219,10 @@ async function closeResolved(db,env,config) {
   }
 }
 
-// In MeisterTask erledigt → Mangel behoben. Fragt jede offene Aufgabe höchstens alle fünf Minuten ab.
+// In MeisterTask erledigt → Mangel behoben. Fragt jede offene Aufgabe etwa einmal pro Minute ab.
 async function pollTasks(db,env) {
   const now=Date.now();
-  const {results}=await db.prepare("SELECT report_id,area,task_id FROM meistertask_tasks WHERE state='linked' AND checked_at<=? ORDER BY checked_at LIMIT 25").bind(now-pollEvery).all();
+  const {results}=await db.prepare("SELECT report_id,area,task_id FROM meistertask_tasks WHERE state='linked' AND checked_at<=? ORDER BY checked_at LIMIT 60").bind(now-pollEvery).all();
   const audits=[];
   for (const link of results) {
     const key=[link.report_id,link.area];
@@ -277,9 +278,9 @@ async function vehicleColumns(db,env,target) {
   return bySection;
 }
 
-// Neue Aufgaben in Fahrzeug-Spalten als Mangel übernehmen (höchstens alle fünf Minuten). Aufgaben, die der
-// Fuhrparkplaner selbst angelegt hat, sind verknüpft und bleiben außen vor; ganz frische Aufgaben (unter drei
-// Minuten) kommen erst beim nächsten Lauf dran, damit eine gerade angelegte eigene Aufgabe schon verknüpft ist.
+// Neue Aufgaben in Fahrzeug-Spalten als Mangel übernehmen (etwa einmal pro Minute). Aufgaben, die der
+// Fuhrparkplaner selbst angelegt hat, sind verknüpft und bleiben außen vor; ganz frische Aufgaben (unter zwei
+// Minuten) kommen erst bei einem späteren Lauf dran, damit eine gerade angelegte eigene Aufgabe schon verknüpft ist.
 async function importTasks(db,env) {
   const target=(await meisterTaskConfig(db)).fleet;
   if (!target?.perVehicle || !target.importSince) return [];
@@ -295,7 +296,7 @@ async function importTasks(db,env) {
     for (const task of tasks) {
       const created=Date.parse(task.created_at);
       const vehicle=columns.get(task.section_id);
-      if (task.project_id!==target.projectId || !vehicle || !(created>=target.importSince) || now-created<180000) continue;
+      if (task.project_id!==target.projectId || !vehicle || !(created>=target.importSince) || now-created<120000) continue;
       if (await db.prepare('SELECT 1 FROM meistertask_tasks WHERE task_id=?').bind(task.id).first()) continue;
       const id=await digest('meistertask:'+task.id);
       const description=[String(task.name || '').trim(),String(task.notes || '').trim()].filter(Boolean).join('\n\n').slice(0,2000) || 'Aus MeisterTask übernommen';
