@@ -76,11 +76,18 @@ Hinweis: Die App richtet sich an Organisationen, die Fuhrpark nutzen. Anmelden k
 
 ### Neue Funktionen in dieser Version (bei Updates)
 
+Version 1.1:
+
 ```
-• Anmeldung direkt in der App per Code aus der E-Mail
-• Sperre mit Face ID, Touch ID oder Gerätecode
-• Vier Rollen: Verwaltung, Disposition, Materialwart und Einsicht
-• Ohne Anmeldung: QR-Meldekarte scannen für Fahrzeugcheck, Material auffüllen oder Mangel melden
+Neu in Version 1.1:
+
+• Checklisten: Fahrzeugchecks direkt in der App durchführen – Position für Position abhaken, Abweichungen mit Art und Hinweis erfassen. Ein angefangener Check bleibt gespeichert.
+• Material auffüllen: offene Positionen aus früheren Checks einzeln oder alle auf einmal als aufgefüllt melden.
+• Ohne Anmeldung: QR-Meldekarte am Fahrzeug scannen und direkt Fahrzeugcheck starten, Material auffüllen oder einen Mangel melden – mit Foto und Hinweis auf bereits gemeldete Mängel.
+• Alles läuft jetzt in der App, ohne Browserfenster.
+• Rolle Einsicht: eigener Startbildschirm mit Lesezugriff auf den Fuhrpark.
+• Tastatur: lässt sich überall per Tippen daneben, Wischen oder „Fertig“ schließen.
+• Verbesserungen und Fehlerbehebungen.
 ```
 
 ## 3. Bilder
