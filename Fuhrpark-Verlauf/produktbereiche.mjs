@@ -78,7 +78,7 @@ export const bereiche = [
 ];
 
 // Kopfzeile: Sprungmarken zur Startseite, auf allen Produktseiten gleich.
-const navigation = [['Funktionen', '/#funktionen'], ['Web', '/#web'], ['iOS-App', '/#app'], ['Rollen', '/#rollen']];
+const navigation = [['Ablauf', '/#ablauf'], ['Funktionen', '/#funktionen'], ['Web und App', '/#web-app'], ['Rollen', '/#rollen']];
 export function produktNavigation() {
   return navigation.map(([name, ziel]) => `<a href="${ziel}">${name}</a>`).join('');
 }
