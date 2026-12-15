@@ -149,6 +149,7 @@ function renderMeisterTask(state) {
     document.querySelector('input[name="meisterTask'+key+'Mode"][value="'+mode+'"]').checked=true;
     renderArea(key,current?.vehicles || {});
   }
+  $('meisterTaskFleetImport').checked=Boolean(state.config.fleet?.importSince);
   $('meisterTaskSync').checked=state.config.sync;
 }
 // Je Fahrzeug: Tabelle Fahrzeug → Spalte im Board der gewählten Spalte, vorbelegt mit dem passenden Namen.
@@ -157,6 +158,7 @@ function renderArea(key,saved) {
   $('meisterTask'+key+'Pick').hidden=mode==='off';
   $('meisterTask'+key+'Label').textContent=mode==='vehicle'?'Board und Ausweich-Spalte (für Fahrzeuge ohne eigene Spalte)':'Spalte';
   holder.hidden=mode!=='vehicle';
+  if ($('meisterTask'+key+'ImportRow')) $('meisterTask'+key+'ImportRow').hidden=mode!=='vehicle';
   if (mode!=='vehicle') return;
   const sectionId=Number($('meisterTask'+key).value);
   const project=meisterProjects.find(p=>p.sections.some(s=>s.id===sectionId));
@@ -199,7 +201,7 @@ function areaChoice(key,title) {
   if (mode==='off') return null;
   const section=$('meisterTask'+key).value;
   if (!section) throw Error(title+': Bitte eine Spalte wählen.');
-  return {section,perVehicle:mode==='vehicle',vehicles:mode==='vehicle'?vehicleColumns(key):{}};
+  return {section,perVehicle:mode==='vehicle',vehicles:mode==='vehicle'?vehicleColumns(key):{},importTasks:mode==='vehicle' && Boolean($('meisterTask'+key+'Import')?.checked)};
 }
 for (const [key] of meisterAreas) {
   if (!$('meisterTask'+key)) continue;

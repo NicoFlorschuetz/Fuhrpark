@@ -6,7 +6,7 @@ import {reviewDefect} from './defects.mjs';
 import {reviewMaterial} from './material.mjs';
 import {matchSection} from './meistertask-match.js';
 import {tenant} from './tenant.mjs';
-import {put,setting} from './worker.mjs';
+import {digest,put,setting} from './worker.mjs';
 
 const api='https://www.meistertask.com/api';
 const areas=['fleet','material'];
@@ -82,7 +82,7 @@ async function saveMeisterTask(db,env,input) {
     const project=boards.find(p=>p.sections.some(s=>s.id===id));
     if (!project) throw Error('Diese Spalte gibt es in MeisterTask nicht mehr. Bitte neu auswählen.');
     const section=project.sections.find(s=>s.id===id);
-    const result={projectId:project.id,projectName:project.name,projectToken:project.token,sectionId:section.id,sectionName:section.name,perVehicle:choice.perVehicle===true,vehicles:{}};
+    const result={projectId:project.id,projectName:project.name,projectToken:project.token,sectionId:section.id,sectionName:section.name,perVehicle:choice.perVehicle===true,vehicles:{},importSince:null};
     if (result.perVehicle) {
       if (typeof choice.vehicles!=='object' || choice.vehicles===null || Array.isArray(choice.vehicles)) throw Error('Bitte die Spalten der Fahrzeuge prüfen.');
       for (const [vehicle,column] of Object.entries(choice.vehicles)) {
@@ -96,7 +96,12 @@ async function saveMeisterTask(db,env,input) {
     return result;
   };
   if (typeof input?.sync!=='boolean') throw Error('Bitte den Abgleich prüfen.');
+  const previous=await meisterTaskConfig(db);
   const config={fleet:target(input.fleet),material:target(input.material),sync:input.sync};
+  // Rückrichtung nur bei „je Fahrzeug“: neue Aufgaben in Fahrzeug-Spalten werden Mängel. Stichtag ist das
+  // erste Einschalten, damit der Bestand des Boards nicht auf einmal als Mangel auftaucht.
+  if (config.fleet?.perVehicle && input.fleet?.importTasks===true)
+    config.fleet.importSince=previous.fleet?.importSince && previous.fleet.projectId===config.fleet.projectId?previous.fleet.importSince:Date.now();
   await put(db,'meistertask',config);
   // Ausgeschaltete Bereiche: wartende Meldungen nicht mehr senden.
   for (const area of areas) if (!config[area])
@@ -257,6 +262,58 @@ async function pollTasks(db,env) {
   return audits;
 }
 
+// Spalte → Fahrzeug für die Rückrichtung. Ausweich-Spalte und Spalten mit mehreren Fahrzeugen sind nicht eindeutig.
+async function vehicleColumns(db,env,target) {
+  const sections=(await everything(env,'/sections?status=active')).filter(s=>s.project_id===target.projectId);
+  const {results}=await db.prepare('SELECT id,name FROM fleet_assets').all();
+  const mapping=target.vehicles || {}, bySection=new Map(), clash=new Set();
+  for (const vehicle of results) {
+    const column=Object.hasOwn(mapping,vehicle.id)?mapping[vehicle.id]:matchSection(sections,vehicle.name)?.id;
+    if (!column || column===target.sectionId) continue;
+    if (bySection.has(column)) clash.add(column);
+    bySection.set(column,vehicle);
+  }
+  for (const column of clash) bySection.delete(column);
+  return bySection;
+}
+
+// Neue Aufgaben in Fahrzeug-Spalten als Mangel übernehmen (höchstens alle fünf Minuten). Aufgaben, die der
+// Fuhrparkplaner selbst angelegt hat, sind verknüpft und bleiben außen vor; ganz frische Aufgaben (unter drei
+// Minuten) kommen erst beim nächsten Lauf dran, damit eine gerade angelegte eigene Aufgabe schon verknüpft ist.
+async function importTasks(db,env) {
+  const target=(await meisterTaskConfig(db)).fleet;
+  if (!target?.perVehicle || !target.importSince) return [];
+  const now=Date.now();
+  const last=await setting(db,'meistertaskImportAt');
+  if (last && now-last<pollEvery) return [];
+  await put(db,'meistertaskImportAt',now);
+  const columns=await vehicleColumns(db,env,target);
+  const audits=[];
+  for (let page=1;page<=5;page++) {
+    const tasks=await meister(env,'/tasks?status=open&sort=-id&items=100&page='+page);
+    if (!Array.isArray(tasks) || !tasks.length) break;
+    for (const task of tasks) {
+      const created=Date.parse(task.created_at);
+      const vehicle=columns.get(task.section_id);
+      if (task.project_id!==target.projectId || !vehicle || !(created>=target.importSince) || now-created<180000) continue;
+      if (await db.prepare('SELECT 1 FROM meistertask_tasks WHERE task_id=?').bind(task.id).first()) continue;
+      const id=await digest('meistertask:'+task.id);
+      const description=[String(task.name || '').trim(),String(task.notes || '').trim()].filter(Boolean).join('\n\n').slice(0,2000) || 'Aus MeisterTask übernommen';
+      const history=[{at:now,kind:'meistertask',note:'In MeisterTask angelegt (Spalte „'+(task.section_name || vehicle.name)+'“) und übernommen.'}];
+      const saved=await db.batch([
+        db.prepare(`INSERT OR IGNORE INTO vehicle_defects(id,vehicle_id,callsign,description,assessment,contact,photo_key,created_at,status,blocked,history,workshop_required)
+          VALUES(?,?,?,?,'Unsicher','',NULL,?,'Neu',0,?,0)`).bind(id,vehicle.id,vehicle.name,description,created,JSON.stringify(history)),
+        db.prepare(`INSERT OR IGNORE INTO meistertask_tasks(report_id,area,task_id,task_token,state,checked_at,created_at) VALUES(?,'fleet',?,?,'linked',?,?)`)
+          .bind(id,task.id,String(task.token || ''),now,now)
+      ]);
+      if (saved[0].meta.changes) audits.push({area:'Instandhaltung',action:'Mangel aus MeisterTask übernommen',target:vehicle.name,detail:String(task.name || '').slice(0,80),public:true});
+    }
+    // Absteigend nach ID: Sobald Aufgaben vor dem Stichtag kommen, ist alles Neue gesehen.
+    if (tasks.length<100 || Date.parse(tasks.at(-1).created_at)<target.importSince) break;
+  }
+  return audits;
+}
+
 // Nach jeder ändernden Anfrage: Neues senden, Behobenes schließen.
 async function flushMeisterTask(db,env) {
   if (!meisterTaskEnabled(env)) return;
@@ -269,8 +326,8 @@ async function scheduledMeisterTask(db,env,record) {
   if (!meisterTaskEnabled(env)) return;
   await flushMeisterTask(db,env);
   const config=await meisterTaskConfig(db);
-  if (!config.sync) return;
-  for (const entry of await pollTasks(db,env)) await record(db,entry,'');
+  if (config.sync) for (const entry of await pollTasks(db,env)) await record(db,entry,'');
+  for (const entry of await importTasks(db,env).catch(()=>{console.error('MeisterTask import failed');return []})) await record(db,entry,'');
 }
 
 async function retryMeisterTask(db) {

@@ -23,8 +23,13 @@ test('MeisterTask: neue Mängel werden Aufgaben, Erledigt wird abgeglichen',asyn
     if (path==='/sections') return reply(sections);
     const create=/^\/sections\/(\d+)\/tasks$/.exec(path);
     if (create && options.method==='POST') {
-      const task={id:nextTask++,token:'T'+nextTask,status:1,...JSON.parse(options.body)};
+      const task={id:nextTask++,token:'T'+nextTask,status:1,project_id:1,section_id:Number(create[1]),created_at:new Date(Date.now()-600000).toISOString(),...JSON.parse(options.body)};
       tasks.set(task.id,task);return reply(task);
+    }
+    if (path==='/tasks') {
+      assert.equal(target.searchParams.get('status'),'open');
+      const page=Number(target.searchParams.get('page'));
+      return reply(page===1?[...tasks.values()].filter(task=>task.status===1).sort((a,b)=>b.id-a.id):[]);
     }
     const one=/^\/tasks\/(\d+)$/.exec(path);
     if (one && tasks.has(Number(one[1]))) {
@@ -127,6 +132,35 @@ test('MeisterTask: neue Mängel werden Aufgaben, Erledigt wird abgeglichen',asyn
   calls.length=0;
   assert.equal((await report('2','Wischer schmiert')).status,201);
   assert.deepEqual(calls.filter(c=>c.method==='POST' && c.path.endsWith('/tasks')).map(c=>c.path),['/sections/11/tasks']);
+
+  // Rückrichtung: neue Aufgaben in Fahrzeug-Spalten werden Mängel – nur ab Stichtag, nicht aus der
+  // Ausweich-Spalte, nicht ganz frisch, nicht aus anderen Boards und nie die eigenen.
+  const choice={section:11,perVehicle:true,vehicles:{[other.id]:21},importTasks:true};
+  const withImport=await (await call('/api/meistertask',admin,{fleet:choice,material:null,sync:true})).json();
+  assert.ok(withImport.config.fleet.importSince>Date.now()-60000);
+  await DB.prepare("UPDATE settings SET value=json_set(value,'$.fleet.importSince',?) WHERE name='meistertask'").bind(Date.now()-3600000).run();
+  const ago=minutes=>new Date(Date.now()-minutes*60000).toISOString();
+  for (const [id,section,project,minutes,name] of [[900,20,1,10,'Kratzer am Spiegel'],[901,11,1,10,'Allgemein'],[902,20,1,1,'Zu frisch'],
+    [903,20,2,10,'Anderes Board'],[904,20,1,120,'Vor dem Stichtag'],[905,21,1,20,'Hupe schnarrt']])
+    tasks.set(id,{id,token:'X'+id,name,notes:id===900?'Beifahrerseite':'',status:1,project_id:project,section_id:section,section_name:String(section),created_at:ago(minutes)});
+  const before=(await defects()).length;
+  await DB.prepare("DELETE FROM settings WHERE name='meistertaskImportAt'").run();
+  await tick();
+  const imported=(await defects()).filter(d=>d.history.some(h=>h.kind==='meistertask'));
+  assert.deepEqual(imported.map(d=>[d.vehicleId,d.description,d.status,d.assessment]).sort(),
+    [[ktw.id,'Kratzer am Spiegel\n\nBeifahrerseite','Neu','Unsicher'],[other.id,'Hupe schnarrt','Neu','Unsicher']].sort());
+  assert.equal((await defects()).length,before+2);
+  assert.ok((await (await call('/api/audit',admin)).json()).entries.some(e=>e.action==='Mangel aus MeisterTask übernommen'));
+  // Kein zweites Mal; erledigt in MeisterTask → behoben.
+  await DB.prepare("DELETE FROM settings WHERE name='meistertaskImportAt'").run();
+  tasks.get(900).status=2;
+  await DB.prepare('UPDATE meistertask_tasks SET checked_at=0').run();
+  await tick();
+  assert.equal((await defects()).length,before+2);
+  assert.equal((await defects()).find(d=>d.description.startsWith('Kratzer')).status,'Behoben');
+  // Ausschalten: Stichtag fällt weg.
+  const off=await (await call('/api/meistertask',admin,{fleet:{...choice,importTasks:false},material:null,sync:true})).json();
+  assert.equal(off.config.fleet.importSince,null);
 
   // Demo (Apple-Prüfzugang) und andere Organisationen bleiben außen vor.
   env={...env,REVIEW_DEMO:true};
