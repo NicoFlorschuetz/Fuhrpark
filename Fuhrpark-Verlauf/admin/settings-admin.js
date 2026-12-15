@@ -1,6 +1,7 @@
 // Einstellungen: Unterreiter, Rechte der Rollen, Links in der Seitenleiste.
 import {$} from './dom.js';
-import {applyState,call,toast} from './main.js';
+import {applyState,call,toast,vehicles} from './main.js';
+import {matchSection} from '../meistertask-match.js';
 
 const roleTitles={admin:'Verwaltung',dispatch:'Disposition',viewer:'Einsicht',material:'Materialwart'};
 let rightsDraft=null, rightsInfo=null, dirty=false;
@@ -102,7 +103,7 @@ document.addEventListener('admin-state',event=>{
 });
 
 // ---------- MeisterTask ----------
-let meisterLoading=null;
+let meisterLoading=null, meisterProjects=[];
 function sectionSelect(select,projects,current) {
   const off=document.createElement('option');off.value='';off.textContent='Aus – nicht übertragen';
   const groups=projects.map(project=>{
@@ -132,9 +133,63 @@ function renderMeisterTask(state) {
   $('meisterTaskForm').hidden=!state.available || !state.projects;
   $('retryMeisterTask').hidden=!failed;
   if (!state.projects) return;
-  sectionSelect($('meisterTaskFleet'),state.projects,state.config.fleet);
-  sectionSelect($('meisterTaskMaterial'),state.projects,state.config.material);
+  meisterProjects=state.projects;
+  for (const [key,area] of [['Fleet','fleet'],['Material','material']]) {
+    const current=state.config[area];
+    sectionSelect($('meisterTask'+key),state.projects,current);
+    $('meisterTask'+key+'Per').checked=Boolean(current?.perVehicle);
+    renderVehicleColumns(key,current?.vehicles || {});
+  }
   $('meisterTaskSync').checked=state.config.sync;
+}
+// Je Fahrzeug: Tabelle Fahrzeug → Spalte im Projekt der gewählten Spalte, vorbelegt mit dem passenden Namen.
+function renderVehicleColumns(key,saved) {
+  const per=$('meisterTask'+key+'Per').checked, holder=$('meisterTask'+key+'Vehicles');
+  const sectionId=Number($('meisterTask'+key).value);
+  const project=meisterProjects.find(p=>p.sections.some(s=>s.id===sectionId));
+  $('meisterTask'+key+'Label').textContent=per?'Board und Spalte für Fahrzeuge ohne eigene Spalte':'Spalte';
+  holder.hidden=!per;
+  if (!per) return;
+  if (!project) {holder.textContent='Bitte oben zuerst eine Spalte im gewünschten Board wählen.';return}
+  const table=document.createElement('table');
+  const head=document.createElement('tr');
+  for (const text of ['Fahrzeug','Spalte in „'+project.name+'“']) {const th=document.createElement('th');th.textContent=text;head.append(th)}
+  const thead=document.createElement('thead');thead.append(head);
+  const body=document.createElement('tbody');
+  for (const vehicle of [...vehicles].sort((a,b)=>a.name.localeCompare(b.name,'de'))) {
+    const row=document.createElement('tr');
+    const name=document.createElement('td');name.textContent=vehicle.name;
+    const cell=document.createElement('td');
+    const select=document.createElement('select');select.dataset.vehicle=vehicle.id;
+    select.setAttribute('aria-label','Spalte für '+vehicle.name);
+    const fallback=document.createElement('option');fallback.value='';fallback.textContent='Ausweich-Spalte ('+project.sections.find(s=>s.id===sectionId).name+')';
+    select.append(fallback,...project.sections.map(section=>{
+      const option=document.createElement('option');option.value=String(section.id);option.textContent=section.name;return option;
+    }));
+    const kept=Object.hasOwn(saved,vehicle.id) && (saved[vehicle.id]===null || project.sections.some(s=>s.id===saved[vehicle.id]));
+    const preset=kept?saved[vehicle.id]:matchSection(project.sections,vehicle.name)?.id;
+    select.value=preset && project.sections.some(s=>s.id===preset)?String(preset):'';
+    cell.append(select);row.append(name,cell);body.append(row);
+  }
+  table.append(thead,body);
+  holder.replaceChildren(table);
+}
+function vehicleColumns(key) {
+  return Object.fromEntries([...$('meisterTask'+key+'Vehicles').querySelectorAll('select[data-vehicle]')]
+    .map(select=>[select.dataset.vehicle,select.value?Number(select.value):null]));
+}
+function areaChoice(key) {
+  const section=$('meisterTask'+key).value;
+  if (!section) return null;
+  const per=$('meisterTask'+key+'Per').checked;
+  return {section,perVehicle:per,vehicles:per?vehicleColumns(key):{}};
+}
+for (const key of ['Fleet','Material']) {
+  if (!$('meisterTask'+key)) continue;
+  // Beim Umschalten die bisherige Auswahl der Tabelle behalten, soweit sie ins Board passt.
+  const rerender=()=>renderVehicleColumns(key,vehicleColumns(key));
+  $('meisterTask'+key+'Per').onchange=rerender;
+  $('meisterTask'+key).onchange=rerender;
 }
 async function loadMeisterTask() {
   if (!$('meisterTask') || meisterLoading) return;
@@ -152,7 +207,7 @@ if ($('meisterTaskForm')) {
   };
   $('meisterTaskForm').onsubmit=event=>{
     event.preventDefault();
-    save('/api/meistertask',{fleet:$('meisterTaskFleet').value || null,material:$('meisterTaskMaterial').value || null,sync:$('meisterTaskSync').checked},'MeisterTask-Anbindung gespeichert.');
+    save('/api/meistertask',{fleet:areaChoice('Fleet'),material:areaChoice('Material'),sync:$('meisterTaskSync').checked},'MeisterTask-Anbindung gespeichert.');
   };
   $('retryMeisterTask').onclick=()=>save('/api/meistertask/retry',{},'Fehlgeschlagene Mängel werden erneut gesendet.');
 }

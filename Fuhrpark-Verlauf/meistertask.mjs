@@ -4,6 +4,7 @@
 // steht die Anbindung nur dieser Organisation offen (MEISTERTASK_ORG, Standard juhw), nie der Demo.
 import {reviewDefect} from './defects.mjs';
 import {reviewMaterial} from './material.mjs';
+import {matchSection} from './meistertask-match.js';
 import {tenant} from './tenant.mjs';
 import {put,setting} from './worker.mjs';
 
@@ -72,14 +73,27 @@ async function meisterTaskState(db,env) {
 async function saveMeisterTask(db,env,input) {
   if (!meisterTaskEnabled(env)) throw Error('MeisterTask ist für diese Organisation nicht eingerichtet.');
   const boards=await meisterTaskBoards(env);
+  // value: {section, perVehicle, vehicles:{Fahrzeug-ID: Spalten-ID}}; section ist die feste Spalte bzw.
+  // bei „je Fahrzeug“ die Spalte für Fahrzeuge ohne eigene. Alle Spalten müssen im selben Projekt liegen.
   const target=value=>{
     if (value===null || value===undefined || value==='') return null;
-    const id=Number(value);
-    for (const project of boards) {
-      const section=project.sections.find(s=>s.id===id);
-      if (section) return {projectId:project.id,projectName:project.name,projectToken:project.token,sectionId:section.id,sectionName:section.name};
+    const choice=typeof value==='object'?value:{section:value};
+    const id=Number(choice.section);
+    const project=boards.find(p=>p.sections.some(s=>s.id===id));
+    if (!project) throw Error('Diese Spalte gibt es in MeisterTask nicht mehr. Bitte neu auswählen.');
+    const section=project.sections.find(s=>s.id===id);
+    const result={projectId:project.id,projectName:project.name,projectToken:project.token,sectionId:section.id,sectionName:section.name,perVehicle:choice.perVehicle===true,vehicles:{}};
+    if (result.perVehicle) {
+      if (typeof choice.vehicles!=='object' || choice.vehicles===null || Array.isArray(choice.vehicles)) throw Error('Bitte die Spalten der Fahrzeuge prüfen.');
+      for (const [vehicle,column] of Object.entries(choice.vehicles)) {
+        // null: bewusst die Ausweich-Spalte, auch wenn eine Spalte mit passendem Namen existiert.
+        if (column===null || column==='') {result.vehicles[vehicle]=null;continue}
+        if (typeof vehicle!=='string' || vehicle.length>100 || !project.sections.some(s=>s.id===Number(column)))
+          throw Error('Die Spalten der Fahrzeuge müssen im Projekt „'+project.name+'“ liegen.');
+        result.vehicles[vehicle]=Number(column);
+      }
     }
-    throw Error('Diese Spalte gibt es in MeisterTask nicht mehr. Bitte neu auswählen.');
+    return result;
   };
   if (typeof input?.sync!=='boolean') throw Error('Bitte den Abgleich prüfen.');
   const config={fleet:target(input.fleet),material:target(input.material),sync:input.sync};
@@ -99,9 +113,9 @@ async function queueMeisterTask(db,env,reportId,area) {
 }
 
 async function reportRow(db,id,area) {
-  if (area==='material') return db.prepare(`SELECT m.id,coalesce(v.name,m.callsign) AS callsign,m.item,m.issue,m.description,m.assessment,m.contact,
+  if (area==='material') return db.prepare(`SELECT m.id,m.vehicle_id,coalesce(v.name,m.callsign) AS callsign,m.item,m.issue,m.description,m.assessment,m.contact,
     m.photo_key,m.created_at,m.history,m.status,m.version,m.public_title FROM material_reports m LEFT JOIN fleet_assets v ON v.id=m.vehicle_id WHERE m.id=?`).bind(id).first();
-  return db.prepare(`SELECT d.id,coalesce(v.name,d.callsign) AS callsign,d.description,d.assessment,d.contact,d.photo_key,d.created_at,d.history,
+  return db.prepare(`SELECT d.id,d.vehicle_id,coalesce(v.name,d.callsign) AS callsign,d.description,d.assessment,d.contact,d.photo_key,d.created_at,d.history,
     d.status,d.version,d.public_title FROM vehicle_defects d LEFT JOIN fleet_assets v ON v.id=d.vehicle_id WHERE d.id=?`).bind(id).first();
 }
 
@@ -137,6 +151,16 @@ async function attachPhoto(env,taskId,row) {
   await meister(env,'/tasks/'+taskId+'/attachments',{method:'POST',form});
 }
 
+// Zielspalte: fest, oder je Fahrzeug (Zuordnung aus den Einstellungen, sonst passender Spaltenname,
+// sonst die Ausweich-Spalte).
+async function sectionFor(env,target,row) {
+  if (!target.perVehicle) return target.sectionId;
+  const mapping=target.vehicles || {};
+  if (Object.hasOwn(mapping,row.vehicle_id)) return mapping[row.vehicle_id] || target.sectionId;
+  const sections=(await everything(env,'/sections?status=active')).filter(s=>s.project_id===target.projectId);
+  return matchSection(sections,row.callsign)?.id || target.sectionId;
+}
+
 // Vorgemerkte Meldungen als Aufgabe anlegen. Ein Eintrag wird vor dem Senden für zwei Minuten
 // beansprucht, damit parallele Läufe (Anfrage und Zeitplan) keine doppelte Aufgabe anlegen.
 async function sendPending(db,env) {
@@ -158,7 +182,7 @@ async function sendPending(db,env) {
     if (!claimed.meta.changes) continue;
     let task;
     try {
-      task=await meister(env,'/sections/'+target.sectionId+'/tasks',{method:'POST',body:taskContent(row,job.area)});
+      task=await meister(env,'/sections/'+await sectionFor(env,target,row)+'/tasks',{method:'POST',body:taskContent(row,job.area)});
     } catch (error) {
       const attempts=job.attempts+1;
       const permanent=error.status===404 || error.status===422 || attempts>=maxAttempts;

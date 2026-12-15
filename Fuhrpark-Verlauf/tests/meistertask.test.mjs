@@ -7,6 +7,7 @@ test('MeisterTask: neue Mängel werden Aufgaben, Erledigt wird abgeglichen',asyn
   const DB=testDatabase(t);
   const origin='https://test.invalid',admin='fleet@test.invalid',dispo='dispo@test.invalid';
   const calls=[];
+  const sections=[{id:12,name:'Erledigt',project_id:1,sequence:2},{id:11,name:'Offen',project_id:1,sequence:1}];
   const tasks=new Map();
   let nextTask=500;
   const realFetch=globalThis.fetch;
@@ -19,7 +20,7 @@ test('MeisterTask: neue Mängel werden Aufgaben, Erledigt wird abgeglichen',asyn
     calls.push({method:options.method || 'GET',path,body:typeof options.body==='string'?JSON.parse(options.body):options.body});
     const reply=value=>new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json'}});
     if (path==='/projects') return reply([{id:1,token:'AdlG1kHk',name:'Material Fuhrparkmanagement'},{id:2,token:'x',name:'Leer'}]);
-    if (path==='/sections') return reply([{id:12,name:'Erledigt',project_id:1,sequence:2},{id:11,name:'Offen',project_id:1,sequence:1}]);
+    if (path==='/sections') return reply(sections);
     const create=/^\/sections\/(\d+)\/tasks$/.exec(path);
     if (create && options.method==='POST') {
       const task={id:nextTask++,token:'T'+nextTask,status:1,...JSON.parse(options.body)};
@@ -109,6 +110,23 @@ test('MeisterTask: neue Mängel werden Aufgaben, Erledigt wird abgeglichen',asyn
   await DB.prepare('UPDATE meistertask_tasks SET retry_at=0').run();
   await tick();
   assert.equal(tasks.size,3);
+
+  // Je Fahrzeug: Spalte mit dem Namen des Fahrzeugs, sonst Ausweich-Spalte; Zuordnung aus den Einstellungen gewinnt.
+  const fleet=await (await call('/api/defect-vehicles')).json();
+  const other=fleet.find(v=>v.id!==ktw.id);
+  sections.push({id:20,name:ktw.name.split(' ').pop(),project_id:1,sequence:3},{id:21,name:'Sonstiges',project_id:1,sequence:4});
+  assert.equal((await call('/api/meistertask',admin,{fleet:{section:11,perVehicle:true,vehicles:{[other.id]:99}},material:null,sync:true})).status,400);
+  const per=await (await call('/api/meistertask',admin,{fleet:{section:11,perVehicle:true,vehicles:{[other.id]:21}},material:null,sync:true})).json();
+  assert.equal(per.config.fleet.perVehicle,true);
+  calls.length=0;
+  assert.equal((await report('f','Spiegel lose')).status,201);
+  const hupe=await call('/api/defect-report',null,{requestKey:'1'.repeat(32),area:'fleet',vehicleId:other.id,description:'Hupe leise',assessment:'Ja',contact:''});assert.equal(hupe.status,201,await hupe.clone().text());
+  assert.deepEqual(calls.filter(c=>c.method==='POST' && c.path.endsWith('/tasks')).map(c=>c.path),['/sections/20/tasks','/sections/21/tasks']);
+  // Bewusst die Ausweich-Spalte (null), obwohl eine passende Spalte existiert.
+  await call('/api/meistertask',admin,{fleet:{section:11,perVehicle:true,vehicles:{[ktw.id]:null}},material:null,sync:true});
+  calls.length=0;
+  assert.equal((await report('2','Wischer schmiert')).status,201);
+  assert.deepEqual(calls.filter(c=>c.method==='POST' && c.path.endsWith('/tasks')).map(c=>c.path),['/sections/11/tasks']);
 
   // Demo (Apple-Prüfzugang) und andere Organisationen bleiben außen vor.
   env={...env,REVIEW_DEMO:true};
