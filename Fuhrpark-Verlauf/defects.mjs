@@ -179,6 +179,31 @@ async function deleteDefect(env,{id,version}) {
   await db.prepare("DELETE FROM vehicle_defects WHERE id=? AND version=? AND status='Wird gelöscht'").bind(id,version).run();
 }
 
+// Falsch zugeordnet: Ein Fahrzeugmangel wird zur Materialmeldung für den Materialwart. Foto, Verlauf,
+// Sperre und eine MeisterTask-Verknüpfung ziehen mit um; Einfügen und Löschen laufen in einem Schritt.
+async function moveDefectToMaterial(db,input) {
+  const {id,version}=input;
+  const item=defectText(input.item ?? '',120,true);
+  const issue=['Defekt','Fehlt','Sonstiges'].includes(input.issue)?input.issue:'';
+  const note=defectText(input.note ?? '',1500);
+  if (typeof id!=='string' || !Number.isSafeInteger(version) || !item || !issue) throw Error('Bitte Material und Art der Meldung angeben.');
+  const old=await db.prepare('SELECT status,version FROM vehicle_defects WHERE id=?').bind(id).first();
+  if (!old || old.version!==version || old.status==='Wird gelöscht') throw Error('Die Meldung hat sich geändert. Bitte die Ansicht aktualisieren.');
+  if (old.status==='Behoben') throw Error('Behobene Mängel lassen sich nicht mehr übergeben.');
+  const visit=await db.prepare(`SELECT 1 FROM workshop_visits w, json_each(w.defects) j
+    WHERE w.status IN ('Geplant','In der Werkstatt') AND json_extract(j.value,'$.id')=?`).bind(id).first();
+  if (visit) throw Error('Der Mangel hängt an einem Werkstatttermin. Bitte ihn dort zuerst entfernen.');
+  const entry={at:Date.now(),kind:'moved',status:'Neu',note:'Als Materialmeldung an den Materialwart übergeben.'+(note?' '+note:'')};
+  const [inserted]=await db.batch([
+    db.prepare(`INSERT INTO material_reports(id,vehicle_id,callsign,item,issue,description,assessment,contact,photo_key,created_at,status,blocked,public_title,history)
+      SELECT id,vehicle_id,callsign,?,?,description,coalesce(reviewed_assessment,assessment),contact,photo_key,created_at,'Neu',blocked,public_title,json_insert(history,'$[#]',json(?))
+      FROM vehicle_defects WHERE id=? AND version=? AND status NOT IN ('Behoben','Wird gelöscht')`).bind(item,issue,JSON.stringify(entry),id,version),
+    db.prepare(`DELETE FROM vehicle_defects WHERE id=? AND version=? AND EXISTS (SELECT 1 FROM material_reports WHERE id=?)`).bind(id,version,id),
+    db.prepare(`UPDATE meistertask_tasks SET area='material' WHERE report_id=? AND area='fleet' AND EXISTS (SELECT 1 FROM material_reports WHERE id=?)`).bind(id,id)
+  ]);
+  if (!inserted.meta.changes) throw Error('Die Meldung hat sich geändert. Bitte die Ansicht aktualisieren.');
+}
+
 function defectCard(origin,vehicle,ios=false,key='') {
   // origin enthält das Kürzel (…/juhw); new URL('/…',origin) würde es verwerfen.
   const link=new URL(String(origin).replace(/\/$/,'')+'/maengelmeldung');
@@ -226,4 +251,4 @@ async function defectOccupancy(db) {
     return {entries,error:'Belegungen aus Google Kalender konnten nicht geprüft werden.'};
   }
 }
-export {defectBlock,materialBlock,vehicleReady,reportTable,defectText,readWorkshopDecision,reportDefect,publicDefectTitle,publicOpenDefect,openReportCondition,knownDefects,addDefectObservation,defectList,reviewDefect,deleteDefect,defectCard,defectOccupancy};
+export {defectBlock,materialBlock,vehicleReady,reportTable,defectText,readWorkshopDecision,reportDefect,publicDefectTitle,publicOpenDefect,openReportCondition,knownDefects,addDefectObservation,defectList,reviewDefect,deleteDefect,moveDefectToMaterial,defectCard,defectOccupancy};

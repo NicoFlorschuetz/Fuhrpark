@@ -106,6 +106,7 @@ function openDefect(id,resolve=false) {
   $('defectProgress').disabled=$('defectBlock').disabled=$('defectNote').disabled=deleting;
   $('defectProgress').value=r.status;
   $('defectDelete').textContent=deleting?'Löschung abschließen':'Meldung löschen';
+  $('defectToMaterial').hidden=deleting || r.status==='Behoben';
   const assessment=$('reviewedAssessment');assessment.value=r.reviewedAssessment || '';assessment.disabled=deleting;
   const block=$('defectBlock');
   let draftBlock=Boolean(r.blocked);
@@ -191,6 +192,36 @@ $('defectDelete').onclick=async()=>{
     setBusy(false);
     $('defectDelete').disabled=false;
     $('defectSave').disabled=report.status==='Wird gelöscht';
+  }
+};
+
+// Falsch angelegt: Mangel als Materialmeldung an den Materialwart weitergeben.
+$('defectToMaterial').onclick=()=>{
+  const report=defects.find(r=>r.id===editingDefect?.id);
+  if (!report || busy) return;
+  $('materialMoveForm').reset();
+  $('materialMoveItem').value=(report.publicTitle || report.description).split('\n')[0].slice(0,120);
+  $('materialMoveMessage').textContent='';
+  $('materialMoveDialog').showModal();
+  $('materialMoveItem').select();
+};
+$('materialMoveCancel').onclick=()=>$('materialMoveDialog').close();
+$('materialMoveDialog').oncancel=e=>{if ($('materialMoveSave').disabled) e.preventDefault()};
+$('materialMoveForm').onsubmit=async e=>{
+  e.preventDefault();
+  if (busy || !editingDefect) return;
+  setBusy(true);
+  $('materialMoveSave').disabled=$('materialMoveCancel').disabled=true;
+  $('materialMoveMessage').dataset.tone='muted';$('materialMoveMessage').textContent='Wird übergeben …';
+  try {
+    applyState(await call('/api/defect-to-material',{...editingDefect,item:$('materialMoveItem').value,issue:$('materialMoveIssue').value,note:$('materialMoveNote').value}));
+    $('materialMoveDialog').close();$('defectDialog').close();
+    toast('An den Materialwart übergeben.');
+  } catch(error) {
+    $('materialMoveMessage').dataset.tone='error';$('materialMoveMessage').textContent=error.message;
+  } finally {
+    setBusy(false);
+    $('materialMoveSave').disabled=$('materialMoveCancel').disabled=false;
   }
 };
 

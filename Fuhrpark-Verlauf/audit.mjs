@@ -109,6 +109,10 @@ async function describeChange(db,path,input,flags={}) {
       return {area:'Benutzer',action:'Person entfernt',target:text(input.email,254).toLowerCase()};
     case '/api/defect-create':
       return {area:'Instandhaltung',action:'Mangel erfasst',target:await vehicleName(db,input.vehicleId),detail:text(input.description,80)};
+    case '/api/defect-to-material': {
+      const row=typeof input.id==='string'?await db.prepare('SELECT callsign FROM vehicle_defects WHERE id=?').bind(input.id).first():null;
+      return {area:'Instandhaltung',action:'Mangel an Materialwart übergeben',target:row?.callsign || '',detail:text(input.item,80)};
+    }
     case '/api/defect-review':
     case '/api/defect-delete': {
       const row=await db.prepare('SELECT vehicle_id,public_title,status FROM vehicle_defects WHERE id=?').bind(input.id || '').first();

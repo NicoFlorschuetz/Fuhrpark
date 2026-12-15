@@ -24,7 +24,7 @@ const rightPaths={
   anfragen:['/api/direct-booking','/api/requests/delete-group','/api/requests/delete','/api/requests/edit-link','/api/edit-hold'],
   kalender:['/api/calendar/entries','/api/calendar/reconcile'],
   fahrzeuge:['/api/vehicles','/api/vehicles/delete','/api/vehicles/qr-key'],
-  instandhaltung:['/api/defect-create','/api/defect-delete','/api/defect-review','/api/workshop/register','/api/workshop/save','/api/workshop/action'],
+  instandhaltung:['/api/defect-create','/api/defect-delete','/api/defect-to-material','/api/defect-review','/api/workshop/register','/api/workshop/save','/api/workshop/action'],
   aufgaben:['/api/task-check','/api/tasks/create','/api/tasks/delete'],
   checklistenErledigen:['/api/checklist-runs/resolve'],
   checklistenVorlagen:['/api/checklists/save','/api/checklists/delete','/api/checklist-runs/delete']

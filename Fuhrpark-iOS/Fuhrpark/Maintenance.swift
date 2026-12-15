@@ -124,6 +124,46 @@ struct DefectLink: View {
     }
   }
 }
+/// Falsch angelegter Fahrzeugmangel: wird zur Materialmeldung für den Materialwart.
+struct MaterialHandover: View {
+  @Environment(FleetStore.self) private var store
+  @Environment(\.dismiss) private var dismiss
+  let record: Record
+  let done: () -> Void
+  @State private var item: String
+  @State private var issue = "Fehlt"
+  @State private var note = ""
+  init(record: Record, done: @escaping () -> Void) {
+    self.record = record
+    self.done = done
+    let source = record.text("publicTitle").isEmpty ? record.text("description") : record.text("publicTitle")
+    _item = State(initialValue: String((source.split(separator: "\n").first ?? "").prefix(120)))
+  }
+  private var trimmed: String { item.trimmingCharacters(in: .whitespacesAndNewlines) }
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 20) {
+        ContentCard(title: record.text("callsign"), symbol: "shippingbox") {
+          Text("Der Mangel wird zur Materialmeldung. Foto, Verlauf und eine eventuelle Sperre bleiben erhalten, der Materialwart wird benachrichtigt.")
+            .font(.subheadline).foregroundStyle(.secondary)
+          FleetTextField(title: "Material", text: $item, placeholder: "z. B. Verbandkasten")
+          FleetSelection(title: "Art", selection: $issue,
+            choices: ["Fehlt", "Defekt", "Sonstiges"].map { SelectionChoice(id: $0, title: $0) })
+          FleetTextField(title: "Vermerk (optional)", text: $note, multiline: true)
+          ActionButton(title: "Übergeben", prominent: true) {
+            try await store.action("/api/defect-to-material",
+              record.identity.merging(["item": trimmed, "issue": issue, "note": note]) { $1 })
+            dismiss()
+            done()
+          }
+          .disabled(trimmed.isEmpty || trimmed.count > 120 || note.count > 1500)
+        }
+      }.padding(20)
+    }.background(FleetTheme.canvas).navigationTitle("An Materialwart übergeben")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
+  }
+}
 struct History: View {
   let record: Record
   var body: some View {
@@ -173,6 +213,7 @@ struct DefectEditor: View {
   @State private var image: UIImage?
   @State private var selection: PhotosPickerItem?
   @State private var entries = [Record]()
+  @State private var handingOver = false
   let assessments = ["Ja", "Bedingt", "Nein", "Unsicher"]
   init(record: Record, vehicle: String = "") {
     _record = State(initialValue: record)
@@ -270,6 +311,14 @@ struct DefectEditor: View {
           }
           if !occupancyError.isEmpty { Text(occupancyError).foregroundStyle(.secondary) }
         }
+        if !readOnly && openDefect(record)
+          && !store.data.rows("visits").contains(where: {
+            activeVisit($0) && $0.rows("defects").contains(where: { $0.id == record.id })
+          })
+        {
+          Button("An Materialwart übergeben", systemImage: "shippingbox") { handingOver = true }
+            .frame(maxWidth: .infinity)
+        }
         if !readOnly {
           ActionButton(title: "Mangel löschen", role: .destructive, confirm: true) {
             try await store.action("/api/defect-delete", record.identity)
@@ -279,6 +328,9 @@ struct DefectEditor: View {
       }
       }.padding(20).buttonStyle(.bordered)
     }.background(FleetTheme.canvas).navigationBarTitleDisplayMode(.inline).navigationTitle(record.id.isEmpty ? "Mangel anlegen" : readOnly ? "Mangel" : "Mangel bearbeiten")
+      .sheet(isPresented: $handingOver) {
+        NavigationStack { MaterialHandover(record: record) { dismiss() } }
+      }
       .task {
         if record.flag("hasPhoto") {
           do {

@@ -1,7 +1,7 @@
 import {withSecurityHeaders} from './security-headers.mjs';
 import {rateLimited} from './rate-limit.mjs';
 import {bookingCalendarEvents,calendarChange,calendarSettings,setCalendarVisibility,setTarget,subscriptionFeed,targetOptions} from './calendar-service.mjs';
-import {addDefectObservation,defectBlock,defectCard,defectList,defectOccupancy,defectText,deleteDefect,knownDefects,materialBlock,reportDefect,reviewDefect,vehicleReady} from './defects.mjs';
+import {addDefectObservation,defectBlock,defectCard,defectList,defectOccupancy,defectText,deleteDefect,knownDefects,moveDefectToMaterial,materialBlock,reportDefect,reviewDefect,vehicleReady} from './defects.mjs';
 import {calendarMonth,fleet,saveVehicle,vehicleFor,vehicleTypes} from './fleet.mjs';
 import {checklistPage,defectPage,directBookingPage,legalPages,materialPage,page,platformPage,productImages,productPages,publicPage} from './generated/pages.mjs';
 import {route,scheduledAll} from './platform.mjs';
@@ -1004,6 +1004,7 @@ async function handleRequest(request,env,ctx,audit={}) {
     if (path==='/api/workshop/action') {await workshopAction(db,input);return await state()}
     if (adminReport) {await reportDefect(env,input,true);await flush();return await state()}
     if (path==='/api/defect-delete') {await deleteDefect(env,input);return await state()}
+    if (path==='/api/defect-to-material') {await moveDefectToMaterial(db,input);return await state()}
     if (path==='/api/defect-review') {await reviewDefect(db,input);return await state()}
     if (revise) {const response=await propose(db,await grantFor(db,request.headers.get('X-Request-Status')),input);if(response.ok) await flush();return response}
     if (path==='/api/mail/preferences') {
