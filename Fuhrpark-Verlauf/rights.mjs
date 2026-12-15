@@ -7,7 +7,7 @@ const rightCatalog=[
   {id:'kalender',label:'Kalendereinträge bearbeiten',detail:'Planungstermine anlegen, ändern und löschen',roles:['dispatch','viewer']},
   {id:'fahrzeuge',label:'Fahrzeuge anlegen und ändern',detail:'Stammdaten, Kennzeichen, TÜV, Anhänger, Fahrzeuge löschen',roles:['dispatch','viewer']},
   {id:'instandhaltung',label:'Mängel und Werkstatt bearbeiten',detail:'Mängel prüfen, sperren, löschen; Werkstatttermine planen',roles:['dispatch','viewer']},
-  {id:'aufgaben',label:'Aufgaben abhaken',detail:'Erledigte Aufgaben auf der Aufgabenliste markieren',roles:['dispatch','viewer']},
+  {id:'aufgaben',label:'Aufgaben anlegen und abhaken',detail:'Eigene Aufgaben anlegen und löschen, erledigte Aufgaben auf der Aufgabenliste markieren',roles:['dispatch','viewer']},
   {id:'checklistenErledigen',label:'Checklisten: Abweichungen erledigen',detail:'Aufgefüllte Abweichungen aus Fahrzeugchecks abhaken',roles:['dispatch','viewer','material']},
   {id:'checklistenVorlagen',label:'Checklisten: Vorlagen bearbeiten',detail:'Listen anlegen, ändern, aktiv setzen und löschen; durchgeführte Checks löschen',roles:['dispatch','viewer','material']}
 ];
@@ -25,7 +25,7 @@ const rightPaths={
   kalender:['/api/calendar/entries','/api/calendar/reconcile'],
   fahrzeuge:['/api/vehicles','/api/vehicles/delete','/api/vehicles/qr-key'],
   instandhaltung:['/api/defect-create','/api/defect-delete','/api/defect-review','/api/workshop/register','/api/workshop/save','/api/workshop/action'],
-  aufgaben:['/api/task-check'],
+  aufgaben:['/api/task-check','/api/tasks/create','/api/tasks/delete'],
   checklistenErledigen:['/api/checklist-runs/resolve'],
   checklistenVorlagen:['/api/checklists/save','/api/checklists/delete','/api/checklist-runs/delete']
 };

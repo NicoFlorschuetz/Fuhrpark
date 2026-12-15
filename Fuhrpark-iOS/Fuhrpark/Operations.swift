@@ -64,6 +64,15 @@ private struct FleetTask: Identifiable {
 }
 struct TaskList: View {
   @Environment(FleetStore.self) var store
+  @Environment(\.fleetReadOnly) private var readOnly
+  @State private var creating = false
+  /// Eigene Aufgaben anlegen darf die Verwaltung und jede Rolle mit dem Recht „aufgaben“.
+  private var canManageTasks: Bool {
+    let me = store.data.object("me").fields
+    let roles = me["roles"] as? [String] ?? []
+    let rights = me["rights"] as? [String] ?? []
+    return !readOnly && (roles.contains("admin") || rights.contains("aufgaben"))
+  }
   private var tasks: [FleetTask] {
     let data = store.data
     let now = timestamp(Date())
@@ -123,17 +132,29 @@ struct TaskList: View {
           source: w, action: inside ? "return" : "visit", label: label, reference: w.id,
           revision: String(w.number("version")), group: due ? 0 : 2))
     }
-    return result.sorted { $0.source.text("start") < $1.source.text("start") }
+    for t in data.rows("tasks") {
+      result.append(
+        FleetTask(
+          source: t, action: "manual", label: t.text("title"), reference: t.id, revision: "1",
+          group: 3))
+    }
+    func when(_ t: FleetTask) -> String {
+      guard t.action == "manual" else { return t.source.text("start") }
+      let due = t.source.text("due")
+      return due.isEmpty ? "9999" : due
+    }
+    return result.sorted { when($0) < when($1) }
   }
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
       let list = tasks
       let groups = [
-        "Entscheidung nötig", "Termin vereinbaren", "Rückmeldung ausstehend", "Abgehakt",
+        "Entscheidung nötig", "Termin vereinbaren", "Rückmeldung ausstehend", "Eigene Aufgaben",
+        "Abgehakt",
       ]
       ForEach(groups.indices, id: \.self) { g in
-        let rows = list.filter { (checked($0) ? 3 : $0.group) == g }
+        let rows = list.filter { (checked($0) ? 4 : $0.group) == g }
         if !rows.isEmpty {
           ContentCard(title: groups[g], symbol: "checklist") {
             ForEach(rows) { item in
@@ -150,7 +171,7 @@ struct TaskList: View {
                 } label: {
                   RowTitle(
                     title: item.label,
-                    detail: item.source.text("callsign", item.source.text("purpose")))
+                    detail: detail(item))
                 }
               }
             }
@@ -163,6 +184,24 @@ struct TaskList: View {
       }
       }.padding(20).buttonStyle(.plain)
     }.background(FleetTheme.canvas).navigationTitle("Aufgaben")
+      .toolbar {
+        if canManageTasks {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button("Aufgabe hinzufügen", systemImage: "plus") { creating = true }
+          }
+        }
+      }
+      .sheet(isPresented: $creating) { NavigationStack { ManualTaskEditor() } }
+  }
+  private func detail(_ t: FleetTask) -> String {
+    guard t.action == "manual" else {
+      return t.source.text("callsign", t.source.text("purpose"))
+    }
+    let due = t.source.text("due")
+    let note = t.source.text("note").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    let parts = [due.isEmpty ? "" : "Fällig " + readable(due), String(note.prefix(120))]
+      .filter { !$0.isEmpty }
+    return parts.isEmpty ? "Eigene Aufgabe" : parts.joined(separator: " · ")
   }
   private func checked(_ t: FleetTask) -> Bool {
     store.data.rows("checkmarks").contains {
@@ -182,10 +221,73 @@ struct TaskList: View {
         }.fleetScreen().navigationTitle(RequestSummary(store.data.rows("requests").filter { $0.text("requestGroup") == t.reference }).title)
       }
     case "defect": DefectEditor(record: t.source)
+    case "manual": ManualTaskDetail(record: t.source, canDelete: canManageTasks)
     case "plan":
       VisitEditor(record: Record(), vehicle: t.source.text("vehicleId"), defect: t.source.id)
     default: VisitEditor(record: t.source)
     }
+  }
+}
+/// Neue eigene Aufgabe. Die ID entsteht einmal pro Formular, damit ein wiederholtes Senden
+/// nach einem Verbindungsabbruch keine zweite Aufgabe anlegt.
+struct ManualTaskEditor: View {
+  @Environment(FleetStore.self) private var store
+  @Environment(\.dismiss) private var dismiss
+  @State private var id = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+  @State private var title = ""
+  @State private var note = ""
+  @State private var hasDue = false
+  @State private var due = Date()
+  private var trimmed: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 20) {
+        ContentCard(title: "Aufgabe", symbol: "checklist") {
+          FleetTextField(title: "Titel", text: $title, placeholder: "Was ist zu tun?")
+          FleetTextField(title: "Notiz (optional)", text: $note, multiline: true)
+          Toggle("Fälligkeitsdatum", isOn: $hasDue.animation())
+          if hasDue {
+            DatePicker("Fällig am", selection: $due, displayedComponents: .date)
+          }
+          ActionButton(title: "Aufgabe speichern", prominent: true) {
+            try await store.action(
+              "/api/tasks/create",
+              ["id": id, "title": trimmed, "note": note, "due": hasDue ? timestamp(due, day: true) : ""])
+            dismiss()
+          }
+          .disabled(trimmed.isEmpty || trimmed.count > 160 || note.count > 2000)
+        }
+      }.padding(20)
+    }.background(FleetTheme.canvas).navigationTitle("Aufgabe hinzufügen")
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
+  }
+}
+struct ManualTaskDetail: View {
+  @Environment(FleetStore.self) private var store
+  @Environment(\.dismiss) private var dismiss
+  let record: Record
+  let canDelete: Bool
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 20) {
+        ContentCard(title: record.text("title"), symbol: "checklist") {
+          let due = record.text("due")
+          Label(due.isEmpty ? "Ohne Fälligkeit" : "Fällig am " + readable(due), systemImage: "calendar")
+          if !record.text("note").isEmpty {
+            Text(record.text("note")).frame(maxWidth: .infinity, alignment: .leading)
+          }
+          if !record.text("created_by").isEmpty {
+            Text("Angelegt von " + record.text("created_by")).font(.caption).foregroundStyle(.secondary)
+          }
+          if canDelete {
+            ActionButton(title: "Aufgabe löschen", role: .destructive, confirm: true) {
+              try await store.action("/api/tasks/delete", ["id": record.id])
+              dismiss()
+            }
+          }
+        }
+      }.padding(20)
+    }.background(FleetTheme.canvas).navigationTitle("Aufgabe")
   }
 }
 private struct TaskCheckButton: View {

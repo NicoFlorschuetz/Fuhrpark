@@ -19,6 +19,11 @@ final class MobileFixture {
     var profile: Record { Record(["accountId": accountID, "roles": roles]) }
     let vehicleID = "test-vehicle"
     var vehicleDeleted = false
+    var tasks: [Fields] = []
+    private var state: Fields {
+        ["vehicles": vehicles, "requests": [], "defects": [], "visits": [], "tasks": tasks,
+         "me": ["roles": ["admin"], "rights": ["aufgaben"]]] as Fields
+    }
     var vehicles: [Fields] {
         vehicleDeleted ? [] : [["id": vehicleID, "name": "TEST 41/71/70", "type": "RTW", "inspectionDate": "2027-01-15"]]
     }
@@ -41,10 +46,20 @@ final class MobileFixture {
         else if path == "/api/defect-vehicles" { value = vehicles }
         else if path == "/api/bootstrap" {
             guard roles.contains("fleet") else { throw FleetError("Kein Fuhrparkzugang.", statusCode: 403) }
-            value = ["vehicles": vehicles, "requests": [], "defects": [], "visits": []] as Fields
+            value = state
         } else if path == "/api/vehicles/delete" {
             vehicleDeleted = true
-            value = ["vehicles": vehicles, "requests": [], "defects": [], "visits": []] as Fields
+            value = state
+        } else if path == "/api/tasks/create", let body {
+            let id = body["id"] as? String ?? ""
+            if !tasks.contains(where: { $0["id"] as? String == id }) {
+                tasks.append(["id": id, "title": body["title"] ?? "", "note": body["note"] ?? "",
+                    "due": body["due"] ?? "", "created_by": "test@example.org", "created_at": 1797340000000])
+            }
+            value = state
+        } else if path == "/api/tasks/delete", let body {
+            tasks.removeAll { $0["id"] as? String == body["id"] as? String }
+            value = state
         } else if path == "/api/material/list" {
             guard roles.contains("material") else { throw FleetError("Kein Materialzugang.", statusCode: 403) }
             value = material

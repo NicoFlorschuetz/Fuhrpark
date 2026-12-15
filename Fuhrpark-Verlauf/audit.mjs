@@ -139,6 +139,11 @@ async function describeChange(db,path,input,flags={}) {
       const detail=[input.status && input.status!==row.status?'Status: '+input.status:'',input.blocked===true?'gesperrt':''].filter(Boolean).join(' · ');
       return {area:'Material',action:'Materialmeldung bearbeitet',target,detail};
     }
+    case '/api/tasks/create': return {area:'Aufgaben',action:'Aufgabe angelegt',target:text(input.title)};
+    case '/api/tasks/delete': {
+      const row=typeof input.id==='string'?await db.prepare('SELECT title FROM manual_tasks WHERE id=?').bind(input.id).first():null;
+      return {area:'Aufgaben',action:'Aufgabe gelöscht',target:row?.title || ''};
+    }
     case '/api/mail/preferences': return {area:'Einstellungen',action:'E-Mail-Einstellungen geändert',target:''};
     case '/api/config': return {area:'Einstellungen',action:'Google-Webclient importiert',target:''};
     case '/api/migration/activate': return {area:'Einstellungen',action:'Google-Client gewechselt',target:''};

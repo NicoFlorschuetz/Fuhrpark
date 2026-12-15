@@ -225,6 +225,13 @@
       "when": 1797900000000,
       "tag": "0031_meistertask",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1797990000000,
+      "tag": "0032_manual_tasks",
+      "breakpoints": true
     }
   ]
 }

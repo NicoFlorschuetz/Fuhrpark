@@ -877,10 +877,11 @@ async function handleRequest(request,env,ctx,audit={}) {
       const migration=pending?{id:pending.id,calendarReady:!!pending.tokens,mailReady:!!pending.mailTokens}:null;
       const directory=(await db.prepare('SELECT name,kind FROM workshop_directory ORDER BY name,kind').all()).results;
       const checkmarks=(await db.prepare('SELECT task_key,revision FROM task_checkmarks').all()).results;
+      const tasks=(await db.prepare('SELECT id,title,note,due,created_by,created_at FROM manual_tasks ORDER BY created_at,id').all()).results;
       return json({adminEmail,me:{email,roles:[...roles],rights:[...await rightsFor(db,roles)]},users:admin?await listUsers(db):undefined,
         roleRights:admin?{catalog:rightCatalog,roles:configurableRoles,defaults:defaultRights,config:await roleRights(db)}:undefined,
         qr:await qrStatus(db),
-        platformDashboard:Boolean(email) && email===String(env.PLATFORM_ADMIN_EMAIL || env.FUHRPARK_ADMIN_EMAIL || '').trim().toLowerCase(),checkmarks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar:calendarAccount() || await setting(db,'googleAccount') || '',redirect,csrf:'same-origin'});
+        platformDashboard:Boolean(email) && email===String(env.PLATFORM_ADMIN_EMAIL || env.FUHRPARK_ADMIN_EMAIL || '').trim().toLowerCase(),checkmarks,tasks,directory,visits:await workshopVisits(db),defects:await defectList(db),migration,mail:await mailState(db,env),vehicles:await fleet(db,true),requests:results.map(r=>({...JSON.parse(r.data),version:r.version})),configured:!!await setting(db,'client'),connected:!!await setting(db,'tokens'),calendarCheck:await setting(db,'check'),calendar:calendarAccount() || await setting(db,'googleAccount') || '',redirect,csrf:'same-origin'});
     };
     if (request.method==='GET' && path==='/api/bootstrap') {await flush();return await state()}
     if (request.method==='GET' && path==='/api/audit') {
@@ -976,6 +977,22 @@ async function handleRequest(request,env,ctx,audit={}) {
       if(checked) await db.prepare('INSERT INTO task_checkmarks(task_key,revision) VALUES(?,?) ON CONFLICT(task_key) DO UPDATE SET revision=excluded.revision').bind(key,revision).run();
       else await db.prepare('DELETE FROM task_checkmarks WHERE task_key=? AND revision=?').bind(key,revision).run();
       return json({checked});
+    }
+    if(path==='/api/tasks/create') {
+      const id=String(input.id || ''),title=String(input.title ?? '').trim().replace(/\s+/g,' '),note=String(input.note ?? '').trim(),due=String(input.due ?? '');
+      if(!/^[a-f0-9]{32}$/.test(id)) throw Error('Ungültige Aufgabe.');
+      if(!title || title.length>160) throw Error('Bitte einen Titel mit höchstens 160 Zeichen eingeben.');
+      if(note.length>2000) throw Error('Die Notiz darf höchstens 2000 Zeichen lang sein.');
+      if(due && (!/^\d{4}-\d{2}-\d{2}$/.test(due) || Number.isNaN(Date.parse(due+'T00:00:00Z')))) throw Error('Ungültiges Fälligkeitsdatum.');
+      if((await db.prepare('SELECT COUNT(*) AS n FROM manual_tasks').first()).n>=500) throw Error('Es sind bereits 500 eigene Aufgaben angelegt. Bitte erledigte Aufgaben löschen.');
+      await db.prepare('INSERT INTO manual_tasks(id,title,note,due,created_by,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(id,title,note,due,email || '',Date.now()).run();
+      return await state();
+    }
+    if(path==='/api/tasks/delete') {
+      const id=String(input.id || '');
+      if(!/^[a-f0-9]{32}$/.test(id)) throw Error('Ungültige Aufgabe.');
+      await db.batch([db.prepare('DELETE FROM manual_tasks WHERE id=?').bind(id),db.prepare('DELETE FROM task_checkmarks WHERE task_key LIKE ?').bind(id+'/manual/%')]);
+      return await state();
     }
     if (path==='/api/workshop/check') return json(await workshopCheck(db,workshopInput(input)));
     if (path==='/api/workshop/register') {await registerWorkshop(db,input);return await state()}

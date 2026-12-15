@@ -1,10 +1,11 @@
 import {defects,openDefect,resolveReportButton} from './defect-admin.js';
 import {$,berlinClock,todayKey} from './dom.js';
-import {badge,busy,calendarTime,call,data,edit,esc,localStamp,nextDay,requestGroups,vehicleReadiness,vehicles,weekLink} from './main.js';
+import {applyState,badge,busy,calendarTime,call,data,edit,esc,localStamp,nextDay,requestGroups,setBusy,toast,vehicleReadiness,vehicles,weekLink} from './main.js';
 import {missingWorkshopVisit,openDefectReport,openReturn,openVisit,plannedFinish,plannedStart,visitOpen,visits} from './workshop-admin.js';
 import {bookingPeriodLabel,moveBookingDay} from '../booking-period.js';
 let boardType='',weekOf=mondayOf(todayKey()),markedRequest='',weekData=null,weekGeneration=0;
-const taskNames=['Entscheidung nötig','Termin vereinbaren','Rückmeldung ausstehend'];
+const taskNames=['Entscheidung nötig','Termin vereinbaren','Rückmeldung ausstehend','Eigene Aufgaben'];
+let manualTasks=[];
 const collapsedTasks=new Set();
 function mondayOf(day) {
   const offset=(new Date(day+'T00:00:00Z').getUTCDay()+6)%7;
@@ -53,7 +54,7 @@ function renderBoard(){
   }).join('') || '<p>Keine Fahrzeuge in dieser Auswahl.</p>';
 }
 function taskQueue(){
-  const groups=[[],[],[]],now=boardNow();
+  const groups=[[],[],[],[]],now=boardNow();
   for(const rows of requestGroups(openRequests())){
     const r=rows[0],change=rows.some(x=>x.proposal);
     groups[0].push({action:'group',id:r.requestGroup || r.id,when:(r.proposal || r).start,revision:rows.length+'-'+rows.reduce((sum,row)=>sum+(row.version || 0),0),
@@ -76,6 +77,8 @@ function taskQueue(){
     }else if(w.start<=now)groups[0].push({...task,action:'visit',label:'Fahrzeugabgabe prüfen'});
     else groups[2].push({...task,action:'visit',label:'Werkstatttermin vereinbart'});
   }
+  for(const t of manualTasks)groups[3].push({action:'manual',id:t.id,revision:'1',label:t.title,when:t.due || '9999',
+    detail:[t.due?'Fällig '+dueLabel(t.due):'',t.note.replace(/\s+/g,' ').slice(0,120)].filter(Boolean).join(' · ') || 'Eigene Aufgabe'});
   groups.forEach(items=>items.sort((a,b)=>a.when.localeCompare(b.when) || a.detail.localeCompare(b.detail,'de')));
   return groups;
 }
@@ -193,6 +196,7 @@ document.addEventListener('click',event=>{
   if(op==='plan'){const d=defects.find(r=>r.id===key);if(d)openVisit(null,d)}
   if(op==='visit' || op==='return'){const w=visits.find(v=>v.id===key);if(w){if(op==='return')openReturn(w);else openVisit(w)}}
   if(op==='clear-week'){markedRequest='';drawWeek()}
+  if(op==='manual')openManualTask(key);
 });
 function weekEvents(){
   const localBookings=data.filter(r=>r.status==='Freigegeben');
@@ -355,3 +359,59 @@ function renderMaintenanceBoard(){
 
 function setTaskChecks(value){taskChecks=value}
 export {boardNow,renderOperations,showOperations,refreshReplacementAlerts,renderMaintenanceBoard,setTaskChecks};
+
+// Eigene Aufgaben: anlegen, ansehen, löschen. Abhaken läuft wie bei allen Aufgaben über /api/task-check.
+function dueLabel(day){const [y,m,d]=day.split('-');return d+'.'+m+'.'+y}
+document.addEventListener('admin-state',event=>{
+  const state=event.detail;manualTasks=state.tasks || [];
+  const roles=new Set(state.me?.roles || []);
+  $('createTask').hidden=!(roles.has('admin') || (state.me?.rights || []).includes('aufgaben'));
+});
+let newTaskId='',openTaskId='';
+$('createTask').onclick=()=>{
+  $('newTaskForm').reset();
+  newTaskId=crypto.randomUUID().replaceAll('-','');
+  $('newTaskMessage').textContent='';
+  $('newTaskDialog').showModal();
+};
+$('newTaskCancel').onclick=()=>$('newTaskDialog').close();
+$('newTaskDialog').oncancel=e=>{if($('newTaskSave').disabled)e.preventDefault()};
+$('newTaskForm').onsubmit=async e=>{
+  e.preventDefault();
+  if(busy)return;
+  setBusy(true);
+  $('newTaskCancel').disabled=$('newTaskSave').disabled=true;
+  $('newTaskMessage').dataset.tone='muted';$('newTaskMessage').textContent='Aufgabe wird gespeichert …';
+  try{
+    applyState(await call('/api/tasks/create',{id:newTaskId,title:$('newTaskName').value,note:$('newTaskNote').value,due:$('newTaskDue').value}));
+    $('newTaskDialog').close();
+    toast('Aufgabe angelegt.');
+  }catch(error){
+    $('newTaskMessage').dataset.tone='error';$('newTaskMessage').textContent=error.message;
+  }finally{
+    setBusy(false);
+    $('newTaskCancel').disabled=$('newTaskSave').disabled=false;
+  }
+};
+function openManualTask(id){
+  const t=manualTasks.find(x=>x.id===id);if(!t)return;
+  openTaskId=id;
+  $('manualTaskTitle').textContent=t.title;
+  $('manualTaskMeta').textContent=[t.due?'Fällig am '+dueLabel(t.due):'Ohne Fälligkeit',t.created_by?'angelegt von '+t.created_by:''].filter(Boolean).join(' · ');
+  $('manualTaskNote').textContent=t.note;
+  $('manualTaskMessage').textContent='';
+  $('manualTaskDelete').hidden=$('createTask').hidden;
+  $('manualTaskDialog').showModal();
+}
+$('manualTaskDelete').onclick=async()=>{
+  const t=manualTasks.find(x=>x.id===openTaskId);
+  if(!t || busy || !confirm('Aufgabe „'+t.title+'“ löschen?'))return;
+  setBusy(true);$('manualTaskDelete').disabled=true;
+  try{
+    applyState(await call('/api/tasks/delete',{id:t.id}));
+    $('manualTaskDialog').close();
+    toast('Aufgabe gelöscht.');
+  }catch(error){
+    $('manualTaskMessage').dataset.tone='error';$('manualTaskMessage').textContent=error.message;
+  }finally{setBusy(false);$('manualTaskDelete').disabled=false}
+};

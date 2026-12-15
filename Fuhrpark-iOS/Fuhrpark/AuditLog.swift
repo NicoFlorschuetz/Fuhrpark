@@ -8,7 +8,7 @@ struct AuditLog: View {
     @State private var area = ""
     @State private var loading = false
     @State private var error = ""
-    private static let areas = ["Anfragen", "Fahrzeuge", "Instandhaltung", "Material", "Benutzer", "Einstellungen"]
+    private static let areas = ["Anfragen", "Fahrzeuge", "Instandhaltung", "Aufgaben", "Material", "Benutzer", "Einstellungen"]
 
     /// Einträge nach Kalendertag gruppiert, neueste zuerst.
     private var days: [(day: String, items: [Record])] {
@@ -103,6 +103,7 @@ private struct AuditRow: View {
         case "Anfragen": "tray"
         case "Fahrzeuge": "car.2"
         case "Instandhaltung": "wrench.and.screwdriver"
+        case "Aufgaben": "checklist"
         case "Material": "shippingbox"
         case "Benutzer": "person.2"
         default: "slider.horizontal.3"
