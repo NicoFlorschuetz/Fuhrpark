@@ -152,13 +152,20 @@ struct AreaSelection: View {
     @Environment(FleetStore.self) private var store
     let select: (AppArea) -> Void
 
+    /// Rolle Einsicht im Fuhrpark: nur ansehen, deshalb eigener Text ohne Buchen und Bearbeiten.
+    private var fleetViewer: Bool { store.access?.allowsFleet == true && store.access?.canEditFleet == false }
+    private var subtitle: String {
+        if fleetViewer && store.access?.allowsMaterial != true { return "Du kannst den Fuhrpark ansehen." }
+        return "Wähle deinen Arbeitsbereich."
+    }
+
     var body: some View {
         NavigationStack {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Willkommen").font(.largeTitle.bold())
-                    Text("Wähle deinen Arbeitsbereich.")
+                    Text(subtitle)
                         .font(.title3).foregroundStyle(.secondary)
                 }
                 .padding(.top, 36)
@@ -167,7 +174,12 @@ struct AreaSelection: View {
                     "Materialwart", detail: "Materialmeldungen, Ersatz und Sperren",
                     symbol: "shippingbox.fill", color: FleetTheme.green, area: .material)
                 }
-                if !store.signedIn || store.access?.allowsFleet == true {
+                if fleetViewer {
+                    areaButton(
+                        "Fuhrpark ansehen", detail: "Fahrzeugtafel, Kalender, Anfragen, Mängel und Werkstatt",
+                        symbol: "eye.fill", color: FleetTheme.accent, area: .fleet,
+                        note: "Nur lesen – ändern können Disposition und Verwaltung.")
+                } else if !store.signedIn || store.access?.allowsFleet == true {
                 areaButton(
                     "Fuhrpark", detail: "Fahrzeuge, Buchungen und Werkstatt",
                     symbol: "car.2.fill", color: FleetTheme.accent, area: .fleet)
@@ -191,7 +203,7 @@ struct AreaSelection: View {
     }
 
     private func areaButton(
-        _ title: String, detail: String, symbol: String, color: Color, area: AppArea
+        _ title: String, detail: String, symbol: String, color: Color, area: AppArea, note: String? = nil
     ) -> some View {
         Button { select(area) } label: {
             ContentCard {
@@ -202,6 +214,10 @@ struct AreaSelection: View {
                     Spacer(minLength: 0)
                     Image(systemName: "arrow.right")
                         .font(.headline).foregroundStyle(color)
+                }
+                if let note {
+                    Label(note, systemImage: "lock.fill")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .foregroundStyle(.primary)
