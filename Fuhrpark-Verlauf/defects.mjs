@@ -2,6 +2,7 @@ import {bookingCalendarEvents} from './calendar-service.mjs';
 import QRCode from './vendor/qr/index.js';
 import {berlin,digest,json,matchingGoogleEvent,update} from './worker.mjs';
 import {syncWorkshop} from './workshop.mjs';
+import {queueMeisterTask} from './meistertask.mjs';
 const defectBlock="EXISTS (SELECT 1 FROM vehicle_defects d WHERE d.vehicle_id=vehicles.id AND d.blocked=1 AND d.status<>'Behoben')";
 const materialBlock="EXISTS (SELECT 1 FROM material_reports m WHERE m.vehicle_id=vehicles.id AND m.blocked=1 AND m.status<>'Behoben')";
 const vehicleReady='workshop=0 AND NOT '+defectBlock+' AND NOT '+materialBlock;
@@ -66,10 +67,12 @@ async function reportDefect(env,input,fromAdmin=false,material=false,{offSite=fa
   if (material) {
     await db.prepare(`INSERT OR IGNORE INTO material_reports(id,vehicle_id,callsign,item,issue,description,assessment,contact,photo_key,created_at,history)
       VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(id,vehicleId,vehicle.name,item,input.issue,description,assessment,contact,photoKey,createdAt,JSON.stringify(history)).run();
+    await queueMeisterTask(db,env,id,'material');
     return json({received:true},201);
   }
   await db.prepare(`INSERT OR IGNORE INTO vehicle_defects(id,vehicle_id,callsign,description,assessment,contact,photo_key,created_at,status,blocked,history,workshop_required)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id,vehicleId,vehicle.name,description,assessment,contact,photoKey,createdAt,status,Number(blocked),JSON.stringify(history),decision).run();
+  await queueMeisterTask(db,env,id,'fleet');
   return json({received:true},201);
 }
 

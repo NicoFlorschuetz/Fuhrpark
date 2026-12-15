@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {testDatabase} from './sqlite-db.mjs';
+import worker from '../dist/server/index.js';
+
+test('MeisterTask: neue Mängel werden Aufgaben, Erledigt wird abgeglichen',async t=>{
+  const DB=testDatabase(t);
+  const origin='https://test.invalid',admin='fleet@test.invalid',dispo='dispo@test.invalid';
+  const calls=[];
+  const tasks=new Map();
+  let nextTask=500;
+  const realFetch=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=realFetch});
+  globalThis.fetch=async(url,options={})=>{
+    const target=new URL(String(url));
+    assert.equal(target.origin,'https://www.meistertask.com');
+    assert.equal(options.headers.Authorization,'Bearer geheim');
+    const path=target.pathname.replace('/api','');
+    calls.push({method:options.method || 'GET',path,body:typeof options.body==='string'?JSON.parse(options.body):options.body});
+    const reply=value=>new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json'}});
+    if (path==='/projects') return reply([{id:1,token:'AdlG1kHk',name:'Material Fuhrparkmanagement'},{id:2,token:'x',name:'Leer'}]);
+    if (path==='/sections') return reply([{id:12,name:'Erledigt',project_id:1,sequence:2},{id:11,name:'Offen',project_id:1,sequence:1}]);
+    const create=/^\/sections\/(\d+)\/tasks$/.exec(path);
+    if (create && options.method==='POST') {
+      const task={id:nextTask++,token:'T'+nextTask,status:1,...JSON.parse(options.body)};
+      tasks.set(task.id,task);return reply(task);
+    }
+    const one=/^\/tasks\/(\d+)$/.exec(path);
+    if (one && tasks.has(Number(one[1]))) {
+      const task=tasks.get(Number(one[1]));
+      if (options.method==='PUT') Object.assign(task,JSON.parse(options.body));
+      return reply(task);
+    }
+    if (/^\/tasks\/\d+\/attachments$/.test(path)) return reply({id:1});
+    return new Response('{}',{status:404});
+  };
+  let env={DB,FUHRPARK_ADMIN_EMAIL:admin};
+  let ip=1;
+  function call(path,email,body) {
+    const headers=email?{'oai-authenticated-user-id':email,'oai-authenticated-user-email':email}:{};
+    if(body)Object.assign(headers,{Origin:origin,'X-CSRF-Token':'same-origin','Content-Type':'application/json','CF-Connecting-IP':'198.51.100.'+(ip++)});
+    return worker.fetch(new Request(origin+path,{headers,method:body?'POST':'GET',body:body && JSON.stringify(body)}),env);
+  }
+  async function tick() {
+    const jobs=[];
+    await worker.scheduled({},env,{waitUntil:promise=>jobs.push(promise)});
+    await Promise.all(jobs);
+  }
+  assert.equal((await call('/api/users/save',admin,{email:dispo,roles:['dispatch']})).status,200);
+  const ktw=(await (await call('/api/defect-vehicles')).json()).find(v=>v.type==='KTW');
+  const report=(k,description,extra={})=>call('/api/defect-report',null,{requestKey:k.repeat(32),area:'fleet',vehicleId:ktw.id,description,assessment:'Bedingt',contact:'Anna 0171',...extra});
+
+  // Ohne Zugangsschlüssel: nicht verfügbar, nichts wird vorgemerkt.
+  assert.equal((await (await call('/api/meistertask',admin)).json()).available,false);
+  assert.equal((await report('a','Vorher gemeldet')).status,201);
+
+  env={...env,MEISTERTASK_TOKEN:'geheim'};
+  assert.equal((await call('/api/meistertask',dispo)).status,403);
+  assert.equal((await call('/api/meistertask',dispo,{fleet:11,material:null,sync:true})).status,403);
+  const state=await (await call('/api/meistertask',admin)).json();
+  assert.equal(state.available,true);
+  assert.deepEqual(state.projects.map(p=>[p.name,p.sections.map(s=>s.name)]),[['Material Fuhrparkmanagement',['Offen','Erledigt']]]);
+  assert.equal((await call('/api/meistertask',admin,{fleet:99,material:null,sync:true})).status,400);
+  const saved=await (await call('/api/meistertask',admin,{fleet:'11',material:null,sync:true})).json();
+  assert.equal(saved.config.fleet.sectionName,'Offen');assert.equal(saved.config.material,null);
+
+  // Neue Fahrzeugmeldung → Aufgabe in Spalte 11 (alte Meldungen nicht nachträglich).
+  calls.length=0;
+  assert.equal((await report('b','Schiebetür klemmt\nBeim Schließen hakt es.')).status,201);
+  const created=calls.filter(c=>c.method==='POST' && c.path==='/sections/11/tasks');
+  assert.equal(created.length,1);
+  assert.equal(created[0].body.name,ktw.name+' – Schiebetür klemmt');
+  assert.match(created[0].body.notes,/\*\*Weiter einsetzbar:\*\* Bedingt/);
+  assert.match(created[0].body.notes,/Anna 0171/);
+  assert.equal(tasks.size,1);
+  // Materialmängel sind ausgeschaltet.
+  assert.equal((await report('c','Fehlt komplett',{area:'material',item:'Absaugpumpe',issue:'Fehlt'})).status,201);
+  assert.equal(tasks.size,1);
+
+  // In MeisterTask erledigt → Mangel behoben (Zeitplan, höchstens alle fünf Minuten je Aufgabe).
+  const first=[...tasks.values()][0];
+  first.status=2;
+  await DB.prepare('UPDATE meistertask_tasks SET checked_at=0').run();
+  await tick();
+  const defects=async()=>(await (await call('/api/bootstrap',admin)).json()).defects;
+  const fixed=(await defects()).find(d=>d.description.startsWith('Schiebetür'));
+  assert.equal(fixed.status,'Behoben');
+  assert.equal(fixed.history.at(-1).note,'In MeisterTask als erledigt markiert.');
+  const audit=await (await call('/api/audit',admin)).json();
+  assert.ok(audit.entries.some(e=>e.action==='In MeisterTask erledigt'));
+
+  // Im Fuhrparkplaner behoben → Aufgabe wird erledigt.
+  assert.equal((await report('d','Blaulicht defekt')).status,201);
+  const second=[...tasks.values()][1];
+  const open=(await defects()).find(d=>d.description==='Blaulicht defekt');
+  assert.equal((await call('/api/defect-review',admin,{id:open.id,version:open.version,status:'Behoben',blocked:false,note:'Lampe getauscht'})).status,200);
+  await tick();
+  assert.equal(second.status,2);
+  const states=(await DB.prepare('SELECT state FROM meistertask_tasks ORDER BY created_at').all()).results.map(r=>r.state);
+  assert.deepEqual(states,['done','done']);
+
+  // Fehler beim Anlegen: bleibt vorgemerkt und wird später erneut gesendet.
+  const working=globalThis.fetch;
+  globalThis.fetch=async(url,options)=>String(url).includes('/sections/11/tasks')?new Response('{}',{status:503}):working(url,options);
+  assert.equal((await report('e','Reifen platt')).status,201);
+  const waiting=await DB.prepare("SELECT state,attempts,error FROM meistertask_tasks WHERE state='pending'").first();
+  assert.equal(waiting.attempts,1);assert.match(waiting.error,/503/);
+  globalThis.fetch=working;
+  await DB.prepare('UPDATE meistertask_tasks SET retry_at=0').run();
+  await tick();
+  assert.equal(tasks.size,3);
+
+  // Demo (Apple-Prüfzugang) und andere Organisationen bleiben außen vor.
+  env={...env,REVIEW_DEMO:true};
+  assert.equal((await (await call('/api/meistertask',admin)).json()).available,false);
+});

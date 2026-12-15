@@ -142,6 +142,8 @@ async function describeChange(db,path,input,flags={}) {
     case '/api/mail/preferences': return {area:'Einstellungen',action:'E-Mail-Einstellungen geändert',target:''};
     case '/api/config': return {area:'Einstellungen',action:'Google-Webclient importiert',target:''};
     case '/api/migration/activate': return {area:'Einstellungen',action:'Google-Client gewechselt',target:''};
+    case '/api/meistertask': return {area:'Einstellungen',action:'MeisterTask-Anbindung geändert',target:'',detail:[input.fleet?'Fahrzeugmängel an':'Fahrzeugmängel aus',input.material?'Materialmängel an':'Materialmängel aus',input.sync?'Abgleich an':'Abgleich aus'].join(' · ')};
+    case '/api/meistertask/retry': return {area:'Einstellungen',action:'MeisterTask: erneut senden',target:''};
   }
   if (calendarPaths.has(path)) return {area:'Einstellungen',action:'Kalendereinstellungen geändert',target:''};
   return null;

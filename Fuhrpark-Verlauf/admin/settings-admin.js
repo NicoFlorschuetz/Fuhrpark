@@ -16,6 +16,7 @@ function showSettingsTab(name) {
     button.setAttribute('aria-selected',String(button.dataset.settingsTab===tab));
   }
   try {localStorage.setItem('settingsTab',tab)} catch {}
+  if (tab==='meistertask') loadMeisterTask();
 }
 for (const button of document.querySelectorAll('[data-settings-tab]'))
   button.addEventListener('click',()=>showSettingsTab(button.dataset.settingsTab));
@@ -74,6 +75,8 @@ if ($('saveRoleRights')) {
 
 document.addEventListener('admin-state',event=>{
   const state=event.detail;
+  // MeisterTask richtet nur die Verwaltung ein.
+  if (state.users===undefined) document.querySelector('[data-settings-panel="meistertask"]')?.remove();
   // Ungespeicherte Häkchen nicht durch einen Hintergrund-Abgleich überschreiben.
   if (state.roleRights && !dirty) {
     rightsInfo=state.roleRights;
@@ -97,3 +100,59 @@ document.addEventListener('admin-state',event=>{
   }
   showSettingsTab(document.querySelector('[data-settings-tab][aria-selected="true"]')?.dataset.settingsTab || initialTab);
 });
+
+// ---------- MeisterTask ----------
+let meisterLoading=null;
+function sectionSelect(select,projects,current) {
+  const off=document.createElement('option');off.value='';off.textContent='Aus – nicht übertragen';
+  const groups=projects.map(project=>{
+    const group=document.createElement('optgroup');group.label=project.name;
+    group.append(...project.sections.map(section=>{
+      const option=document.createElement('option');option.value=String(section.id);option.textContent=project.name+' → '+section.name;
+      return option;
+    }));
+    return group;
+  });
+  select.replaceChildren(off,...groups);
+  select.value=current?String(current.sectionId):'';
+  // Gespeicherte Spalte gibt es nicht mehr: sichtbar machen statt still auf „Aus“ zu springen.
+  if (current && select.value!==String(current.sectionId)) {
+    const gone=document.createElement('option');gone.value='';gone.textContent=current.projectName+' → '+current.sectionName+' (nicht mehr vorhanden)';
+    select.prepend(gone);select.value='';
+  }
+}
+function renderMeisterTask(state) {
+  const counts=state.counts || {};
+  const linked=(counts.linked || 0)+(counts.done || 0), waiting=counts.pending || 0, failed=counts.failed || 0;
+  let text;
+  if (!state.available) text='MeisterTask ist für diese Organisation nicht eingerichtet. Der Zugangsschlüssel wird als Cloudflare-Geheimnis MEISTERTASK_TOKEN hinterlegt.';
+  else if (state.error) text=state.error;
+  else text='Verbunden. '+linked+' Mängel als Aufgabe angelegt'+(waiting?', '+waiting+' warten auf Übertragung':'')+(failed?', '+failed+' fehlgeschlagen':'')+'.'+(state.lastError && (waiting || failed)?' Letzter Fehler: '+state.lastError:'');
+  $('meisterTaskState').textContent=text;
+  $('meisterTaskForm').hidden=!state.available || !state.projects;
+  $('retryMeisterTask').hidden=!failed;
+  if (!state.projects) return;
+  sectionSelect($('meisterTaskFleet'),state.projects,state.config.fleet);
+  sectionSelect($('meisterTaskMaterial'),state.projects,state.config.material);
+  $('meisterTaskSync').checked=state.config.sync;
+}
+async function loadMeisterTask() {
+  if (!$('meisterTask') || meisterLoading) return;
+  meisterLoading=call('/api/meistertask').then(renderMeisterTask)
+    .catch(error=>{$('meisterTaskState').textContent=error.message})
+    .finally(()=>{meisterLoading=null});
+}
+if ($('meisterTaskForm')) {
+  const save=async(path,body,message)=>{
+    const buttons=[$('saveMeisterTask'),$('retryMeisterTask')];
+    for (const button of buttons) button.disabled=true;
+    try {renderMeisterTask(await call(path,body));toast(message)}
+    catch (error) {toast(error.message,'error')}
+    finally {for (const button of buttons) button.disabled=false}
+  };
+  $('meisterTaskForm').onsubmit=event=>{
+    event.preventDefault();
+    save('/api/meistertask',{fleet:$('meisterTaskFleet').value || null,material:$('meisterTaskMaterial').value || null,sync:$('meisterTaskSync').checked},'MeisterTask-Anbindung gespeichert.');
+  };
+  $('retryMeisterTask').onclick=()=>save('/api/meistertask/retry',{},'Fehlgeschlagene Mängel werden erneut gesendet.');
+}

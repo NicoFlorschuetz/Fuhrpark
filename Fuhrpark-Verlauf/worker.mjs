@@ -16,6 +16,7 @@ import {materialList,reportPhoto,reviewMaterial,validPost} from './material.mjs'
 import {mobileAccess,mobileHandover} from './mobile.mjs';
 import {dispatchPush,registerPush} from './push.mjs';
 import {describeChange,recordChange,auditPage} from './audit.mjs';
+import {flushMeisterTask,meisterTaskState,retryMeisterTask,saveMeisterTask,scheduledMeisterTask} from './meistertask.mjs';
 import {replacementAlerts} from './replacement-alerts.mjs';
 import {listChecklists,saveChecklist,deleteChecklist} from './checklists.mjs';
 import {rightCatalog,configurableRoles,defaultRights,rightForPath,deniedMessage,roleRights,rightsFor,saveRoleRights} from './rights.mjs';
@@ -667,7 +668,7 @@ const readPosts=new Set(['/api/vehicle-suggestions','/api/vehicle-suggestions/ba
 // Funktionen, die nur die Rolle Verwaltung nutzen darf.
 const settingsPaths=new Set(['/api/users/save','/api/role-rights','/api/users/delete','/api/mail/preferences','/api/mail/test','/api/mail/retry',
   '/api/config','/api/migration/activate','/api/connect','/api/mail/connect','/api/migration/calendar','/api/migration/mail',
-  '/api/calendar/check','/api/calendar/targets','/api/calendar/display','/api/calendar/sources','/api/calendar/links']);
+  '/api/calendar/check','/api/calendar/targets','/api/calendar/display','/api/calendar/sources','/api/calendar/links','/api/meistertask','/api/meistertask/retry']);
 const iosAdminSections=new Set(['dashboard','aufgaben','woche','anfragen','calendar','fleet','instandhaltung','defects','werkstatt','mail','settings']);
 function iosAdminPage(template) {
   return template.replace(/<!-- web-only -->[\s\S]*?<!-- \/web-only -->/g,'')
@@ -696,7 +697,8 @@ async function handleRequest(request,env,ctx,audit={}) {
   const submit = request.method === 'POST' && path === '/api/requests';
   const redirect=base+'/oauth/callback';
   const flush=async()=>{
-    const task=Promise.all([dispatchMail(db,env).catch(()=>{}),dispatchPush(db,env).catch(()=>console.error('Push dispatch failed'))]);
+    const task=Promise.all([dispatchMail(db,env).catch(()=>{}),dispatchPush(db,env).catch(()=>console.error('Push dispatch failed')),
+      flushMeisterTask(db,env).catch(()=>console.error('MeisterTask failed'))]);
     if (ctx?.waitUntil) ctx.waitUntil(task);
     else await task;
   };
@@ -885,6 +887,10 @@ async function handleRequest(request,env,ctx,audit={}) {
       if (!admin) return forbidden('Das Änderungsprotokoll sieht nur die Verwaltung.');
       return json(await auditPage(db,url.searchParams.get('before'),url.searchParams.get('area')));
     }
+    if (request.method==='GET' && path==='/api/meistertask') {
+      if (!admin) return forbidden('Diese Einstellung darf nur die Verwaltung ändern.');
+      return json(await meisterTaskState(db,env));
+    }
     if(request.method==='GET' && path==='/api/calendar/settings')return json(await calendarSettings(db));
     if(request.method==='GET' && path==='/api/replacement-alerts')return json(await replacementAlerts(db));
     if (request.method==='GET' && path==='/api/defect-occupancy') return json(await defectOccupancy(db));
@@ -956,6 +962,8 @@ async function handleRequest(request,env,ctx,audit={}) {
     }
     if(path==='/api/direct-booking') return json(await directBooking(db,input));
     if(path==='/api/users/save') {await saveUser(db,input);return await state()}
+    if(path==='/api/meistertask') {await saveMeisterTask(db,env,input);await flush();return json(await meisterTaskState(db,env))}
+    if(path==='/api/meistertask/retry') {await retryMeisterTask(db);await flush();return json(await meisterTaskState(db,env))}
     if(path==='/api/role-rights') {await saveRoleRights(db,input);return await state()}
     if(path==='/api/users/delete') {
       if (String(input.email || '').trim().toLowerCase()===email) throw Error('Du kannst dich nicht selbst entfernen.');
@@ -1093,6 +1101,7 @@ export default {async fetch(request,env,ctx) {
   return withSecurityHeaders(response,env);
 },async scheduled(event,env,ctx) {
   configureOrigin(env);
-  ctx.waitUntil(scheduledAll(env,orgEnv=>dispatchPush(orgEnv.DB,orgEnv)));
+  ctx.waitUntil(scheduledAll(env,orgEnv=>Promise.all([dispatchPush(orgEnv.DB,orgEnv),
+    scheduledMeisterTask(orgEnv.DB,orgEnv,recordChange).catch(()=>console.error('MeisterTask schedule failed'))])));
 }};
 export {adminAddress,calendarAccount,scope,eventsURL,berlin,encoder,random,headers,json,instant,booking,bookingDetails,setting,put,google,exchange,access,eventAPI,verifyCalendar,activateMigration,check,googleEventsForPeriod,googleEventsBetween,calendarText,escapePattern,calendarVehiclePattern,matchingGoogleEvent,checkGoogleCollision,assignedName,suggestions,suggestionBatch,availableOptions,sync,occupied,reservedVehicle,reservedTow,occupiedByVehicle,periodLabel,conflictLabel,conflictQuery,reconcileDeletedEvents,editHold,update,saveBookingRow,directBooking,digest,bookingWindow,checkWindow,grantFor,editableKeys,publicFields,editableStatus,propose,deleteRequest,deleteRequestGroup,submitRequest,requestStatus,iosAdminSections,iosAdminPage};
